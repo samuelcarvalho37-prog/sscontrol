@@ -23,6 +23,7 @@ import {
 } from '../services/api/operatorActions'
 import { createOperatorActionDetailLoader } from './operatorActionDetailLoader'
 import { completionButtonLabel, completionErrorMessage, requiresPostInterventionRelease, submitTechnicalCompletion } from './technicianCompletion'
+import { getApiUrl, getGestorToken } from '../services/api/config'
 import type { ConsumableMaterial, EligibleSupportTechnician, Execution, ExecutionCompletionBlocker, ExecutionItem, ExecutionParticipant, ImprovementCategory, OperatorAction, OperatorActionDetail, StopMode, TechnicalCompletionInput } from '../types/operatorActions'
 
 const stopModeLabels: Record<StopMode, string> = {
@@ -117,6 +118,23 @@ function itemText(item: ExecutionItem) {
 type ActionFilter = 'PENDING' | 'IN_PROGRESS' | 'CRITICAL' | 'OVERDUE' | null
 
 type TechnicianNotificationFocus = { actionId?: string; workOrderId?: string } | null
+type PlantOrderFilter = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CRITICAL' | null
+type PlantOrderSummary = { id: string; code: string; title: string; asset: string; status: string; priority: string }
+type PlantOrderSnapshot = { total: number; open: number; progress: number; completed: number; critical: number; orders: PlantOrderSummary[] }
+
+const closedPlantStatuses = new Set(['COMPLETED', 'CONCLUIDA', 'CONCLUÍDA', 'CLOSED', 'CANCELLED', 'CANCELADA'])
+
+function plantOrderSummary(order: Record<string, unknown>): PlantOrderSummary {
+  const asset = [order.ativo_tag, order.ativo_nome].filter((value): value is string => typeof value === 'string' && Boolean(value.trim())).join(' · ')
+  return {
+    id: String(order.id ?? order.ordem_id ?? order.codigo ?? crypto.randomUUID()),
+    code: String(order.codigo ?? order.os_codigo ?? 'OS sem código'),
+    title: String(order.titulo ?? order.os_titulo ?? 'Ordem de serviço sem título'),
+    asset: asset || 'Equipamento não informado',
+    status: String(order.os_status ?? order.status ?? '').trim().toUpperCase(),
+    priority: String(order.prioridade ?? '').trim().toUpperCase(),
+  }
+}
 
 export function TechnicianDashboard({ onSessionExpired, notificationFocus, onNotificationFocusHandled }: { onSessionExpired: () => void; notificationFocus?: TechnicianNotificationFocus; onNotificationFocusHandled?: () => void }) {
   return <TechnicianDashboardBoundary><TechnicianDashboardContent onSessionExpired={onSessionExpired} notificationFocus={notificationFocus ?? null} onNotificationFocusHandled={onNotificationFocusHandled} /></TechnicianDashboardBoundary>
@@ -142,6 +160,8 @@ class TechnicianDashboardBoundary extends Component<{ children: ReactNode }, { m
 function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNotificationFocusHandled }: { onSessionExpired: () => void; notificationFocus: TechnicianNotificationFocus; onNotificationFocusHandled?: () => void }) {
   const [actions, setActions] = useState<OperatorAction[]>([])
   const [history, setHistory] = useState<OperatorAction[]>([])
+  const [plantOrders, setPlantOrders] = useState<PlantOrderSnapshot>({ total: 0, open: 0, progress: 0, completed: 0, critical: 0, orders: [] })
+  const [plantOrderFilter, setPlantOrderFilter] = useState<PlantOrderFilter>(null)
   const [selected, setSelected] = useState<OperatorActionDetail | null>(null)
   const [execution, setExecution] = useState<Execution | null>(null)
   const [loading, setLoading] = useState(true)
@@ -185,16 +205,38 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   const lastNotificationFocus = useRef('')
   const lastOpenedAction = useRef('')
 
+  const loadPlantSnapshot = useCallback(async (): Promise<PlantOrderSnapshot> => {
+    const token = getGestorToken()
+    const apiUrl = getApiUrl().replace(/\/+$/, '').replace(/\/v1$/, '')
+    if (!token || !apiUrl) return { total: 0, open: 0, progress: 0, completed: 0, critical: 0, orders: [] }
+    const response = await fetch(`${apiUrl}/v1/shared/orders?${new URLSearchParams({ busca: '', pagina: '1', situacao: 'ALL' })}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const payload = await response.json() as { ok?: boolean; data?: { itens?: Array<Record<string, unknown>>; total?: number } }
+    if (!response.ok || !payload.ok) throw new Error('Não foi possível consultar o acompanhamento da planta.')
+    const orders = payload.data?.itens ?? []
+    const statusOf = (order: Record<string, unknown>) => String(order.os_status ?? order.status ?? '').trim().toUpperCase()
+    return {
+      total: Number(payload.data?.total ?? orders.length),
+      open: orders.filter(order => !closedPlantStatuses.has(statusOf(order))).length,
+      progress: orders.filter(order => statusOf(order) === 'IN_PROGRESS').length,
+      completed: orders.filter(order => closedPlantStatuses.has(statusOf(order))).length,
+      critical: orders.filter(order => String(order.prioridade ?? '').trim().toUpperCase() === 'CRITICAL').length,
+      orders: orders.map(plantOrderSummary),
+    }
+  }, [])
+
   const reload = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [operatorActions, completedActions] = await Promise.all([listOperatorActions(), listOperatorActions(true)])
+      const [operatorActions, completedActions, plantSnapshot] = await Promise.all([listOperatorActions(), listOperatorActions(true), loadPlantSnapshot().catch(() => null)])
       setActions(operatorActions)
       setHistory(completedActions)
+      if (plantSnapshot) setPlantOrders(plantSnapshot)
     }
     catch (cause) { const message = cause instanceof Error ? cause.message : 'Não foi possível carregar suas ações.'; if (/sessão|autentica|token/i.test(message)) onSessionExpired(); else setError(message) }
     finally { setLoading(false) }
-  }, [onSessionExpired])
+  }, [loadPlantSnapshot, onSessionExpired])
 
   async function requestImprovement() {
     if (!selected || improvementSuggestion.trim().length < 3 || improvementReason.trim().length < 3) return
@@ -248,6 +290,18 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   })[0] ?? null, [actions])
   const visibleActions = showAllActions || actionFilter ? prioritizedActions : prioritizedActions.slice(0, 8)
   const visibleHistory = showAllHistory ? history : history.slice(0, 5)
+  const visiblePlantOrders = useMemo(() => plantOrders.orders.filter((order) => {
+    if (plantOrderFilter === 'OPEN') return !closedPlantStatuses.has(order.status)
+    if (plantOrderFilter === 'IN_PROGRESS') return order.status === 'IN_PROGRESS'
+    if (plantOrderFilter === 'COMPLETED') return closedPlantStatuses.has(order.status)
+    if (plantOrderFilter === 'CRITICAL') return order.priority === 'CRITICAL'
+    return true
+  }), [plantOrders.orders, plantOrderFilter])
+
+  function openPlantOrders(filter: Exclude<PlantOrderFilter, null>) {
+    setPlantOrderFilter(filter)
+    window.setTimeout(() => document.querySelector('#technician-plant-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+  }
 
   const detailLoader = useMemo(() => createOperatorActionDetailLoader((data, availableMaterials) => {
     setSelected(data.acao); setExecution(data.execucao); setEligibleSupportTechnicians(data.tecnicos_elegiveis ?? []); setParticipants(data.participantes ?? []); setMaterials(availableMaterials); setMaterialId(availableMaterials[0]?.id ?? ''); setMode(data.execucao?.modo_parada ?? data.acao.modo_parada ?? 'NO_STOP'); setCompletion(current => ({ ...current, modo_parada: data.execucao?.modo_parada ?? data.acao.modo_parada ?? 'NO_STOP' }))
@@ -508,7 +562,17 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   return <section className="technician-dashboard" aria-busy={loading || busy}>
     <header className="technician-dashboard__heading"><div><span className="technician-dashboard__eyebrow">CENTRAL DE EXECUÇÃO</span><h1>Painel do técnico</h1><p>Prioridades, execução e histórico da manutenção.</p></div><div className="technician-dashboard__heading-actions"><span className="technician-dashboard__queue-count">{actions.length} disponível(is)</span><button type="button" onClick={() => void reload()} disabled={loading || busy}>{loading ? 'Atualizando…' : 'Atualizar'}</button></div></header>
     {error && <p className="technician-dashboard__error" role="alert">{error}</p>}
-    <div className="technician-dashboard__metrics"><Metric label="Minhas OS" value={counts.pending} filter="PENDING" active={actionFilter === 'PENDING'} onClick={() => setActionFilter(current => current === 'PENDING' ? null : 'PENDING')} /><Metric label="Em execução" value={counts.progress} filter="IN_PROGRESS" active={actionFilter === 'IN_PROGRESS'} onClick={() => setActionFilter(current => current === 'IN_PROGRESS' ? null : 'IN_PROGRESS')} /><Metric label="Críticas" value={counts.critical} filter="CRITICAL" active={actionFilter === 'CRITICAL'} tone="danger" onClick={() => setActionFilter(current => current === 'CRITICAL' ? null : 'CRITICAL')} /><Metric label="Atrasadas" value={counts.overdue} filter="OVERDUE" active={actionFilter === 'OVERDUE'} tone="warning" onClick={() => setActionFilter(current => current === 'OVERDUE' ? null : 'OVERDUE')} /></div>
+    <div className="technician-dashboard__metrics" aria-label="Indicadores da planta"><Metric label="OS abertas" value={plantOrders.open} active={plantOrderFilter === 'OPEN'} onClick={() => openPlantOrders('OPEN')} /><Metric label="Em execução" value={plantOrders.progress} active={plantOrderFilter === 'IN_PROGRESS'} onClick={() => openPlantOrders('IN_PROGRESS')} /><Metric label="Concluídas" value={plantOrders.completed} tone="success" active={plantOrderFilter === 'COMPLETED'} onClick={() => openPlantOrders('COMPLETED')} /><Metric label="Críticas" value={plantOrders.critical} tone="danger" active={plantOrderFilter === 'CRITICAL'} onClick={() => openPlantOrders('CRITICAL')} /></div>
+    {plantOrders.total > 0 ? <section className="technician-dashboard__panel technician-dashboard__plant-overview" aria-label="Minha fila individual">
+      <div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">MINHA FILA INDIVIDUAL</span><h2>Execuções atribuídas a mim</h2></div><span>{actions.length} disponível(is)</span></div>
+      <p>Os cartões acima representam a planta inteira. Aqui aparecem apenas as OS que você pode executar ou acompanhar diretamente.</p>
+      <dl className="technician-dashboard__facts"><Fact label="Prontas para executar" value={String(counts.pending)} /><Fact label="Em minha execução" value={String(counts.progress)} /><Fact label="No meu histórico" value={String(history.length)} /></dl>
+    </section> : null}
+    {plantOrderFilter ? <section className="technician-dashboard__panel technician-dashboard__plant-orders" id="technician-plant-orders" aria-label="Consulta de ordens da planta">
+      <div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">CONSULTA DA PLANTA</span><h2>{({ OPEN: 'OS abertas', IN_PROGRESS: 'OS em execução', COMPLETED: 'OS concluídas', CRITICAL: 'OS críticas' } as Record<Exclude<PlantOrderFilter, null>, string>)[plantOrderFilter]}</h2></div><button type="button" className="technician-dashboard__clear-filter" onClick={() => setPlantOrderFilter(null)}>Fechar consulta</button></div>
+      <p>Consulta somente leitura. Para executar ou acompanhar diretamente, use a sua fila individual.</p>
+      {visiblePlantOrders.length === 0 ? <p>Nenhuma OS encontrada neste filtro da planta.</p> : <div className="technician-dashboard__list">{visiblePlantOrders.map(order => <article className="technician-action technician-action--plant" key={order.id}><span className="technician-action__top"><strong>{order.code}</strong><em>{label(order.status)}</em></span><strong>{order.title}</strong><span>{order.asset}</span><small>Prioridade {label(order.priority)}</small></article>)}</div>}
+    </section> : null}
     {!selected ? <>
       <section className="technician-dashboard__panel technician-dashboard__next-action" aria-label="Próxima ação recomendada">
         <div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">PRÓXIMA AÇÃO</span><h2>{nextAction ? 'Comece por aqui' : 'Fila em dia'}</h2></div>{nextAction ? <span>{label(nextAction.prioridade)}</span> : null}</div>
@@ -535,7 +599,13 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   </section>
 }
 
-function Metric({ label, value, tone = '', filter, active, onClick }: { label: string; value: number; tone?: string; filter: Exclude<ActionFilter, null>; active: boolean; onClick: () => void }) { return <button type="button" className={`technician-dashboard__metric ${tone} ${active ? 'is-active' : ''}`} aria-pressed={active} aria-label={`${label}: ${value}. Filtrar ordens.`} data-filter={filter} onClick={onClick}><span>{label}</span><strong>{value}</strong></button> }
+function Metric({ label, value, tone = '', active = false, onClick }: { label: string; value: number; tone?: string; active?: boolean; onClick?: () => void }) {
+  const className = `technician-dashboard__metric ${tone} ${active ? 'is-active' : ''}`
+  const content = <><span>{label}</span><strong>{value}</strong></>
+  return onClick
+    ? <button type="button" className={className} aria-pressed={active} aria-label={`${label}: ${value}. Abrir consulta da planta.`} onClick={onClick}>{content}</button>
+    : <article className={className} aria-label={`${label}: ${value}`}>{content}</article>
+}
 function Fact({ label, value }: { label: string; value: string }) { return <div><dt>{label}</dt><dd>{value || 'Não informado'}</dd></div> }
 function checklistCategoryLabel(category: string) {
   return ({ SEGURANCA: 'Segurança', MECANICA: 'Falha mecânica', ELETRICA: 'Falha elétrica', CONDICAO: 'Condição operacional', OPERACAO: 'Retorno à operação', RELATORIO: 'Registro técnico', DECISAO: 'Decisão final', EVIDENCIA: 'Evidências', GERAL: 'Etapas gerais' } as Record<string, string>)[category] ?? category.replaceAll('_', ' ')

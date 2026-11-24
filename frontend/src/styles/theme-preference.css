@@ -62,6 +62,76 @@ html[data-vorqix-theme='dark'] .admin-desktop-shell { --admin-line:#285267; --ad
 html[data-vorqix-theme='dark'] :is(.admin-desktop-topbar,.admin-desktop-rail,.admin-app-window,.admin-command-mobile-block) { border-color:var(--line)!important; background:#0b2635!important; color:var(--text)!important; }
 html[data-vorqix-theme='dark'] :is(.admin-desktop-command,.admin-app-window__bar,.admin-app-window__body) { border-color:var(--line)!important; background:#102b3b!important; color:var(--text)!important; }
 
+/* Qualidade e Segurança: cartões claros devem acompanhar o tema ativo.
+   Sem isto, a cor global clara da tipografia acabava sobre uma superfície branca. */
+html[data-vorqix-theme='dark'] :is(.profile-shell--qualidade,.profile-shell--seguranca) .validation-card,
+html[data-vorqix-theme='dark'] :is(.profile-shell--qualidade,.profile-shell--seguranca) .validation-card dl div {
+  border-color:var(--line) !important;
+  background:var(--surface) !important;
+  color:var(--text) !important;
+}
+html[data-vorqix-theme='dark'] :is(.profile-shell--qualidade,.profile-shell--seguranca) .validation-card dl div {
+  background:var(--surface-soft) !important;
+}
+html[data-vorqix-theme='dark'] :is(.profile-shell--qualidade,.profile-shell--seguranca) .validation-card :is(h1,h2,h3,strong,dd) {
+  color:var(--text) !important;
+}
+html[data-vorqix-theme='dark'] :is(.profile-shell--qualidade,.profile-shell--seguranca) .validation-card :is(p,dt,small,span) {
+  color:var(--muted) !important;
+}
+
+/* Central operacional: no desktop ela deve ocupar apenas o conteúdo disponível,
+   preservando rolagem interna quando houver uma lista longa. */
+@media (min-width:721px) {
+  .manager-notification-overlay,
+  .admin-desktop-shell .manager-notification-overlay {
+    align-items:center;
+  }
+
+  .manager-notification-center {
+    height:auto;
+    max-height:calc(100dvh - 48px);
+  }
+
+  .manager-notification-scroll {
+    flex:0 1 auto;
+    max-height:min(420px, calc(100dvh - 360px));
+    overflow-y:auto;
+  }
+}
+
+/* A busca da Central deve manter contraste nos dois temas. */
+html[data-vorqix-theme='dark'] .manager-notification-center {
+  border-color:#285267;
+  background:#082534;
+  color:var(--text);
+}
+html[data-vorqix-theme='dark'] .manager-notification-center :is(.manager-notification-header,.manager-notification-summary,.manager-notification-tools,.manager-notification-footer) {
+  border-color:#285267 !important;
+  background:#0d2c3d !important;
+  color:var(--text) !important;
+}
+html[data-vorqix-theme='dark'] .manager-notification-tools > label,
+html[data-vorqix-theme='dark'] .manager-notification-tools select {
+  border-color:#326177 !important;
+  background:#071f2d !important;
+  color:var(--text) !important;
+}
+html[data-vorqix-theme='dark'] .manager-notification-tools > label input {
+  color:var(--text) !important;
+  caret-color:#a9d9ff;
+}
+html[data-vorqix-theme='dark'] .manager-notification-tools > label input::placeholder {
+  color:#aac6d1;
+  opacity:1;
+}
+html[data-vorqix-theme='dark'] .manager-notification-summary > button,
+html[data-vorqix-theme='dark'] .manager-notification-group button {
+  border-color:#285267 !important;
+  background:#10384b !important;
+  color:var(--text) !important;
+}
+
 /* O tema claro também cobre experiências que nasceram como painéis operacionais escuros. */
 html[data-vorqix-theme='light'] .technician-dashboard { color:#18314f; }
 html[data-vorqix-theme='light'] .technician-dashboard__heading { border-color:#c7dcee; background:linear-gradient(118deg,#edf7ff 0%,#dceeff 56%,#c8e4f7 130%); box-shadow:0 12px 26px rgb(25 79 125 / 12%); }
@@ -151,4 +221,42 @@ html[data-vorqix-theme='light'] .production-overview__row em { border-color:#c7d
   .online-badge { min-width:0; gap:5px; padding-inline:8px; font-size:.7rem; }
   .operator-home .section-heading > div { min-width:0; }
   .operator-home .section-heading > span { flex:0 0 auto; }
+}
+
+/* Validações de Qualidade e Segurança: o fluxo "Validar" possui cartões próprios.
+   Estes seletores vêm depois das regras legadas claras para preservar contraste no escuro. */
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) :is(.manager-simple-decision-stage,.manager-now-card,.manager-later-queue) {
+  border-color:#285267 !important;
+  background:#102b3b !important;
+  color:#edf7fb !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card {
+  box-shadow:0 16px 36px rgb(0 0 0 / 24%) !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card > :is(header,footer) {
+  border-color:#285267 !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card > h2,
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card :is(strong,b) {
+  color:#edf7fb !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card :is(p,small,footer > span) {
+  color:#b8d0da !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card > header > b {
+  border:1px solid #765a26 !important;
+  color:#ffd484 !important;
+  background:#3b2e14 !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-now-card > section {
+  border-color:#2d6683 !important;
+  background:#103b50 !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) :is(.manager-decision-search > label,.manager-filter-popover,.manager-filter-popover select) {
+  border-color:#326177 !important;
+  background:#0b2635 !important;
+  color:#edf7fb !important;
+}
+html[data-vorqix-theme='dark'] body :is(.profile-shell--qualidade,.profile-shell--seguranca) .manager-decision-search > label svg {
+  color:#a9c7d1 !important;
 }

@@ -2641,6 +2641,22 @@
 .pcm-dashboard--focus .pcm-create-order-panel,
 .pcm-dashboard--focus .pcm-part-shortages-panel { display: none !important; }
 .pcm-dashboard--focus .pcm-order-detail { display: block; }
+
+/* A ficha de OS respeita os tokens do tema do PCM. As regras legadas usavam
+   cartões brancos mesmo no escuro e deixavam a tipografia sem contraste. */
+html body .app-shell[data-pcm-workspace="true"] .pcm-order-detail,
+html body .app-shell[data-pcm-workspace="true"] .pcm-order-detail__fact,
+html body .app-shell[data-pcm-workspace="true"] .pcm-order-detail__content section {
+  border-color:var(--pcm-shell-line) !important;
+  background:var(--pcm-shell-panel) !important;
+  color:var(--pcm-shell-ink) !important;
+}
+html body .app-shell[data-pcm-workspace="true"] .pcm-order-detail :is(h1,h2,h3,dd,strong) {
+  color:var(--pcm-shell-ink) !important;
+}
+html body .app-shell[data-pcm-workspace="true"] .pcm-order-detail :is(dt,p,small,span) {
+  color:var(--pcm-shell-muted) !important;
+}
 .pcm-operational-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .pcm-operational-actions button { min-height: 40px; padding: 8px 14px; border: 1px solid #aac4db; border-radius: 8px; background: #fff; color: #174a76; font: inherit; font-weight: 700; cursor: pointer; }
 .pcm-operational-actions button:first-child { background: #125da2; color: #fff; border-color: #125da2; }

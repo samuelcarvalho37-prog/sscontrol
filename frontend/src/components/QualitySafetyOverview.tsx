@@ -87,8 +87,15 @@ export function QualitySafetyOverview({
           {!loading && !queue.length ? <p className="quality-safety-overview__empty">Nenhum item pendente neste filtro. As ordens concluídas continuam disponíveis no histórico.</p> : null}
           {!loading && queue.map((row) => {
             const state = stateOf(row)
+            const stateKind = REVIEW.has(state) ? 'review' : ACTIVE.has(state) ? 'active' : 'pending'
             return <button className="quality-safety-overview__item" type="button" key={row.id} onClick={() => onOpen(row)}>
-              <span className={`quality-safety-overview__state quality-safety-overview__state--${state.toLowerCase()}`} aria-hidden="true">{REVIEW.has(state) ? '!' : ACTIVE.has(state) ? '↻' : '•'}</span>
+              <span
+                className={`quality-safety-overview__state quality-safety-overview__state--${stateKind}`}
+                title={metricLabel(state)}
+                aria-hidden="true"
+              >
+                {stateKind === 'review' ? '!' : stateKind === 'active' ? '↻' : '•'}
+              </span>
               <span><strong>{text(row.titulo)}</strong><small>{text(row.codigo)} · {metricLabel(state)}</small></span>
               <span aria-hidden="true">›</span>
             </button>
