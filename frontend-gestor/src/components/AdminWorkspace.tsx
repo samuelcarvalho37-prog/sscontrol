@@ -60,6 +60,7 @@ import {
 
 interface AdminWorkspaceProps {
   session: GestorSession
+  preventiveCatalog?: React.ReactNode
   activeModule: AdminModule
   loggingOut: boolean
   theme: 'light' | 'dark'
@@ -744,6 +745,7 @@ function resizeLinkedWindows(
 
 export function AdminWorkspace({
   session,
+  preventiveCatalog,
   activeModule,
   loggingOut,
   theme,
@@ -2295,6 +2297,7 @@ export function AdminWorkspace({
         <h1>Centro de Comando VORQIX</h1>
         <p>Amplie a janela para pelo menos 901 px para acessar o Centro de Comando.</p>
         <div className="admin-command-mobile-block__actions">
+          {preventiveCatalog}
           <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>{theme === 'dark' ? '☀ Tema claro' : '◐ Tema escuro'}</button>
           <button type="button" disabled={loggingOut} onClick={onLogout}>{loggingOut ? 'Saindo…' : 'Sair'}</button>
         </div>
@@ -2328,6 +2331,7 @@ export function AdminWorkspace({
         </button>
 
         <div className="admin-desktop-top-actions">
+          {preventiveCatalog}
           <button data-window-manager-trigger type="button" title="Gerenciador de janelas" aria-label="Gerenciador de janelas" onClick={() => setWindowManagerOpen((current) => !current)}><WindowsIcon /></button>
           <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
             <span className="theme-toggle__icon" aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span className="theme-toggle__label">Tema</span>

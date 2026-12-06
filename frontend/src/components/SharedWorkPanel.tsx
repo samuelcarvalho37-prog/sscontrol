@@ -10,10 +10,13 @@ import {
 } from "./sharedWorkModel";
 import { QualitySafetyOverview, type QualitySafetyArea } from './QualitySafetyOverview';
 import { describeOperationalFailure } from '../services/ui/operationalDiagnostic';
+import { permitsAction } from '../services/auth/permissionActions';
 import { ProductionOverview } from './ProductionOverview';
+import { QualityOrderHistory } from './QualityOrderHistory';
 import "./SharedWorkPanel.css";
 
 type Tab = "requests" | "orders";
+type Status = "ALL" | "OPEN" | "CLOSED" | "COMPLETED";
 export function SharedWorkPanel({
   apiUrl,
   token,
@@ -23,6 +26,7 @@ export function SharedWorkPanel({
   embedded = false,
   showProfileOverview = true,
   profile,
+  focusedRequestId,
   onOpenQr,
   onOpenOrders,
   onOpenValidations,
@@ -36,6 +40,7 @@ export function SharedWorkPanel({
   /** Mantém o resumo no início; a aba "OS" sempre abre a lista completa. */
   showProfileOverview?: boolean;
   profile?: string;
+  focusedRequestId?: string;
   onOpenQr?: () => void;
   onOpenOrders?: (status?: "ALL" | "OPEN" | "CLOSED") => void;
   onOpenValidations?: () => void;
@@ -46,7 +51,9 @@ export function SharedWorkPanel({
     [total, setTotal] = useState(0);
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
-    [status, setStatus] = useState(initialStatus),
+    [status, setStatus] = useState<Status>(initialStatus),
+    [completedTotal, setCompletedTotal] = useState(0),
+    [browsingCompleted, setBrowsingCompleted] = useState(false),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -55,6 +62,7 @@ export function SharedWorkPanel({
     [detail, setDetail] = useState<{ row: Row; tab: Tab } | null>(null),
     [detailLoading, setDetailLoading] = useState(false),
     [detailError, setDetailError] = useState("");
+  const [decisionError, setDecisionError] = useState("");
   const [observing, setObserving] = useState(false),
     [area, setArea] = useState("QUALITY"),
     [note, setNote] = useState(""),
@@ -71,13 +79,36 @@ export function SharedWorkPanel({
     canQuality = capabilities.includes("maintenance.shared.observe.quality"),
     canSafety = capabilities.includes("maintenance.shared.observe.safety"),
     canManageWorkOrders = capabilities.includes("maintenance.work-orders.manage");
+  const canDecideRequest = canManageWorkOrders && permitsAction(
+    capabilities, "POST", "/v1/maintenance/work-orders/:workOrderId/release", "maintenance.work-orders.release",
+  ) && permitsAction(
+    capabilities, "POST", "/v1/maintenance/work-orders/:workOrderId/submit-review", "maintenance.work-orders.manage",
+  );
   const qualitySafetyArea: QualitySafetyArea | null = profile === 'QUALIDADE'
     ? 'quality'
     : profile === 'SEGURANCA'
       ? 'safety'
       : null;
   const isProduction = profile === 'PRODUCAO';
-  const usesProfileOverview = Boolean(showProfileOverview && (qualitySafetyArea || isProduction) && tab === 'orders');
+  const usesProfileOverview = Boolean(showProfileOverview && !browsingCompleted && (qualitySafetyArea || isProduction) && tab === 'orders');
+  useEffect(() => {
+    if (browsingCompleted) {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [browsingCompleted]);
+  function browseQualityOrders(filter: "ALL" | "OPEN" | "CLOSED" = "ALL") {
+    if (filter !== 'CLOSED') {
+      onOpenOrders?.(filter);
+      return;
+    }
+    setItems([]);
+    setTotal(completedTotal);
+    setLoading(true);
+    setPage(1);
+    setStatus('COMPLETED');
+    setBrowsingCompleted(true);
+  }
   const api: SharedApi = useCallback(
     async <T,>(
       path: string,
@@ -107,7 +138,7 @@ export function SharedWorkPanel({
     async (signal?: AbortSignal) => {
       setLoading(true);
       try {
-        const result = await api<{ itens: Row[]; total: number }>(
+        const result = await api<{ itens: Row[]; total: number; total_concluidas?: number }>(
           `/${tab}?${new URLSearchParams({ busca: query, pagina: String(page), situacao: status })}`,
           undefined,
           "GET",
@@ -116,6 +147,7 @@ export function SharedWorkPanel({
         if (!signal?.aborted) {
           setItems(result.itens);
           setTotal(result.total);
+          if (tab === 'orders' && status === 'ALL') setCompletedTotal(result.total_concluidas ?? 0);
           setError("");
         }
       } catch (cause) {
@@ -150,13 +182,14 @@ export function SharedWorkPanel({
     setObserving(false);
     setDetailError("");
   }
-  async function inspect(row: Row, source: Tab) {
+  const inspect = useCallback(async (row: Row, source: Tab) => {
     detailAbort.current?.abort();
     const abort = new AbortController();
     detailAbort.current = abort;
     setDetail({ row, tab: source });
     setDetailLoading(true);
     setDetailError("");
+    setDecisionError("");
     setObserving(false);
     if (!dialog.current?.open) dialog.current?.showModal();
     try {
@@ -176,7 +209,10 @@ export function SharedWorkPanel({
     } finally {
       if (!abort.signal.aborted) setDetailLoading(false);
     }
-  }
+  }, [api]);
+  useEffect(() => {
+    if (focusedRequestId) void inspect({ id: focusedRequestId }, "requests");
+  }, [focusedRequestId, inspect]);
   function begin(row?: Row) {
     close();
     setInitial(row);
@@ -207,7 +243,7 @@ export function SharedWorkPanel({
       setSaving(false);
     }
   }
-  async function approveAndCreateWorkOrder() {
+  async function confirmPcmDecision(decision: "RELEASE" | "VERIFY") {
     if (!detail || detail.tab !== "requests") return;
     const request = detail.row;
     const requestedType = String(request.tipo ?? "CORRECTIVE").toUpperCase();
@@ -219,7 +255,7 @@ export function SharedWorkPanel({
       ? requestedPriority
       : "MEDIUM";
     setSaving(true);
-    setDetailError("");
+    setDecisionError("");
     try {
       const response = await fetch(`${base}/v1/maintenance/work-orders`, {
         method: "POST",
@@ -228,6 +264,7 @@ export function SharedWorkPanel({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          decisao_pcm: decision,
           ativo_id: request.ativo_id,
           tipo_origem: "OCCURRENCE",
           entidade_origem_id: request.id,
@@ -252,16 +289,19 @@ export function SharedWorkPanel({
         throw Error(result.error?.message ?? "Não foi possível criar a OS vinculada.");
       }
       const code = result.data?.codigo ?? result.data?.operational_code ?? "";
+      if (!result.data?.liberada_em) {
+        throw Error("A OS ainda não consta como liberada. Confira o estado da ordem antes de continuar.");
+      }
       setNotice(
-        `Solicitação aprovada e convertida em OS${code ? ` ${code}` : ""}. O vínculo com o pedido foi preservado.`,
+        `${code || "Ordem de serviço"}${decision === "VERIFY" ? " (verificação)" : ""} liberada para a equipe técnica.`,
       );
       close();
       setRevision((value) => value + 1);
     } catch (cause) {
-      setDetailError(
+      setDecisionError(
         cause instanceof Error
           ? cause.message
-          : "Não foi possível criar a OS vinculada.",
+          : "Não foi possível liberar a OS vinculada.",
       );
     } finally {
       setSaving(false);
@@ -282,11 +322,19 @@ export function SharedWorkPanel({
       {!usesProfileOverview ? <header>
         <div>
           <h1 ref={heading} tabIndex={-1}>
-            {embedded ? "Solicitações" : "Solicitações e manutenção"}
+            {browsingCompleted ? "OS concluídas" : embedded ? "Solicitações" : "Solicitações e manutenção"}
           </h1>
           {!embedded ? <p>Consulte os trabalhos e pedidos da sua unidade.</p> : null}
         </div>
-        {canRequest && !form ? (
+        {browsingCompleted ? (
+          <button type="button" onClick={() => {
+            setItems([]);
+            setLoading(true);
+            setPage(1);
+            setStatus(initialStatus);
+            setBrowsingCompleted(false);
+          }}>Voltar ao painel</button>
+        ) : canRequest && !form ? (
           <button type="button" onClick={() => begin()}>
             Nova solicitação
           </button>
@@ -327,6 +375,7 @@ export function SharedWorkPanel({
           {usesProfileOverview && qualitySafetyArea ? <QualitySafetyOverview
             area={qualitySafetyArea}
             items={items}
+            completedTotal={qualitySafetyArea === 'quality' ? completedTotal : undefined}
             loading={loading}
             canRequest={canRequest}
             onRequest={() => begin()}
@@ -334,7 +383,7 @@ export function SharedWorkPanel({
             onOpen={(item) => void inspect(item, 'orders')}
             onOpenQr={onOpenQr}
             onOpenValidations={onOpenValidations}
-            onBrowseOrders={onOpenOrders}
+            onBrowseOrders={qualitySafetyArea === 'quality' ? browseQualityOrders : onOpenOrders}
           /> : null}
           {usesProfileOverview && isProduction ? <ProductionOverview
             items={items}
@@ -344,9 +393,8 @@ export function SharedWorkPanel({
             onRefresh={() => void load()}
             onOpen={(item) => void inspect(item, 'orders')}
             onOpenQr={onOpenQr}
-            onBrowseOrders={onOpenOrders ?? (() => undefined)}
           /> : null}
-          {!usesProfileOverview && !fixedTab ? <nav aria-label="Visões do acompanhamento">
+          {!usesProfileOverview && !fixedTab && !browsingCompleted ? <nav aria-label="Visões do acompanhamento">
             {(
               [
                 ["orders", "Ordens de serviço"],
@@ -385,7 +433,7 @@ export function SharedWorkPanel({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            <label>
+            {!browsingCompleted ? <label>
               Situação
               <select
                 value={status}
@@ -398,7 +446,7 @@ export function SharedWorkPanel({
                 <option value="OPEN">Em aberto</option>
                 <option value="CLOSED">Concluídas ou encerradas</option>
               </select>
-            </label>
+            </label> : null}
             <button>Buscar</button>
             <button
               type="button"
@@ -584,19 +632,27 @@ export function SharedWorkPanel({
                       .join(" + ") || "Não indicada"}
                   </p>
                   <p>Pedido: {row.id}</p>
-                  {canManageWorkOrders &&
-                  !row.os_id &&
-                  !row.os_codigo &&
+                  {row.os_codigo ? <p>OS vinculada: <strong>{text(row.os_codigo)}</strong> · {labels[String(row.os_status)] ?? text(row.os_status)}</p> : null}
+                  {decisionError ? <p role="alert" className="shared-work__error">{decisionError}</p> : null}
+                  {canDecideRequest &&
+                  (!row.os_codigo || ["DRAFT", "APPROVED"].includes(String(row.os_status))) &&
                   row.devolvida !== true &&
-                  row.status !== "CANCELLED" ? (
-                    <button
-                      className="shared-work__approve"
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void approveAndCreateWorkOrder()}
-                    >
-                      {saving ? "Criando OS vinculada…" : "Aprovar e criar OS"}
-                    </button>
+                  !["CANCELLED", "CLOSED"].includes(String(row.status)) ? (
+                    <div className="shared-work__decision" role="group" aria-label="Decisão do PCM">
+                      <button
+                        className="shared-work__approve"
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void confirmPcmDecision("RELEASE")}
+                      >
+                        {saving ? "Confirmando decisão…" : row.os_codigo ? "Liberar OS vinculada" : "Criar e liberar OS"}
+                      </button>
+                      {!row.os_codigo ? (
+                        <button type="button" disabled={saving} onClick={() => void confirmPcmDecision("VERIFY")}>
+                          Reavaliar
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {row.devolvida === true &&
                   row.minha === true &&
@@ -607,6 +663,8 @@ export function SharedWorkPanel({
                     </button>
                   ) : null}
                 </>
+              ) : qualitySafetyArea === 'quality' && row.status === 'COMPLETED' ? (
+                <QualityOrderHistory row={row} />
               ) : (
                 <>
                   <h3>Acompanhamento das áreas</h3>

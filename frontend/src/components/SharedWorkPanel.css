@@ -248,6 +248,11 @@ html body .app-shell--manager:has(.shared-work) > .app-content {
   opacity: 0.5;
   cursor: default;
 }
+.shared-work__decision {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .shared-work nav {
   justify-content: flex-start;
   margin: 20px 0;
@@ -257,7 +262,7 @@ html body .app-shell--manager:has(.shared-work) > .app-content {
   gap: 6px;
   font-weight: 600;
 }
-.shared-work input:not([type="checkbox"]),
+.shared-work input:not([type="checkbox"]):not([type="radio"]),
 .shared-work select,
 .shared-work textarea {
   width: 100%;
@@ -292,6 +297,30 @@ html body .app-shell--manager:has(.shared-work) > .app-content {
   display: flex;
   align-items: center;
   margin: 8px 0;
+}
+.shared-work__risk-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.shared-work .shared-work__risk-options label {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.shared-work .shared-work__risk-options input[type="radio"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--blue, #176eb2);
 }
 .shared-work__list {
   display: grid;

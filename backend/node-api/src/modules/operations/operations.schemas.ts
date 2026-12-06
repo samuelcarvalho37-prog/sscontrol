@@ -77,6 +77,7 @@ export const assignActionBodySchema = Type.Object(
 
 export const createWorkOrderBodySchema = Type.Object(
   {
+    decisao_pcm: Type.Optional(Type.Union([Type.Literal('RELEASE'), Type.Literal('VERIFY')])),
     checklist_versao_id: Type.Optional(uuid),
     plano_versao_id: Type.Optional(uuid),
     ativo_id: Type.Optional(uuid),
@@ -325,6 +326,10 @@ export const completeExecutionBodySchema = Type.Object(
           acao_realizada: Type.String({ minLength: 3, maxLength: 8000 }),
           pecas_materiais: Type.String({ minLength: 1, maxLength: 8000 }),
           medicoes: Type.String({ minLength: 1, maxLength: 8000 }),
+          desfecho: Type.Optional(Type.Object({
+            tipo: Type.Literal('NO_INTERVENTION'),
+            justificativa: Type.String({ maxLength: 8000 }),
+          }, { additionalProperties: false })),
         },
         { additionalProperties: false },
       ),

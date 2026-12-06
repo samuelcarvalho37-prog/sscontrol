@@ -68,11 +68,13 @@ export function PcmTrackingWorkspace({
   initialChecklistId,
   canManage = true,
   requestsContent,
+  initialView = "orders",
 }: {
   onSessionExpired: () => void;
   initialChecklistId?: string;
   canManage?: boolean;
   requestsContent?: ReactNode;
+  initialView?: "orders" | "requests";
 }) {
   const [orders, setOrders] = useState<AdminIntervention[]>([]);
   const [filter, setFilter] = useState<TrackingFilter>("all");
@@ -87,7 +89,7 @@ export function PcmTrackingWorkspace({
   const [selected, setSelected] = useState<AdminIntervention | null>(null);
   const [detail, setDetail] = useState<GestorActionDetail | null>(null);
   const [creating, setCreating] = useState(false);
-  const [view, setView] = useState<"orders" | "occurrences" | "requests">("orders");
+  const [view, setView] = useState<"orders" | "occurrences" | "requests">(initialView);
   const [qualityValidation, setQualityValidation] = useState(false);
   const [safetyValidation, setSafetyValidation] = useState(false);
   const [validationReason, setValidationReason] = useState('');
@@ -630,22 +632,29 @@ export function PcmTrackingWorkspace({
             {detail ? (
               <>
                 <h3>Execução e checklist</h3>
-                {detail.execucoes.map((execution, index) => (
-                  <p key={execution.id || index}>
+                {detail.execucoes.map((execution, index) => {
+                  const startedAt = execution.iniciada_em ?? execution.iniciou_em;
+                  const outcome = execution.relatorio_tecnico?.desfecho;
+                  return <div key={execution.id || index}>
+                  <p>
                     {String(
                       execution.operador_nome ||
                         execution.usuario_nome ||
                         "Técnico registrado",
                     )}{" "}
                     · {label(execution.status)} ·{" "}
-                    {execution.iniciou_em
-                      ? date(execution.iniciou_em)
+                    {startedAt && Number.isFinite(Date.parse(startedAt))
+                      ? date(startedAt)
                       : "Início não registrado"}
-                    {execution.observacao
+                    {!outcome && execution.observacao
                       ? ` · ${String(execution.observacao)}`
                       : ""}
                   </p>
-                ))}
+                  {outcome?.tipo === "NO_INTERVENTION" ? (
+                    <p><strong>Sem intervenção</strong> · Justificativa: {outcome.justificativa}</p>
+                  ) : null}
+                  </div>;
+                })}
                 <ul className="pcm-tracking-checklist">
                   {detail.checklist.map((item, index) => (
                     <li key={item.id || index}>

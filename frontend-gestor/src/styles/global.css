@@ -19341,10 +19341,25 @@ p {
 
 /* Central operacional compartilhada por Gestor e Administrador. */
 .manager-notification-center {
+  --notification-text: #14263e;
+  --notification-muted: #475c73;
+  --notification-accent: #1849b5;
+  --notification-chip-bg: #e9eef5;
+  --notification-critical-text: #a42033;
+  --notification-critical-bg: #ffe6e9;
   display: flex;
   flex-direction: column;
   width: min(540px, 100vw);
   min-height: 0;
+}
+
+html[data-vorqix-theme='dark'] .manager-notification-center {
+  --notification-text: #edf7fb;
+  --notification-muted: #b8d1dc;
+  --notification-accent: #a9d5ff;
+  --notification-chip-bg: #1b4b61;
+  --notification-critical-text: #ffb5bc;
+  --notification-critical-bg: #582b39;
 }
 
 .manager-notification-header {
@@ -19359,14 +19374,14 @@ p {
 
 .manager-notification-header h2 {
   margin: 2px 0 0;
-  color: #14263e;
+  color: var(--notification-text);
   font-size: 21px !important;
 }
 
 .manager-notification-header p {
   margin: 3px 0 0;
-  color: #6c7d91;
-  font-size: 10px;
+  color: var(--notification-muted);
+  font-size: 13px;
   line-height: 1.35;
 }
 
@@ -19441,16 +19456,20 @@ p {
 
 .manager-notification-tools > label svg {
   width: 16px;
-  color: #78889d;
+  color: var(--notification-muted);
 }
 
 .manager-notification-tools > label input {
   width: 100%;
   border: 0;
   outline: 0;
-  color: #1c304d;
+  color: var(--notification-text);
   background: transparent;
-  font-size: 10px;
+  font-size: 13px;
+}
+
+html[data-vorqix-theme='dark'] .manager-notification-center .manager-notification-tools > label input {
+  background: transparent !important;
 }
 
 .manager-notification-tools > div {
@@ -19490,9 +19509,9 @@ p {
   padding: 0 30px 0 10px;
   border: 1px solid #d7e0ec;
   border-radius: 9px;
-  color: #425571;
+  color: var(--notification-text);
   background-color: #fff;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -19512,8 +19531,13 @@ p {
 
 .manager-notification-group > header {
   padding: 0 2px;
-  color: #718096;
-  font-size: 9px;
+  color: var(--notification-muted);
+  font-size: 11px;
+}
+
+.manager-notification-group > header span {
+  color: var(--notification-text);
+  background: var(--notification-chip-bg);
 }
 
 .manager-notification-group > div {
@@ -19556,12 +19580,12 @@ p {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  color: #7d8ba0 !important;
-  font-size: 8px !important;
+  color: var(--notification-muted) !important;
+  font-size: 11px !important;
 }
 
 .manager-notification-card__content > small b {
-  color: #2459d3;
+  color: var(--notification-accent);
   font-weight: 900;
 }
 
@@ -19570,16 +19594,16 @@ p {
 }
 
 .manager-notification-card__content > strong {
-  color: #152944;
-  font-size: 11px !important;
+  color: var(--notification-text);
+  font-size: 15px !important;
 }
 
 .manager-notification-card__content > p {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: #607087 !important;
-  font-size: 9px !important;
+  color: var(--notification-muted) !important;
+  font-size: 13px !important;
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: normal !important;
@@ -19597,17 +19621,17 @@ p {
 .manager-notification-card__content em {
   padding: 3px 6px;
   border-radius: 999px;
-  color: #5f7188;
-  background: #e9eef5;
-  font-size: 7px;
+  color: var(--notification-text);
+  background: var(--notification-chip-bg);
+  font-size: 11px;
   font-style: normal;
   font-weight: 900;
   text-transform: uppercase;
 }
 
 .manager-notification-card__content em.is-critical {
-  color: #b62e40;
-  background: #ffe6e9;
+  color: var(--notification-critical-text);
+  background: var(--notification-critical-bg);
 }
 
 .manager-notification-card__action {
@@ -19617,12 +19641,12 @@ p {
   gap: 3px;
   align-self: stretch;
   min-width: 94px;
-  color: #2459d3;
+  color: var(--notification-accent);
 }
 
 .manager-notification-card__action small {
   color: inherit !important;
-  font-size: 8px !important;
+  font-size: 12px !important;
   font-weight: 900;
   text-transform: none !important;
 }
@@ -19634,6 +19658,14 @@ p {
 
 .manager-notification-empty {
   min-height: 250px;
+}
+
+.manager-notification-empty strong {
+  color: var(--notification-text);
+}
+
+.manager-notification-empty > span {
+  color: var(--notification-muted);
 }
 
 .manager-notification-empty button {
@@ -19663,8 +19695,8 @@ p {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #687990;
-  font-size: 9px;
+  color: var(--notification-muted);
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -19690,7 +19722,7 @@ p {
   border-radius: 9px;
   color: #2459d3;
   background: #eaf1ff;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 900;
 }
 
@@ -22507,11 +22539,8 @@ button.manager-qr-attention {
   gap: 12px;
   padding: 16px 22px;
   overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.validation-gate-dialog__body::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .validation-gate-summary,
@@ -22799,6 +22828,15 @@ button.manager-qr-attention {
 
 .validation-gate-dialog > footer {
   border-top: 1px solid #d7e0e9;
+  flex-wrap: wrap;
+}
+
+.validation-gate-guidance {
+  flex: 0 0 100%;
+  margin: 0;
+  color: #526579;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .validation-gate-dialog > footer > button {
@@ -22807,6 +22845,75 @@ button.manager-qr-attention {
 
 .validation-gate-dialog > footer svg {
   width: 18px;
+}
+
+html[data-vorqix-theme='dark'] .app-shell--manager .validation-gate-dialog,
+html[data-vorqix-theme='dark'] .app-shell--manager .validation-gate-dialog > :is(header, footer),
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.validation-gate-summary, .validation-gate-progress, .validation-gate-checklist) {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(h2, strong, .validation-gate-opinion span) {
+  color: var(--text);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.eyebrow, small, p, ul, textarea::placeholder) {
+  color: var(--muted);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.validation-gate-progress, .validation-gate-checklist) article,
+html[data-vorqix-theme='dark'] .validation-gate-dialog .validation-gate-conclusion {
+  border-color: var(--line);
+  background: var(--surface-soft);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.validation-gate-summary > span, .validation-gate-progress > header span, .validation-gate-checklist > header > span, .validation-gate-checklist article b, .validation-gate-conclusion > header > span, .feedback--info) {
+  border-color: var(--line);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.validation-gate-progress article > svg, .validation-gate-checklist > button) {
+  color: var(--blue-dark);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog :is(.validation-gate-progress article.is-complete, .validation-gate-attestation) {
+  border-color: var(--line);
+  background: var(--green-soft);
+  color: var(--text);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog .validation-gate-attestation:is(:hover, :focus-visible, .is-confirmed) {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog .validation-gate-attestation__mark {
+  border-color: var(--green);
+  background: var(--surface);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog .is-confirmed .validation-gate-attestation__mark {
+  background: var(--green);
+  color: var(--background);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog article.is-complete > svg {
+  color: var(--green);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog .feedback--error {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+html[data-vorqix-theme='dark'] .validation-gate-dialog > footer > button:disabled {
+  border-color: var(--line);
+  background: var(--surface-soft);
+  color: var(--muted);
 }
 
 @media (max-width: 720px) {
@@ -22835,8 +22942,8 @@ button.manager-qr-attention {
     grid-template-columns: 1fr;
   }
 
-  .validation-gate-dialog > footer .primary-button {
-    grid-row: 1;
+  .validation-gate-dialog > footer .secondary-button {
+    order: 1;
   }
 }
 

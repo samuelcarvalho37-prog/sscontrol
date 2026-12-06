@@ -1029,6 +1029,12 @@ export function nodeActionRequest(
       return { method: "POST", path: "/v1/auth/logout", body: {}, token };
     case "sistema.health":
       return { method: "GET", path: "/health/ready" };
+    case "maintenance.preventive-catalog.list":
+      return {
+        method: "GET",
+        path: queryPath("/v1/maintenance/preventive-catalog", { busca: payload.busca, pagina: payload.pagina }),
+        token,
+      };
     case "sistema.warmup":
       return {
         method: "GET",
@@ -1088,7 +1094,7 @@ export function nodeActionRequest(
           return {
             signed: true,
             validated: true,
-            completed: ["APPROVED", "COMPLETED"].includes(
+            completed: ["APPROVED", "RELEASED", "COMPLETED"].includes(
               String(data.status ?? "").toUpperCase(),
             ),
             assinaturas_pendentes: Math.max(

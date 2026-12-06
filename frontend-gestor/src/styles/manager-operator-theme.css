@@ -1655,7 +1655,6 @@
 
 .app-shell--manager .manager-notification-header p {
   margin-top: 3px;
-  font-size: 0.68rem;
 }
 
 .app-shell--manager .manager-notification-summary {
@@ -1833,6 +1832,95 @@
   gap: 8px;
   border-top: 1px solid var(--line);
   background: #fff;
+}
+
+/* A análise assistida usa a mesma superfície no cabeçalho e no rodapé. */
+html[data-vorqix-theme="dark"] .app-shell--manager .manager-analysis-dialog {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog :is(.review-dialog__header, .manager-analysis-footer) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .review-dialog__header h2 {
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog :is(.review-dialog__header p, .manager-analysis-fields label > span, .manager-demand-briefing label > span, .manager-acceptance-field > span, .manager-analysis-source p, .manager-analysis-steps p, .manager-analysis-demands small) {
+  color: var(--muted);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-source small {
+  color: var(--red);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-stages {
+  background: var(--background);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-stages button span {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-stages button.is-active {
+  outline: 1px solid var(--blue-dark);
+  outline-offset: -1px;
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-stages button.is-active span {
+  background: var(--blue-dark);
+  color: var(--background);
+}
+
+html[data-vorqix-theme] .manager-analysis-dialog .manager-analysis-demands button[aria-checked="true"] {
+  border-color: var(--blue-dark);
+  background: var(--blue-soft);
+}
+
+.manager-analysis-dialog .manager-briefing-summary article > header strong,
+.manager-analysis-dialog .manager-analysis-steps > div strong {
+  font-size: 13px;
+}
+
+.manager-analysis-dialog .manager-briefing-summary :is(ul, header > span, header > button),
+.manager-analysis-dialog .manager-analysis-steps > div p {
+  font-size: 12px;
+}
+
+.manager-analysis-dialog .manager-briefing-summary article > header > button {
+  min-height: 36px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-briefing-summary > article {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-analysis-steps > div {
+  background: var(--surface);
+  color: var(--text);
+}
+
+html[data-vorqix-theme="dark"] .manager-analysis-dialog .manager-briefing-summary :is(ul, header > span) {
+  color: var(--muted);
+}
+
+.manager-analysis-dialog .manager-analysis-demands button:focus-visible {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: 2px;
+}
+
+.manager-analysis-dialog .manager-analysis-demands .manager-analysis-demands__selected {
+  color: var(--blue-dark);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 /* Tablet. */

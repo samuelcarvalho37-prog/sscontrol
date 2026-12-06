@@ -543,6 +543,7 @@ export class OperationsService {
     user: AuthenticatedUser,
     rawInput: WorkOrderInput,
     audit: RequestAuditMetadata,
+    decision?: 'RELEASE' | 'VERIFY',
   ) {
     let input = normalizedWorkOrder(rawInput);
     return this.database.withTransaction(
@@ -550,6 +551,9 @@ export class OperationsService {
       async (client) => {
         let occurrence: OperationsRow | null = null;
         let improvementRequest: OperationsRow | null = null;
+        if (decision && (!input.originEntityId || input.originType !== 'OCCURRENCE' || input.executionMode !== 'INTERNAL')) {
+          throw error('PCM_REQUEST_DECISION_INVALID', 'A decisão exige uma solicitação e execução interna.', 422);
+        }
         if (input.originEntityId && input.originType === 'OCCURRENCE') {
           occurrence = await this.repository.findOccurrenceForWorkOrderConversion(
             client,
@@ -562,9 +566,12 @@ export class OperationsService {
               404,
             );
           }
+          if (decision && !occurrence.request_kind) {
+            throw error('PCM_REQUEST_DECISION_INVALID', 'O registro de origem não é uma solicitação ao PCM.', 422);
+          }
           if (occurrence.request_kind) {
             await assertSharedAsset(client,text(occurrence,'asset_id'),user.id);
-            if (occurrence.request_returned || ['CANCELLED','CLOSED'].includes(text(occurrence,'status')))
+            if (occurrence.request_returned || text(occurrence, 'status') === 'CANCELLED')
               throw error('REQUEST_NOT_APPROVABLE','O pedido foi devolvido ou rejeitado. Aguarde a correção.',409);
             const previousQuality=occurrence.requested_quality===true, previousSafety=occurrence.requested_safety===true;
             const analysis=input.technicalAnalysis;
@@ -599,18 +606,33 @@ export class OperationsService {
                 409,
               );
             }
-            await this.repository.linkOccurrenceToWorkOrder(
-              client,
-              text(occurrence, 'id'),
-              existingWorkOrderId,
-            );
-            await this.repository.retractOccurrenceNotification(client, text(occurrence, 'id'));
+            if (occurrence.request_kind && text(occurrence, 'status') === 'CLOSED' && !existing.released_at) {
+              throw error('REQUEST_NOT_APPROVABLE', 'O pedido foi encerrado.', 409);
+            }
+            if (!directWorkOrderId) {
+              await this.repository.linkOccurrenceToWorkOrder(client, text(occurrence, 'id'), existingWorkOrderId);
+            }
+            if (!occurrence.request_kind) {
+              await this.repository.retractOccurrenceNotification(client, text(occurrence, 'id'));
+            }
+            if (decision) return this.releaseDecidedRequest(client, user, existing, decision, audit);
             return this.requiredWorkOrderDetail(client, existingWorkOrderId);
+          }
+          if (occurrence.request_kind && ['CLOSED', 'RESOLVED'].includes(text(occurrence, 'status'))) {
+            throw error('REQUEST_NOT_APPROVABLE', 'O pedido foi encerrado.', 409);
           }
           input = {
             ...input,
             originType: 'OCCURRENCE',
             assetId: text(occurrence, 'asset_id'),
+          };
+        }
+        if (decision === 'VERIFY') {
+          input = {
+            ...input, workType: 'CORRECTIVE', improvementCategory: null,
+            title: `Verificação · ${input.title}`.slice(0, 240),
+            planVersionId: null, checklistVersionId: null,
+            technicalAnalysis: { ...input.technicalAnalysis, pcm_decision: 'VERIFY' },
           };
         }
         if (input.originEntityId && input.originType === 'IMPROVEMENT_REQUEST') {
@@ -659,6 +681,7 @@ export class OperationsService {
             input.assetId,
             user.id,
             input.workType as 'CORRECTIVE' | 'IMPROVEMENT',
+            decision === 'VERIFY',
           );
           context = generated.context;
           generatedCorrectivePlan = generated.created;
@@ -706,7 +729,9 @@ export class OperationsService {
         );
         if (occurrence) {
           await this.repository.linkOccurrenceToWorkOrder(client, text(occurrence, 'id'), id);
-          await this.repository.retractOccurrenceNotification(client, text(occurrence, 'id'));
+          if (!occurrence.request_kind) {
+            await this.repository.retractOccurrenceNotification(client, text(occurrence, 'id'));
+          }
         }
         if (improvementRequest) {
           await this.repository.markImprovementRequestConverted(client, text(improvementRequest, 'id'), id);
@@ -734,6 +759,11 @@ export class OperationsService {
           id,
           detail,
         );
+        if (decision) {
+          const order = await this.repository.findWorkOrder(client, id, true);
+          if (!order) throw error('WORK_ORDER_NOT_FOUND', 'Ordem de serviço não encontrada.', 404);
+          return this.releaseDecidedRequest(client, user, order, decision, audit);
+        }
         return detail;
       },
     );
@@ -877,6 +907,19 @@ export class OperationsService {
         const workOrder = await this.repository.findWorkOrder(client, workOrderId, true);
         if (!workOrder)
           throw error('WORK_ORDER_NOT_FOUND', 'Ordem de serviço não encontrada.', 404);
+        return this.prepareWorkOrderReview(client, user, workOrder, input, audit);
+      },
+    );
+  }
+
+  private async prepareWorkOrderReview(
+    client: PoolClient,
+    user: AuthenticatedUser,
+    workOrder: OperationsRow,
+    input: ReviewSubmissionInput,
+    audit: RequestAuditMetadata,
+  ) {
+        const workOrderId = text(workOrder, 'id');
         if (!['DRAFT', 'CHANGES_REQUESTED'].includes(text(workOrder, 'status'))) {
           throw error(
             'WORK_ORDER_NOT_EDITABLE',
@@ -1030,8 +1073,6 @@ export class OperationsService {
           detail,
         );
         return detail;
-      },
-    );
   }
 
   async signDemand(
@@ -1319,6 +1360,46 @@ export class OperationsService {
         const workOrder = await this.repository.findWorkOrder(client, workOrderId, true);
         if (!workOrder)
           throw error('WORK_ORDER_NOT_FOUND', 'Ordem de serviço não encontrada.', 404);
+        return this.releaseApprovedWorkOrder(client, user, workOrder, audit);
+      },
+    );
+  }
+
+  private async releaseDecidedRequest(
+    client: PoolClient,
+    user: AuthenticatedUser,
+    order: OperationsRow,
+    decision: 'RELEASE' | 'VERIFY',
+    audit: RequestAuditMetadata,
+  ) {
+    const workOrderId = text(order, 'id');
+    const analysis = order.technical_analysis as Record<string, unknown> | null;
+    if (decision === 'VERIFY' && analysis?.pcm_decision !== 'VERIFY') {
+      throw error('PCM_REQUEST_ALREADY_CONVERTED', 'A solicitação já possui uma OS. Use a decisão de liberação para manter o vínculo existente.', 409);
+    }
+    if (order.released_at && ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'IN_TECHNICAL_REVIEW'].includes(text(order, 'status'))) {
+      return this.requiredWorkOrderDetail(client, workOrderId);
+    }
+    if (text(order, 'status') === 'DRAFT') {
+      await this.prepareWorkOrderReview(client, user, order, {
+        signaturePolicy: 'QUALIDADE_OU_SEGURANCA', requiredSignatures: 1,
+        firstResponseDueAt: null, resolutionDueAt: null,
+      }, audit);
+      const approvedOrder = await this.repository.findWorkOrder(client, workOrderId, true);
+      if (!approvedOrder) throw error('WORK_ORDER_NOT_FOUND', 'Ordem de serviço não encontrada.', 404);
+      order = approvedOrder;
+    }
+    return this.releaseApprovedWorkOrder(client, user, order, audit, true);
+  }
+
+  private async releaseApprovedWorkOrder(
+    client: PoolClient,
+    user: AuthenticatedUser,
+    workOrder: OperationsRow,
+    audit: RequestAuditMetadata,
+    requireEligibleTechnician = false,
+  ) {
+        const workOrderId = text(workOrder, 'id');
         if (text(workOrder, 'status') !== 'APPROVED') {
           throw error(
             'WORK_ORDER_NOT_APPROVED',
@@ -1332,7 +1413,9 @@ export class OperationsService {
           user.tenantId,
           actionId,
         );
-        await this.repository.linkOccurrenceReleaseAction(client, workOrderId, actionId);
+        if (requireEligibleTechnician && notifiedTechnicians === 0) {
+          throw error('WORK_ORDER_NO_ELIGIBLE_TECHNICIAN', 'A OS não foi liberada porque não há técnico elegível na fila.', 409);
+        }
         await notifySharedObservers(client,user.tenantId,workOrderId,'RELEASED');
         const detail = await this.requiredWorkOrderDetail(client, workOrderId);
         await this.repository.writeAudit(
@@ -1346,8 +1429,6 @@ export class OperationsService {
           { acao_id: actionId, ordem: detail, tecnicos_notificados: notifiedTechnicians },
         );
         return detail;
-      },
-    );
   }
 
   async listOperatorActions(user: AuthenticatedUser, limit: number, history = false) {
@@ -1794,7 +1875,7 @@ export class OperationsService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
-        const { execution } = await this.ownedActionExecution(client, actionId, user, true);
+        const { action, execution } = await this.ownedActionExecution(client, actionId, user, true);
         const primary = await this.repository.findActionParticipant(client, actionId, user.id);
         if (primary?.participant_role !== 'PRIMARY') throw error('EXECUTION_PRIMARY_REQUIRED', 'Somente o técnico principal pode concluir a OS.', 403);
         if (text(execution, 'status') !== 'IN_PROGRESS') {
@@ -1832,11 +1913,7 @@ export class OperationsService {
           input.supportTechnicianIds ?? [],
           audit.roleSnapshot,
         );
-        await this.repository.completeExecution(client, execution, {
-          ...input,
-          result: input.result.trim(),
-          observation: nullableText(input.observation),
-        });
+        await this.repository.completeExecution(client, execution, this.normalizeCompletion(input, action));
         await this.repository.closeAllParticipantWorkIntervals(client, user.tenantId, execution.id, 'COMPLETED');
         if (text(execution, 'execution_stop_mode') === 'STOPPED') {
           await this.repository.completeEquipmentStopForExecution(client, execution.id, user.id);
@@ -2699,11 +2776,10 @@ export class OperationsService {
           input.supportTechnicianIds ?? [],
           audit.roleSnapshot,
         );
-        await this.repository.completeExecution(client, execution, {
-          ...input,
-          result: input.result.trim(),
-          observation: nullableText(input.observation),
-        });
+        const action = input.technicalReport?.desfecho
+          ? await this.repository.findAction(client, text(execution, 'work_order_action_id'))
+          : null;
+        await this.repository.completeExecution(client, execution, this.normalizeCompletion(input, action));
         await this.repository.closeAllParticipantWorkIntervals(client, user.tenantId, executionId, 'COMPLETED');
         if (text(execution, 'execution_stop_mode') === 'STOPPED') {
           await this.repository.completeEquipmentStopForExecution(client, executionId, user.id);
@@ -2945,6 +3021,29 @@ export class OperationsService {
       return this.repository.canJoinTenantTechnicianQueue(client, user.id);
     }
     return this.repository.userCanAccessActionPlant(client, actionId, user.id);
+  }
+
+  private normalizeCompletion(input: CompletionInput, action: OperationsRow | null): CompletionInput {
+    const report = input.technicalReport;
+    const outcome = report?.desfecho;
+    if (!report || !outcome) {
+      return { ...input, result: input.result.trim(), observation: nullableText(input.observation) };
+    }
+
+    const analysis = action?.technical_analysis as Record<string, unknown> | null | undefined;
+    if (analysis?.pcm_decision !== 'VERIFY') {
+      throw error('VERIFICATION_OUTCOME_NOT_ALLOWED', 'O resultado Sem intervenção é exclusivo das OS de verificação.', 422);
+    }
+    const justification = outcome.justificativa.trim();
+    if (!justification) {
+      throw error('VERIFICATION_JUSTIFICATION_REQUIRED', 'Informe a justificativa para concluir sem intervenção.', 422);
+    }
+    return {
+      ...input,
+      result: 'Sem intervenção',
+      observation: justification,
+      technicalReport: { ...report, desfecho: { ...outcome, justificativa: justification } },
+    };
   }
 
   private async ownedActionExecution(

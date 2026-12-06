@@ -257,6 +257,7 @@ export interface GestorNotification {
   acao_ordem_servico_id?: string
   ordem_servico_codigo?: string
   ocorrencia_origem_id?: string
+  solicitacao_pcm?: boolean
   rota_acao?: string
   dados_acao?: unknown
 }
@@ -268,6 +269,10 @@ export interface GestorExecution {
   operador_id?: string
   status?: string
   iniciou_em?: string
+  iniciada_em?: string | null
+  relatorio_tecnico?: {
+    desfecho?: { tipo: 'NO_INTERVENTION'; justificativa: string }
+  } | null
   finalizou_em?: string
   resultado_operacional?: string
   resultado_tecnico?: string

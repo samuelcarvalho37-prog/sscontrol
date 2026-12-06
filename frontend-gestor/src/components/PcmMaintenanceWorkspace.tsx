@@ -16,8 +16,8 @@ const MODULES = [
   { id: 'materials', label: 'Materiais', group: 'Recursos', step: 3, Icon: Package, help: 'Verifique os materiais necessários, o estoque e os recursos para executar o plano.' },
 ] as const
 
-export function PcmMaintenanceWorkspace({ onSessionExpired, onCreateOrder }: { onSessionExpired: () => void; onCreateOrder?: (checklistId:string)=>void }) {
-  const [module, setModule] = useState<MaintenanceModule | null>(null)
+export function PcmMaintenanceWorkspace({ initialModule = null, onSessionExpired, onCreateOrder }: { initialModule?: MaintenanceModule | null; onSessionExpired: () => void; onCreateOrder?: (checklistId:string)=>void }) {
+  const [module, setModule] = useState(initialModule)
   const [importOpen, setImportOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const canReadModule = (id: MaintenanceModule): boolean => {

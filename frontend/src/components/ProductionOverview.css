@@ -2,5 +2,8 @@
 
 html body .profile-shell--producao{--production-bg:#061d2b;background:#061d2b}html body .profile-shell--producao>.topbar{position:relative;z-index:30;background:linear-gradient(100deg,#041722,#082c3b)!important;border-color:#165066;color:#eefaff!important}html body .profile-shell--producao>.topbar :is(.topbar__identity,.topbar__identity strong,.topbar__identity span,.user-badge,.user-badge strong,.user-badge span){color:#eefaff!important}html body .profile-shell--producao>.topbar :is(.manager-notification-trigger,.logout-button){color:#eefaff!important;background:#0b3142!important;border-color:#286075}html body .profile-shell--producao>.app-content{background:radial-gradient(circle at 78% 4%,#0a4151 0,transparent 30rem),#061d2b!important}html body .profile-shell--producao:has(.production-overview) .shared-work{max-width:1340px;margin:0 auto;padding:0;background:transparent;color:#eefaff}html body .profile-shell--producao:has(.production-overview) .shared-work__error{margin-top:12px}
 
-/* Indicadores também são atalhos: toque abre a lista de OS. */
+/* O cabeçalho fica fora da área rolável do painel. */
+.production-overview__results-heading { scroll-margin-block-start: 16px; }
+
+/* Indicadores também são atalhos: toque abre os registros do contador. */
 .production-overview__metric{position:relative;overflow:hidden;min-height:112px;padding:16px;text-align:left;border-color:#1b4c60!important;border-radius:13px!important;background:linear-gradient(145deg,rgb(17 59 78 / 96%),rgb(7 36 51 / 96%))!important;box-shadow:inset 0 1px 0 rgb(255 255 255 / 4%),0 14px 28px rgb(0 0 0 / 10%)}.production-overview__metric:before{position:absolute;inset:0 auto auto 0;width:100%;height:3px;background:#17e0ad;content:""}.production-overview__metric:hover{transform:translateY(-1px)}@media(max-width:600px){.production-overview__metric{min-height:96px;padding:12px}}

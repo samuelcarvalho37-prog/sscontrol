@@ -1,6 +1,7 @@
-import { type FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { Type, type FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 
 import { successEnvelopeSchema } from '../auth/auth.schemas.js';
+import { routeCapability } from '../auth/capability-catalog.js';
 import type { PlanningController } from './planning.controller.js';
 import {
   checklistAggregateBodySchema,
@@ -188,6 +189,20 @@ export function createPlanningRoutes(controller: PlanningController): FastifyPlu
         summary: 'Arquiva somente rascunhos sem histórico operacional.',
       },
       handler: controller.deleteChecklistDraft,
+    });
+
+    app.get('/v1/maintenance/preventive-catalog', {
+      preHandler: async (request) =>
+        app.authorize(request, routeCapability('GET', '/v1/cmms/assets', 'cmms.assets.read')),
+      schema: {
+        ...securedResponse,
+        querystring: Type.Object({
+          busca: Type.Optional(Type.String({ maxLength: 160 })),
+          pagina: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
+        }, { additionalProperties: false }),
+        summary: 'Consulta o catálogo de preventivas no mesmo escopo de leitura dos ativos.',
+      },
+      handler: controller.listPreventiveCatalog,
     });
 
     app.get('/v1/maintenance/plans', {

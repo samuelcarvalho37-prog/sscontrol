@@ -406,8 +406,9 @@ export function SharedRequestForm({
       {step === 2 ? (
         <>
           {assessmentQuestions.map(([key, label]) => (
-            <fieldset key={key}>
+            <fieldset key={key} className="shared-work__risk-question">
               <legend>{label}</legend>
+              <div className="shared-work__risk-options">
               {[true, false].map((value) => (
                 <label key={String(value)}>
                   <input
@@ -421,6 +422,7 @@ export function SharedRequestForm({
                   {value ? "Sim" : "Não"}
                 </label>
               ))}
+              </div>
             </fieldset>
           ))}
           <p>

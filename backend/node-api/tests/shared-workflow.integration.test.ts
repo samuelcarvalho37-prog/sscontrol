@@ -278,6 +278,15 @@ test(
           );
           assert.equal(created.statusCode, 200);
           orderId = created.json().data.id;
+          assert.equal(created.json().data.status, 'DRAFT');
+          const requestNoticeVisible = async () => {
+            const inbox = await call('USR-PCM-DEMO', 'GET', '/v1/notifications');
+            assert.equal(inbox.statusCode, 200);
+            return inbox.json().data.itens.some(
+              (notice: { entidade_id: string }) => notice.entidade_id === requestId,
+            );
+          };
+          assert.equal(await requestNoticeVisible(), true);
           const duplicate = await call(
             'USR-PCM-DEMO',
             'POST',
@@ -307,9 +316,13 @@ test(
           const release = await call(
             'USR-PCM-DEMO',
             'POST',
-            `/v1/maintenance/work-orders/${orderId}/release`,
+            '/v1/maintenance/work-orders',
+            { ...orderBody, decisao_pcm: 'RELEASE' },
           );
           assert.equal(release.statusCode, 200);
+          assert.equal(release.json().data.id, orderId);
+          assert.equal(release.json().data.status, 'RELEASED');
+          assert.equal(await requestNoticeVisible(), false);
           const releasedAction = await pool.query(
             'SELECT id FROM maintenance.work_order_actions WHERE work_order_id=$1 ORDER BY generated_at DESC LIMIT 1',
             [orderId],
@@ -329,6 +342,21 @@ test(
             { modo_parada: 'NO_STOP' },
           );
           assert.equal(started.statusCode, 200, JSON.stringify(started.json().error));
+          const actionUrl = `/v1/maintenance/operator-actions/${actionId}`;
+          const beforeRetry = await call('USR-MEC-SAMUEL', 'GET', actionUrl);
+          assert.equal(beforeRetry.statusCode, 200);
+          const retry = await call('USR-PCM-DEMO', 'POST', '/v1/maintenance/work-orders', {
+            ...orderBody, decisao_pcm: 'RELEASE',
+          });
+          assert.equal(retry.statusCode, 200);
+          assert.equal(retry.json().data.id, orderId);
+          assert.equal(retry.json().data.status, 'IN_PROGRESS');
+          const afterRetry = await call('USR-MEC-SAMUEL', 'GET', actionUrl);
+          assert.equal(afterRetry.statusCode, 200);
+          assert.equal(afterRetry.json().data.acao.status, 'IN_PROGRESS');
+          assert.equal(afterRetry.json().data.execucao.id, beforeRetry.json().data.execucao.id);
+          assert.equal(afterRetry.json().data.execucao.operador_id, beforeRetry.json().data.execucao.operador_id);
+          assert.equal(afterRetry.json().data.execucao.iniciada_em, beforeRetry.json().data.execucao.iniciada_em);
           const observations = await pool.query(
             'SELECT count(*)::integer AS n FROM maintenance.work_order_observations WHERE work_order_id=$1',
             [orderId],

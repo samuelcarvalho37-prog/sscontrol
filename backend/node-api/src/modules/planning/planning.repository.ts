@@ -1430,6 +1430,51 @@ export class PlanningRepository {
     return result.rows;
   }
 
+  async listPreventiveCatalog(
+    client: PoolClient, tenantId: string, search: string, limit: number, offset: number,
+  ): Promise<readonly PlanningRow[]> {
+    const result = await client.query<PlanningRow>(
+      `SELECT plan.id, plan.code AS codigo, plan.name AS nome,
+              asset.tag AS ativo_tag, asset.name AS ativo_nome, component.name AS componente_nome,
+              plant.name AS planta_nome, sector.name AS setor_nome, line.name AS linha_nome,
+              version.status, version.revision AS revisao, version.trigger_type AS tipo_disparo,
+              version.trigger_value::double precision AS valor_disparo, version.trigger_unit AS unidade_disparo,
+              version.recurrence_days AS recorrencia_dias, version.estimated_duration_minutes AS duracao_estimada_minutos,
+              (version.status <> 'PUBLISHED' OR
+               COALESCE(version.technical_analysis->'periodicidade_provisoria' = 'true'::jsonb, false)) AS cronograma_provisorio,
+              checklist.name AS checklist_nome, checklist_version.status AS checklist_status,
+              items.total AS plano_itens_count, items.titles AS etapas
+         FROM maintenance.maintenance_plans plan
+         JOIN cmms.assets asset ON asset.tenant_id=plan.tenant_id AND asset.id=plan.asset_id
+         JOIN cmms.lines line ON line.tenant_id=asset.tenant_id AND line.id=asset.line_id
+         JOIN cmms.sectors sector ON sector.tenant_id=line.tenant_id AND sector.id=line.sector_id
+         JOIN cmms.plants plant ON plant.tenant_id=sector.tenant_id AND plant.id=sector.plant_id
+         LEFT JOIN cmms.components component ON component.tenant_id=plan.tenant_id AND component.id=plan.component_id
+         JOIN LATERAL (
+           SELECT v.* FROM maintenance.maintenance_plan_versions v
+            WHERE v.tenant_id=plan.tenant_id AND v.maintenance_plan_id=plan.id
+            ORDER BY v.revision DESC LIMIT 1
+         ) version ON true
+         JOIN maintenance.checklist_template_versions checklist_version
+           ON checklist_version.tenant_id=plan.tenant_id AND checklist_version.id=version.checklist_template_version_id
+         JOIN maintenance.checklist_templates checklist
+           ON checklist.tenant_id=plan.tenant_id AND checklist.id=checklist_version.checklist_template_id
+         CROSS JOIN LATERAL (
+           SELECT count(*)::int AS total, COALESCE((array_agg(i.title ORDER BY i.sequence))[1:12], ARRAY[]::text[]) AS titles
+             FROM maintenance.checklist_items i
+            WHERE i.tenant_id=plan.tenant_id AND i.checklist_template_version_id=checklist_version.id AND i.status='ACTIVE'
+         ) items
+        WHERE plan.tenant_id=$1 AND plan.plan_type='PREVENTIVE' AND plan.lifecycle_status='ACTIVE'
+          AND plan.deleted_at IS NULL AND asset.deleted_at IS NULL
+          AND ($2='' OR strpos(lower(concat_ws(' ', plan.code, plan.name, asset.tag, asset.name,
+               component.name, plant.name, sector.name, line.name)), lower($2)) > 0)
+        ORDER BY plant.name, sector.name, line.name, asset.tag, (version.status='PUBLISHED'), plan.code
+        LIMIT $3 OFFSET $4`,
+      [tenantId, search, limit, offset],
+    );
+    return result.rows;
+  }
+
   async listPlans(client: PoolClient, query: PlanListQuery): Promise<readonly PlanningRow[]> {
     const result = await client.query<PlanningRow>(
       `

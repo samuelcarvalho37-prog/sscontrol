@@ -682,6 +682,7 @@ export class MonitoringRepository {
               inbox.read_at AS lida_em,inbox.dismissed_at AS dispensada_em,inbox.unread AS nao_lida,
               COALESCE(occurrence.work_order_id,analysis_occurrence.work_order_id) AS ordem_servico_id,
               COALESCE(occurrence.id,analysis_occurrence.id) AS ocorrencia_origem_id,
+              (occurrence.request_kind IS NOT NULL) AS solicitacao_pcm,
               COALESCE(
                 occurrence.work_order_action_id,
                 analysis_occurrence.work_order_action_id,

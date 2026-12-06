@@ -2,6 +2,70 @@
 .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] { --pcm-shell-bg: #102234; --pcm-shell-panel: #183344; --pcm-shell-ink: #edf5fc; --pcm-shell-muted: #aec5d6; --pcm-shell-line: #365365; color-scheme: dark; }
 .app-shell[data-pcm-workspace="true"][data-pcm-theme="ice"] { --pcm-shell-bg: #eaf3fb; --pcm-shell-panel: #f6fbff; --pcm-shell-ink: #173b58; --pcm-shell-muted: #4f708b; --pcm-shell-line: #bcd4e7; }
 html body .app-shell[data-pcm-workspace="true"] > .topbar { position: relative; inset: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; height: auto; min-height: 0; flex: 0 0 auto; padding: 12px 24px 8px; background: var(--pcm-shell-panel) !important; color: var(--pcm-shell-ink) !important; border-bottom: 1px solid var(--pcm-shell-line); overflow: visible; }
+
+/* Acompanhar */
+[data-pcm-workspace="true"] .manager-analytics-workspace
+  :is(.manager-analytics-tabs, .manager-analytics-filters, .manager-monitoring-view)
+  :is(button, select):focus-visible,
+[data-pcm-workspace="true"] .manager-analytics-workspace
+  :is(.manager-asset-combobox__control, .manager-field-filters__search > div):has(input:focus-visible) {
+  outline: 2px solid var(--blue-dark);
+  outline-offset: -3px;
+}
+
+[data-pcm-workspace="true"] .manager-analytics-workspace .manager-analytics-tabs > button.is-active {
+  box-shadow: inset 0 -3px var(--blue-dark);
+}
+
+[data-pcm-workspace="true"][data-pcm-theme="dark"] .manager-analytics-workspace {
+  :is(.manager-analytics-tabs, .manager-field-filters, .manager-asset-combobox__control,
+      .manager-asset-combobox__menu, .manager-monitoring-attention, .manager-monitoring-board) {
+    background: var(--pcm-shell-panel);
+    border-color: var(--pcm-shell-line);
+    color: var(--pcm-shell-ink);
+  }
+
+  :is(.manager-analytics-tabs > button, .manager-asset-combobox__menu > button,
+      .manager-field-filters__search > div, .manager-monitoring-overview > button) {
+    background: var(--surface);
+    color: var(--pcm-shell-ink);
+  }
+
+  :is(.manager-analytics-tabs > button.is-active,
+      .manager-asset-combobox__menu > button:is(:hover, .is-active, .is-selected),
+      .manager-monitoring-overview > button:is(:hover, .is-selected)) {
+    background: var(--blue-soft);
+    border-color: var(--blue-dark);
+  }
+
+  :is(.manager-stage-toolbar h2, .manager-monitoring-dashboard h3, .manager-monitoring-clear strong,
+      .manager-monitoring-overview > button strong, .manager-asset-combobox__control button) {
+    color: var(--pcm-shell-ink);
+  }
+
+  :is(.manager-field-filters > label > span, .manager-field-filters__search svg,
+      .manager-asset-combobox__control > svg, .manager-asset-combobox__menu small,
+      .manager-monitoring-dashboard > :is(aside, section) > header :is(.eyebrow, p),
+      .manager-monitoring-clear) {
+    color: var(--pcm-shell-muted);
+  }
+
+  :is(.manager-field-filters__search, .manager-asset-combobox__control) input::placeholder {
+    color: var(--pcm-shell-muted);
+    opacity: 1;
+  }
+
+  :is(.manager-analytics-tabs > button > span,
+      .manager-monitoring-dashboard > :is(aside, section) > header > span) {
+    background: var(--blue-soft);
+    color: var(--pcm-shell-ink);
+  }
+
+  .manager-monitoring-dashboard > :is(aside, section) > header {
+    border-color: var(--pcm-shell-line);
+  }
+}
+
 .app-shell[data-pcm-workspace="true"] .topbar__actions { margin-left: auto; }
 html body .app-shell[data-pcm-workspace="true"] > .app-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 24px 20px !important; background: var(--pcm-shell-bg) !important; color: var(--pcm-shell-ink); }
 .app-shell[data-pcm-workspace="true"] .pcm-dashboard { padding: 0 !important; margin: 0; border: 0; min-height: 100%; }

@@ -6,6 +6,7 @@ export type QualitySafetyArea = 'quality' | 'safety'
 type Props = {
   area: QualitySafetyArea
   items: Row[]
+  completedTotal?: number
   loading: boolean
   canRequest: boolean
   onRequest: () => void
@@ -31,6 +32,7 @@ function metricLabel(state: string): string {
 export function QualitySafetyOverview({
   area,
   items,
+  completedTotal,
   loading,
   canRequest,
   onRequest,
@@ -48,7 +50,7 @@ export function QualitySafetyOverview({
     : 'Acompanhe riscos, liberações e controles críticos da operação.'
   const review = items.filter(item => REVIEW.has(stateOf(item))).length
   const active = items.filter(item => ACTIVE.has(stateOf(item))).length
-  const completed = items.filter(item => CLOSED.has(stateOf(item))).length
+  const completed = completedTotal ?? items.filter(item => CLOSED.has(stateOf(item))).length
   // Alertas operacionais não incluem itens já finalizados.
   const alerts = items.filter(item => !CLOSED.has(stateOf(item)) && ['CRITICAL', 'HIGH'].includes(String(item.prioridade))).length
   const queue = items.filter(item => !CLOSED.has(stateOf(item))).slice(0, 3)

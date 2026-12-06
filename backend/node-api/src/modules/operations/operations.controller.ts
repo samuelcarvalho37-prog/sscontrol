@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../../core/errors/app-error.js';
 import { successEnvelope } from '../../core/http/envelope.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { routeCapability } from '../auth/capability-catalog.js';
 import type { OperationsService } from './operations.service.js';
 import type {
   EvidenceType,
@@ -49,6 +50,7 @@ interface MaintenanceActionQuery {
 }
 interface AssignActionBody { readonly responsavel_id: string; readonly tecnicos_apoio_ids?: readonly string[]; }
 interface WorkOrderBody {
+  readonly decisao_pcm?: 'RELEASE' | 'VERIFY';
   readonly checklist_versao_id?: string;
   readonly plano_versao_id?: string;
   readonly ativo_id?: string;
@@ -299,12 +301,20 @@ export class OperationsController {
       await this.service.getWorkOrder(user(request), id(request.params, 'workOrderId')),
     );
 
-  createWorkOrder = async (request: FastifyRequest<{ Body: WorkOrderBody }>) =>
-    successEnvelope(
+  createWorkOrder = async (request: FastifyRequest<{ Body: WorkOrderBody }>) => {
+    const actor = user(request);
+    if (request.body.decisao_pcm && [
+      routeCapability('POST', '/v1/maintenance/work-orders/:workOrderId/submit-review', 'maintenance.work-orders.manage'),
+      routeCapability('POST', '/v1/maintenance/work-orders/:workOrderId/release', 'maintenance.work-orders.release'),
+      routeCapability('GET', '/v1/shared/requests/:id', 'maintenance.shared.read'),
+    ].some(capability => !actor.capabilities.includes(capability))) {
+      throw new AppError({ code: 'AUTH_CAPABILITY_REQUIRED', message: 'Seu perfil não possui permissão para decidir e liberar esta OS.', statusCode: 403 });
+    }
+    return successEnvelope(
       request,
       'maintenance.work-orders.create',
       await this.service.createWorkOrder(
-        user(request),
+        actor,
         {
           planVersionId: request.body.plano_versao_id ?? null,
           checklistVersionId: request.body.checklist_versao_id ?? null,
@@ -323,8 +333,10 @@ export class OperationsController {
           technicalAnalysis: request.body.analise_tecnica,
         },
         audit(request),
+        request.body.decisao_pcm,
       ),
     );
+  };
 
   saveExternalBudget = async (request: FastifyRequest<{ Body: { mes: string; valor: number } }>) =>
     successEnvelope(

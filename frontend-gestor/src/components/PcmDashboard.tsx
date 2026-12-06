@@ -808,7 +808,7 @@ interface ExecutablePlan {
   recurrenceDays: number | null
 }
 
-export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void }) {
+export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void }) {
   const [timeMetric, setTimeMetric] = useState<'MTTR' | 'MTBF'>('MTTR')
   const [days, setDays] = useState('30')
   const [overview, setOverview] = useState(true)
@@ -2114,7 +2114,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
             onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload} onCustomize={() => { setOverviewAssetId(''); setOverview(false) }}
-            onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
+            onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
           {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Detalhes financeiros, metas e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id => { void openWorkOrderById(id) }} /></details> : null}
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>

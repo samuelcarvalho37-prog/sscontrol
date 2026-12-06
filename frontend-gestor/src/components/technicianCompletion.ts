@@ -32,6 +32,7 @@ export function normalizeTechnicalCompletionInput(input: TechnicalCompletionInpu
     ...input,
     relatorio_tecnico: input.relatorio_tecnico
       ? {
+          ...input.relatorio_tecnico,
           diagnostico_tecnico: input.relatorio_tecnico.diagnostico_tecnico.trim(),
           acao_realizada: input.relatorio_tecnico.acao_realizada.trim(),
           pecas_materiais: input.relatorio_tecnico.pecas_materiais.trim(),

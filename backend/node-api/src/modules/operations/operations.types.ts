@@ -163,6 +163,7 @@ export interface CompletionInput {
     acao_realizada: string;
     pecas_materiais: string;
     medicoes: string;
+    desfecho?: Readonly<{ tipo: 'NO_INTERVENTION'; justificativa: string }>;
   }>;
   readonly result: string;
   readonly observation: string | null;

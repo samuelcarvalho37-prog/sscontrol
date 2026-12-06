@@ -39,6 +39,14 @@ export function createOperatorActionDetailLoader(
       const ticket = ++revision
       return run(actionId, ticket, () => load(actionId, ticket))
     },
+    claim(actionId: string, assume: () => Promise<void>) {
+      if (selectedId !== actionId) return Promise.resolve(false)
+      const ticket = ++revision
+      return run(actionId, ticket, async () => {
+        await assume()
+        if (ticket === revision) await load(actionId, ticket)
+      })
+    },
     start(actionId: string, mode: StopMode) {
       if (selectedId !== actionId) return Promise.resolve(false)
       const ticket = ++revision

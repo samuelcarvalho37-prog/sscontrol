@@ -3,6 +3,7 @@ import { permitsAction } from '../services/auth/permissionActions'
 import { accessBlockMessage, watchCompanyAccess } from '../services/auth/accessBlock'
 import { SharedWorkPanel } from '../components/SharedWorkPanel'
 import { PcmMobileDashboard } from '../components/PcmMobileDashboard'
+import { PreventiveCatalog, type PreventiveCatalogPage } from '../components/PreventiveCatalog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppHeader, type ConnectionState } from '../components/AppHeader'
 import { BottomNavigation, type AppSection } from '../components/BottomNavigation'
@@ -24,7 +25,7 @@ import {
 } from '../services/auth/session'
 import { QrPage } from '../pages/QrPage'
 import { SettingsPage } from '../pages/SettingsPage'
-import { ApiRequestError, callApi } from '../services/api/client'
+import { ApiRequestError, callApi, usesNodeApiTransport } from '../services/api/client'
 import { describeOperationalFailure } from '../services/ui/operationalDiagnostic'
 import { hasApiConfiguration } from '../services/api/config'
 import {
@@ -235,6 +236,9 @@ function mergeEvidenceIntoDetail(
   }
 }
 
+const loadPreventiveCatalog = (token: string, busca: string, pagina: number, signal: AbortSignal) =>
+  callApi<PreventiveCatalogPage>('maintenance.preventive-catalog.list', { token, busca, pagina }, signal)
+
 export function App() {
   const [operatorSession, setOperatorSession] = useState(readOperatorSession)
   const [theme, setTheme] = useState<VorqixTheme>(readVorqixTheme)
@@ -258,6 +262,7 @@ export function App() {
     )
   }, [operatorSession?.token])
   const canScan = permitsAction(operatorSession?.user.capacidades,'GET','/v1/cmms/qr-context/:code','cmms.assets.read')
+  const canReadPreventives = usesNodeApiTransport() && permitsAction(operatorSession?.user.capacidades, 'GET', '/v1/cmms/assets', 'cmms.assets.read')
   const canTools = hasPermissionTools(operatorSession?.user.capacidades)
   const canReadExecutions = operatorSession?.user.capacidades === undefined || operatorSession.user.capacidades.includes('maintenance.executions.read')
   const canPerformExecutions = operatorSession?.user.capacidades?.includes('maintenance.executions.perform') ?? false
@@ -955,6 +960,11 @@ export function App() {
         />
 
         <main className="app-content">
+          {view === 'navigation' && section === 'home' && canReadPreventives && (
+            <div className="preventive-mobile-access">
+              <PreventiveCatalog token={operatorSession.token} load={loadPreventiveCatalog} />
+            </div>
+          )}
           {view === 'action-detail' ? (
             <ActionDetailPage
               detail={actionDetail}

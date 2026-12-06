@@ -18,10 +18,11 @@ function adminToken(): string {
 export async function listAdminEntity(
   entity: AdminEntity,
   signal?: AbortSignal,
+  search?: string,
 ): Promise<AdminEntityList> {
   const response = await callApi<AdminEntityList>(
     'admin.listar',
-    { token: adminToken(), entidade: entity, limite: entity === 'planos' ? 2_000 : 500 },
+    { token: adminToken(), entidade: entity, limite: entity === 'planos' ? 2_000 : 500, busca: search },
     signal,
     { timeoutMs: API_TIMEOUT_MS.DETAIL_READ, dedupe: true },
   )

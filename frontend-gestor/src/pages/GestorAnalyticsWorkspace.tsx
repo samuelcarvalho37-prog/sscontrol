@@ -245,6 +245,7 @@ export function GestorAnalyticsWorkspace({
     useState<GestorOccurrence | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [analysisFeedback, setAnalysisFeedback] = useState('')
 
   const load = useCallback(async (signal?: AbortSignal, background = false) => {
     if (!background) setLoading(true)
@@ -734,6 +735,7 @@ export function GestorAnalyticsWorkspace({
       </section>
 
       <div className="manager-analytics-alert-slot">
+        {analysisFeedback ? <p role="status">{analysisFeedback}</p> : null}
         {error ? (
           <div className="dashboard-error" role="alert">
             <strong>Falha ao consolidar a análise.</strong>
@@ -1249,7 +1251,8 @@ export function GestorAnalyticsWorkspace({
             setSelectedOccurrence(null)
             onClearFocusOccurrence?.()
           }}
-          onChanged={async () => {
+          onChanged={async (message) => {
+            setAnalysisFeedback(message)
             setSelectedOccurrence(null)
             onClearFocusOccurrence?.()
             await load(undefined, true)

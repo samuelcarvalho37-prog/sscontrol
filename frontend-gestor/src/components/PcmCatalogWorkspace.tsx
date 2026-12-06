@@ -364,6 +364,9 @@ function valueText(value: unknown): string {
 }
 
 function formatCell(key: string, value: unknown): string {
+  if (key === 'valor_unitario' && value != null && value !== '' && Number.isFinite(Number(value))) {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value))
+  }
   if (key === 'saude_pct' && value !== '' && value !== undefined) return `${value}%`
   if (key === 'status' || key === 'workflow_status') return statusLabel(value)
   if (key.endsWith('_em') && value) {
@@ -435,6 +438,8 @@ export function PcmCatalogWorkspace({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [materialSearch, setMaterialSearch] = useState('')
+  const [materialQuery, setMaterialQuery] = useState('')
 
   useEffect(() => {
     setSelectedEntity(SCOPE_ENTITIES[scope].find(canReadCatalogEntity) ?? SCOPE_ENTITIES[scope][0])
@@ -445,12 +450,12 @@ export function PcmCatalogWorkspace({
   const loadData = useCallback(async (signal?: AbortSignal) => {
     const entities = (approvalOnly ? ['planos' as AdminEntity] : SCOPE_REFERENCES[scope]).filter(canReadCatalogEntity)
     const [lists, models] = await Promise.all([
-      Promise.all(entities.map((entity) => listAdminEntity(entity, signal))),
+      Promise.all(entities.map((entity) => listAdminEntity(entity, signal, entity === 'materiais' ? materialQuery : undefined))),
       scope === 'maintenance' && !approvalOnly && hasAction('GET', '/v1/maintenance/checklists', 'maintenance.checklists.read') ? listAdminChecklistModels(signal) : Promise.resolve([]),
     ])
     setRecords(Object.fromEntries(lists.map((list) => [list.entidade, list.rows])))
     setChecklistModels(models)
-  }, [approvalOnly, scope])
+  }, [approvalOnly, materialQuery, scope])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -485,7 +490,6 @@ export function PcmCatalogWorkspace({
   })
 
   const [assetContext, setAssetContext] = useState<AdminEntityRecord | null>(null)
-  const definition = ENTITY_DEFINITIONS[selectedEntity]
   const resourceAccess = selectedEntity === 'planos'
     ? { path: '/v1/maintenance/plans', item: '/v1/maintenance/plans/:planId', legacy: 'maintenance.plans.manage' }
     : ({ ativos: { path: '/v1/cmms/assets', item: '/v1/cmms/assets/:assetId', legacy: 'cmms.assets.manage' }, componentes: { path: '/v1/cmms/components', item: '/v1/cmms/components/:componentId', legacy: 'cmms.assets.manage' }, materiais: { path: '/v1/cmms/materials', item: '/v1/cmms/materials/:materialId', legacy: 'cmms.materials.manage' }, plantas: { path: '/v1/cmms/plants', item: '/v1/cmms/plants/:plantId', legacy: 'cmms.structure.manage' }, setores: { path: '/v1/cmms/sectors', item: '/v1/cmms/sectors/:sectorId', legacy: 'cmms.structure.manage' }, linhas: { path: '/v1/cmms/lines', item: '/v1/cmms/lines/:lineId', legacy: 'cmms.structure.manage' } } as Partial<Record<AdminEntity, { path: string; item: string; legacy: string }>>)[selectedEntity]
@@ -496,6 +500,11 @@ export function PcmCatalogWorkspace({
   const canArchiveResource = Boolean(resourceAccess && hasCapability(`${updateResourceId}.archive`, resourceAccess.legacy))
   const canStockResource = selectedEntity === 'materiais' && hasCapability(`${updateResourceId}.stock`, 'cmms.materials.manage')
   const canCostResource = selectedEntity === 'materiais' && hasCapability(`${updateResourceId}.cost`, 'cmms.materials.manage')
+  const catalogDefinition = ENTITY_DEFINITIONS[selectedEntity]
+  const definition = selectedEntity === 'materiais' && !canCostResource
+    ? { ...catalogDefinition, columns: catalogDefinition.columns.filter(column => column.key !== 'valor_unitario'),
+        fields: catalogDefinition.fields.filter(field => field.key !== 'valor_unitario') }
+    : catalogDefinition
   const canEditResourceFields = canUpdateResource || canStatusResource || canStockResource || canCostResource
   function canEditResourceField(key: string): boolean {
     if (!editing) return canCreateResource
@@ -508,6 +517,9 @@ export function PcmCatalogWorkspace({
   const canImportResource = hasAction('GET', '/v1/pcm/imports/models', 'cmms.imports.manage') && hasAction('POST', '/v1/pcm/imports/validate', 'cmms.imports.manage') && hasAction('POST', '/v1/pcm/imports/:batchId/confirm', 'cmms.imports.manage')
 
   const hasColumnFilters = Object.values(columnFilters).some(rule => rule.value || rule.order)
+  const emptyState = selectedEntity === 'materiais' && materialQuery
+    ? { title: 'Nenhum material encontrado', description: 'Ajuste o nome ou SKU e tente novamente.' }
+    : EMPTY_STATE_CONTENT[selectedEntity]
   const editingReadOnly = (editing ? !canEditResourceFields : !canCreateResource) || approvalOnly || (selectedEntity === 'planos' && Boolean(editing && isProtectedPlan(editing)))
   useEffect(() => { setColumnFilters({}); setFilterKey(null) }, [selectedEntity])
   const visibleRecords = useMemo(() => filterPcmCatalog((records[selectedEntity] ?? []).filter(record => !assetContext || selectedEntity !== 'componentes' || String(record.ativo_id) === String(assetContext.id)), columnFilters, (row, key) => key.endsWith('_id') ? displayCell(key, row[key]) : row[key]), [records, selectedEntity, assetContext, columnFilters])
@@ -872,6 +884,14 @@ export function PcmCatalogWorkspace({
           <div><h2>{definition.label}</h2><button type="button" className="pcm-resource-help" aria-label="Ajuda desta lista" title={definition.description}>?</button></div>
           <div>{selectedEntity === 'planos' ? <button type="button" onClick={() => setPreviewPlan(current => !current)}>Ver exemplo</button> : null}{!approvalOnly && canCreateResource ? <button className="primary-button" type="button" onClick={() => openEditor()}>Novo {definition.singular}</button> : null}</div>
         </header>
+        {selectedEntity === 'materiais' && <form className="pcm-column-filter" onSubmit={event => {
+          event.preventDefault()
+          setMaterialQuery(materialSearch.trim())
+        }}>
+          <label>Buscar por nome ou SKU<input type="search" maxLength={160} value={materialSearch} onChange={event => setMaterialSearch(event.target.value)} /></label>
+          <button type="submit">Buscar</button>
+          {materialQuery && <button type="button" onClick={() => { setMaterialSearch(''); setMaterialQuery('') }}>Limpar busca</button>}
+        </form>}
         {selectedEntity === 'planos' ? <p className="pcm-resource-rule" title="O plano nasce em rascunho e só pode ser publicado com um checklist validado. As assinaturas configuradas continuam obrigatórias."><CheckIcon />Publicação vinculada a checklist validado</p> : null}
         {filterKey && activeFilter && activeColumn ? <section className="pcm-column-filter" onKeyDown={event => { if (event.key === 'Escape') setFilterKey(null) }} aria-label={`Filtrar ${activeColumn.label}`}>
           <strong>{activeColumn.label}</strong>
@@ -884,7 +904,7 @@ export function PcmCatalogWorkspace({
         <div className="pcm-resource-catalog-table">
           <table>
             <thead><tr>{definition.columns.map((column) => <th key={column.key}>{column.key === 'linha_id' ? column.label : <button type="button" className="pcm-column-trigger" aria-expanded={filterKey === column.key} aria-label={`Filtrar ${column.label}`} data-active={Boolean(columnFilters[column.key]?.value || columnFilters[column.key]?.order)} onClick={() => toggleColumnFilter(column.key)}>{column.label}<Filter size={12} /></button>}</th>)}<th>Detalhes</th></tr></thead>
-            <tbody>{visibleRecords.length ? visibleRecords.map((record) => <tr key={record.id}>{definition.columns.map((column) => <td key={column.key} title={displayCell(column.key, record[column.key])}>{selectedEntity === 'ativos' && column.key === 'nome' ? <button type="button" className="pcm-asset-open" title="Ver componentes deste ativo" onClick={() => { setAssetContext(record); setSelectedEntity('componentes'); setEditing(undefined); setActionRecord(null) }}>{displayCell(column.key, record[column.key])}</button> : <span className={column.key === 'status' || column.key === 'workflow_status' ? `pcm-resource-catalog-chip pcm-resource-catalog-chip--${String(record[column.key] || '').toLowerCase()}` : ''}>{displayCell(column.key, record[column.key])}</span>}</td>)}<td>{selectedEntity === 'planos' && !approvalOnly ? planRowActions(record) : <button className="pcm-resource-catalog-manage" type="button" onClick={() => openActions(record)}><MoreIcon />{approvalOnly ? 'Revisar' : 'Abrir'}</button>}</td></tr>) : <tr><td colSpan={definition.columns.length + 1}><div className="pcm-resource-empty-state pcm-resource-catalog-empty"><AssetIcon /><strong>{hasColumnFilters ? 'Nenhum resultado para esses filtros' : EMPTY_STATE_CONTENT[selectedEntity].title}</strong><span>{hasColumnFilters ? 'Ajuste as colunas ou limpe os filtros para ver a lista completa.' : approvalOnly ? 'Não há planos disponíveis para homologação.' : EMPTY_STATE_CONTENT[selectedEntity].description}</span>{hasColumnFilters ? <button type="button" onClick={() => { setColumnFilters({}); setFilterKey(null) }}>Limpar filtros</button> : !approvalOnly && canCreateResource ? <button type="button" onClick={() => openEditor()}>Criar {definition.singular}</button> : null}</div></td></tr>}</tbody>
+            <tbody>{visibleRecords.length ? visibleRecords.map((record) => <tr key={record.id}>{definition.columns.map((column) => <td key={column.key} title={displayCell(column.key, record[column.key])}>{selectedEntity === 'ativos' && column.key === 'nome' ? <button type="button" className="pcm-asset-open" title="Ver componentes deste ativo" onClick={() => { setAssetContext(record); setSelectedEntity('componentes'); setEditing(undefined); setActionRecord(null) }}>{displayCell(column.key, record[column.key])}</button> : <span className={column.key === 'status' || column.key === 'workflow_status' ? `pcm-resource-catalog-chip pcm-resource-catalog-chip--${String(record[column.key] || '').toLowerCase()}` : ''}>{displayCell(column.key, record[column.key])}</span>}</td>)}<td>{selectedEntity === 'planos' && !approvalOnly ? planRowActions(record) : <button className="pcm-resource-catalog-manage" type="button" onClick={() => openActions(record)}><MoreIcon />{approvalOnly ? 'Revisar' : 'Abrir'}</button>}</td></tr>) : <tr><td colSpan={definition.columns.length + 1}><div className="pcm-resource-empty-state pcm-resource-catalog-empty"><AssetIcon /><strong>{hasColumnFilters ? 'Nenhum resultado para esses filtros' : emptyState.title}</strong><span>{hasColumnFilters ? 'Ajuste as colunas ou limpe os filtros para ver a lista completa.' : approvalOnly ? 'Não há planos disponíveis para homologação.' : emptyState.description}</span>{hasColumnFilters ? <button type="button" onClick={() => { setColumnFilters({}); setFilterKey(null) }}>Limpar filtros</button> : !materialQuery && !approvalOnly && canCreateResource ? <button type="button" onClick={() => openEditor()}>Criar {definition.singular}</button> : null}</div></td></tr>}</tbody>
           </table>
         </div>
       </section>

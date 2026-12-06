@@ -494,6 +494,20 @@ export class PlanningController {
       ),
     );
 
+  listPreventiveCatalog = async (request: FastifyRequest<{ Querystring: {
+    busca?: string;
+    pagina?: number;
+  } }>) =>
+    successEnvelope(
+      request,
+      'maintenance.preventive-catalog.list',
+      await this.service.listPreventiveCatalog(
+        user(request),
+        request.query.busca?.trim() ?? '',
+        request.query.pagina ?? 1,
+      ),
+    );
+
   listPlans = async (request: FastifyRequest<{ Querystring: PlanListQuery }>) =>
     successEnvelope(
       request,

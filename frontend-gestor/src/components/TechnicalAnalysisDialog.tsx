@@ -272,7 +272,9 @@ export function TechnicalAnalysisDialog({
         await sendGestorTechnicalAnalysis(result.analise.id);
       }
       await onChanged(
-        "Análise estruturada enviada ao PCM com etapas, segurança e critérios de aceite.",
+        recommendOrder
+          ? "Análise enviada. O PCM precisa criar e liberar a OS para que ela apareça na fila do técnico."
+          : "Análise estruturada enviada ao PCM com etapas, segurança e critérios de aceite.",
       );
     } catch (cause) {
       setError(
@@ -423,6 +425,7 @@ export function TechnicalAnalysisDialog({
                     <small>
                       O PCM recebe a estrutura pronta para completar.
                     </small>
+                    {recommendChecklist && <small className="manager-analysis-demands__selected" aria-hidden="true">Selecionado</small>}
                   </span>
                 </button>
                 <button
@@ -436,6 +439,7 @@ export function TechnicalAnalysisDialog({
                   <span>
                     <strong>Ordem de serviço</strong>
                     <small>Solicita uma intervenção administrativa.</small>
+                    {recommendOrder && <small className="manager-analysis-demands__selected" aria-hidden="true">Selecionada</small>}
                   </span>
                 </button>
               </div>
@@ -547,6 +551,9 @@ export function TechnicalAnalysisDialog({
                   onChange={(event) => setAcceptance(event.target.value)}
                 />
               </label>
+              {recommendOrder ? (
+                <p>O PCM recebe a análise para criar e liberar a OS antes da execução.</p>
+              ) : null}
             </section>
           ) : null}
         </div>
@@ -601,7 +608,7 @@ export function TechnicalAnalysisDialog({
                 {submitting
                   ? "Enviando…"
                   : recommendOrder
-                    ? "Solicitar criação da OS"
+                    ? "Enviar análise para criação da OS"
                     : "Enviar análise ao PCM"}
               </button>
             ) : null}

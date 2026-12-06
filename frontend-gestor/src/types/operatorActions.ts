@@ -214,6 +214,7 @@ export interface TechnicalCompletionInput {
     acao_realizada: string
     pecas_materiais: string
     medicoes: string
+    desfecho?: { tipo: 'NO_INTERVENTION'; justificativa: string }
   }
   resultado: string
   observacao: string | null

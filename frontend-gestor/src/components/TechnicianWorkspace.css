@@ -33,7 +33,15 @@ html body .app-shell[data-technician-workspace="true"] .technician-dashboard__me
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__metric[aria-pressed="true"] { border-color:var(--tech-accent); background:linear-gradient(145deg,#13566a,#0c3e51); }
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__metric { cursor:pointer; }
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__plant-orders { scroll-margin-top:18px; }
-html body .app-shell[data-technician-workspace="true"] .technician-action--plant { cursor:default; }
+html body .app-shell[data-technician-workspace="true"] .technician-action--plant { cursor:pointer; }
+html body .app-shell[data-technician-workspace="true"] .technician-plant-order-dialog {
+  width: min(640px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.technician-plant-order-dialog::backdrop { background: rgb(0 12 20 / 72%); }
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__panel { min-width:0; padding:18px; }
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__panel-heading { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; margin-bottom:14px; }
 html body .app-shell[data-technician-workspace="true"] .technician-dashboard__panel-heading > span { color:var(--tech-accent); background:rgb(23 224 173 / 10%); border:1px solid rgb(23 224 173 / 23%); border-radius:999px; padding:4px 8px; font-size:11px; font-weight:800; }

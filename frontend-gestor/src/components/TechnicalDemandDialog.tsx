@@ -124,6 +124,7 @@ export function TechnicalDemandDialog({
   const awaitingPostInterventionExecution = awaitsPostInterventionCompletion(demand)
   const isPostInterventionRelease =
     upper(demand.tipo) === 'POST_INTERVENTION_RELEASE'
+  const isInitialWorkOrderValidation = upper(demand.tipo) === 'WORK_ORDER_VALIDATION'
   const areaCode = upper(context.identidade.area_codigo)
   const areaName = upper(context.identidade.area_nome)
   const isQuality = areaCode.includes('QUAL') || areaName.includes('QUAL')
@@ -136,6 +137,24 @@ export function TechnicalDemandDialog({
   const areaAttestation = isQuality
     ? 'Confirmo que todas as Boas Práticas de Fabricação aplicáveis foram verificadas e que a intervenção foi executada de maneira correta.'
     : 'Confirmo que as possíveis causas e controles de segurança foram verificados e que não há risco residual impeditivo para a operação.'
+  const missingOpinion = opinion.trim().length < 5
+  const missingAttestation = !returning && requiresAreaAttestation && !attestationConfirmed
+  let actionGuidance = ''
+  if (!context.pode_validar) {
+    actionGuidance = 'Seu perfil tem acesso de acompanhamento. Apenas as áreas validadoras podem assinar.'
+  } else if (!awaitingPostInterventionExecution) {
+    if (missingOpinion) {
+      actionGuidance = returning
+        ? 'Descreva a correção necessária no campo acima (mínimo de 5 caracteres).'
+        : 'Preencha o parecer técnico no campo acima (mínimo de 5 caracteres).'
+    }
+    if (missingAttestation) {
+      const attestationGuidance = isQuality
+        ? 'Confirme a verificação das BPF.'
+        : 'Confirme a verificação dos riscos de segurança.'
+      actionGuidance = [actionGuidance, attestationGuidance].filter(Boolean).join(' ')
+    }
+  }
   const conclusionPreview =
     awaitingPostInterventionExecution
       ? 'A OS ainda aguarda a conclusão técnica da execução antes de receber as assinaturas finais.'
@@ -160,7 +179,7 @@ export function TechnicalDemandDialog({
       setError('A liberação pós-intervenção estará disponível após a conclusão técnica da OS.')
       return
     }
-    if (opinion.trim().length < 5) {
+    if (missingOpinion) {
       setError('Registre um parecer técnico objetivo.')
       return
     }
@@ -185,7 +204,7 @@ export function TechnicalDemandDialog({
         await onChanged(
           isPostInterventionRelease
             ? 'Validação final registrada. A OS foi concluída e preservada para auditoria.'
-            : upper(demand.entidade_tipo) === 'ORDEM_SERVICO_RASCUNHO'
+            : isInitialWorkOrderValidation || upper(demand.entidade_tipo) === 'ORDEM_SERVICO_RASCUNHO'
             ? 'Documento assinado e liberado para o Operador.'
             : 'Documento assinado e aprovado.',
         )
@@ -204,7 +223,7 @@ export function TechnicalDemandDialog({
 
   async function requestCorrection() {
     if (awaitingPostInterventionExecution || !context.pode_validar) return
-    if (opinion.trim().length < 5) {
+    if (missingOpinion) {
       setError('Explique o ajuste que o Administrador precisa fazer.')
       return
     }
@@ -236,7 +255,7 @@ export function TechnicalDemandDialog({
         <header>
           <div>
             <span className="eyebrow">
-              VALIDAÇÃO TÉCNICA · {context.identidade.area_nome}
+              {isInitialWorkOrderValidation ? 'VALIDAÇÃO INICIAL DA OS' : 'VALIDAÇÃO TÉCNICA'} · {context.identidade.area_nome}
             </span>
             <h2 id="validation-gate-title">{demand.titulo}</h2>
             <p>
@@ -424,6 +443,7 @@ export function TechnicalDemandDialog({
         </div>
 
         <footer>
+          {actionGuidance ? <p id="validation-gate-guidance" className="validation-gate-guidance" role="status">{actionGuidance}</p> : null}
           <button
             className="secondary-button"
             type="button"
@@ -441,10 +461,11 @@ export function TechnicalDemandDialog({
           <button
             className="primary-button"
             type="button"
+            aria-describedby={actionGuidance ? 'validation-gate-guidance' : undefined}
             disabled={
               submitting ||
               loadingDetail || awaitingPostInterventionExecution || !context.pode_validar ||
-              opinion.trim().length < 5 || (!returning && requiresAreaAttestation && !attestationConfirmed)
+              missingOpinion || missingAttestation
             }
             onClick={() => void (returning ? requestCorrection() : approve())}
           >
@@ -456,6 +477,8 @@ export function TechnicalDemandDialog({
                 ? 'Devolver ao Administrador'
                 : isPostInterventionRelease
                   ? 'Validar 100% e assinar'
+                  : isInitialWorkOrderValidation
+                    ? 'Assinar liberação inicial'
                   : 'Assinar e aprovar'}
             {!submitting ? <ChevronRightIcon /> : null}
           </button>

@@ -3,6 +3,7 @@ import { PermissionTools, hasPermissionTools } from '../../../frontend/src/compo
 import { permitsAction } from '../../../frontend/src/services/auth/permissionActions'
 import { accessBlockMessage, watchCompanyAccess } from '../../../frontend/src/services/auth/accessBlock'
 import { callApi } from '../services/api/client'
+import { PreventiveCatalog, type PreventiveCatalogPage } from '../../../frontend/src/components/PreventiveCatalog'
 
 import { adaptPcmAppearance } from '../components/pcmAppearance'
 import type { CSSProperties } from 'react'
@@ -117,6 +118,9 @@ function profileTabTitle(profile?: string) {
   return PROFILE_TAB_TITLES[normalizedProfile] ?? 'Gestão Industrial'
 }
 
+const loadPreventiveCatalog = (token: string, busca: string, pagina: number, signal: AbortSignal) =>
+  callApi<PreventiveCatalogPage>('maintenance.preventive-catalog.list', { token, busca, pagina }, signal)
+
 function TenantApp() {
   const [session, setSession] = useState<GestorSession | null>(readGestorSession)
   const [theme, setTheme] = useState<VorqixTheme>(readVorqixTheme)
@@ -125,11 +129,13 @@ function TenantApp() {
     () => new URLSearchParams(window.location.search).get('maintenance') === '1',
   )
   const [section, setSection] = useState<GestorSection>('home')
+  const [openMaterialsDirectly, setOpenMaterialsDirectly] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0, behavior: 'instant' })
   }, [section])
   const [trackingChecklistId,setTrackingChecklistId] = useState('')
+  const [trackingRequestFocus, setTrackingRequestFocus] = useState<{ id: string; revision: number } | null>(null)
   const [decisionView, setDecisionView] = useState<GestorWorkView>('demands')
   const [decisionFocus, setDecisionFocus] = useState<GestorDecisionFocus | null>(() => {
     const demandId = validationDemandFromSearch(window.location.search)
@@ -165,6 +171,7 @@ function TenantApp() {
   const canReadAnalytics = session?.user.capacidades === undefined || session.user.capacidades.includes('analytics.technical.read')
   const canReadNotices = permitsAction(session?.user.capacidades,'GET','/v1/notifications','workflow.notifications.read')
   const canScan = permitsAction(session?.user.capacidades,'GET','/v1/cmms/qr-context/:code','cmms.assets.read')
+  const canReadPreventives = usesNodeApi() && permitsAction(session?.user.capacidades, 'GET', '/v1/cmms/assets', 'cmms.assets.read')
   const canTools = hasPermissionTools(session?.user.capacidades)
   const canTracking = canReadWork && Boolean(session?.user.capacidades?.includes('workspace.tracking.open'))
   const isSystem = session?.user.perfil.trim().toUpperCase() === 'SISTEMA'
@@ -344,6 +351,8 @@ function TenantApp() {
   }, [])
 
   function handleNavigate(nextSection: GestorSection) {
+    setTrackingRequestFocus(null)
+    setOpenMaterialsDirectly(false)
     if (nextSection === 'home') setDecisionFocus(null)
     setSection(nextSection)
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -412,6 +421,12 @@ function TenantApp() {
       return
     }
     if (destination?.kind === 'occurrence') {
+      if (isPcmWorkspace && canTracking && notification.solicitacao_pcm === true) {
+        setTrackingChecklistId('')
+        setTrackingRequestFocus(previous => ({ id: destination.id, revision: (previous?.revision ?? 0) + 1 }))
+        setSection('tracking')
+        return
+      }
       handleOpenAnalytics('', destination.id)
       return
     }
@@ -518,6 +533,7 @@ function TenantApp() {
     return (
       <AdminWorkspace
         session={session}
+        preventiveCatalog={canReadPreventives ? <PreventiveCatalog token={session.token} load={loadPreventiveCatalog} /> : null}
         activeModule={adminModule}
         loggingOut={loggingOut}
         theme={theme}
@@ -551,6 +567,7 @@ function TenantApp() {
         </div>
 
         <div className={`topbar__actions${isTechnician ? ' topbar__actions--technician' : ''}`}>
+          {canReadPreventives && <PreventiveCatalog token={session.token} load={loadPreventiveCatalog} />}
           <span className="connection-chip" data-online={networkOnline} role="status" aria-label={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'} title={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'}>
             <i aria-hidden="true" />
             Online
@@ -679,7 +696,7 @@ function TenantApp() {
             {usesNodeApi() && isPcmWorkspace && detailedAnalytics ? <nav className="pcm-view-switch pcm-view-switch--return" aria-label="Área do PCM">
               <button type="button" aria-pressed="false" onClick={() => setDetailedAnalytics(false)}>Voltar ao painel do PCM</button>
             </nav> : null}
-            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
+            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onOpenStock={canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
             <GestorAnalyticsWorkspace
               focusAssetId={analyticsFocusAsset}
               focusOccurrenceId={analyticsFocusOccurrence}
@@ -705,9 +722,9 @@ function TenantApp() {
             </>
           ) : null}
           {section === 'shared' && session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} profile={normalizedProfile} onOpenQr={canScan ? () => handleNavigate('scan') : undefined} onOpenValidations={canAccessDecisionWorkspace ? () => handleNavigate('validations') : undefined} /> : null}
-          {section === 'tracking' && canTracking ? <PcmTrackingWorkspace requestsContent={session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} fixedTab="requests" embedded /> : undefined} key={trackingChecklistId || 'tracking'} initialChecklistId={trackingChecklistId} canManage={Boolean(session.user.capacidades?.includes('maintenance.work-orders.manage'))} onSessionExpired={expireSession} /> : null}
+          {section === 'tracking' && canTracking ? <PcmTrackingWorkspace requestsContent={session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} fixedTab="requests" focusedRequestId={trackingRequestFocus?.id} embedded /> : undefined} key={trackingRequestFocus ? `request-${trackingRequestFocus.id}-${trackingRequestFocus.revision}` : trackingChecklistId || 'tracking'} initialView={trackingRequestFocus ? 'requests' : 'orders'} initialChecklistId={trackingChecklistId} canManage={Boolean(session.user.capacidades?.includes('maintenance.work-orders.manage'))} onSessionExpired={expireSession} /> : null}
           {section === 'maintenance' && canManageMaintenance ? (
-            <PcmMaintenanceWorkspace onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
+            <PcmMaintenanceWorkspace initialModule={openMaterialsDirectly ? 'materials' : null} onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
           ) : null}
           {section === 'scan' && canScan ? (
             <GestorQrWorkspace

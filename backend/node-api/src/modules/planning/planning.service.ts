@@ -1139,6 +1139,17 @@ export class PlanningService {
     );
   }
 
+  async listPreventiveCatalog(user: AuthenticatedUser, search: string, page: number) {
+    const limit = 30;
+    return this.database.withTransaction(
+      { tenantId: user.tenantId, userId: user.id, readOnly: true },
+      async (client) => {
+        const rows = await this.repository.listPreventiveCatalog(client, user.tenantId, search, limit + 1, (page - 1) * limit);
+        return { itens: rows.slice(0, limit), pagina: page, possui_mais: rows.length > limit };
+      },
+    );
+  }
+
   async listPlans(user: AuthenticatedUser, query: PlanListQuery) {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },

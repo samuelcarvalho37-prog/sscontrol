@@ -32,11 +32,12 @@ interface Props {
   onAsset: (value: string) => void
   onRefresh: () => void
   onCustomize: () => void
+  onOpenStock?: () => void
   onOrders: () => void
   onOrder: (id: string) => void
 }
 
-export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onCustomize, onOrders, onOrder }: Props) {
+export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onCustomize, onOpenStock, onOrders, onOrder }: Props) {
   const id = useId()
   const [lineId, setLineId] = useState('')
   const [series, setSeries] = useState<PcmMonthlyOrders[] | null>(null)
@@ -90,7 +91,7 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
     <header className="pcm-executive__heading"><div><span className="pcm-executive__company">{company || 'PAINEL DO PCM'}</span><h1>Visão geral da manutenção</h1><p>Indicadores da unidade · dados reais{data.atualizado_em ? ` · atualizado às ${new Date(data.atualizado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p></div>
       <div className="pcm-executive__filters"><label><CalendarCheck2 size={17} aria-hidden="true" /><span className="pcm-executive__sr">Período dos indicadores</span><select value={days} onChange={event => onDays(event.target.value)} disabled={loading}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option></select></label>
         <label><Wrench size={16} aria-hidden="true" /><span className="pcm-executive__sr">Equipamento dos indicadores</span><select value={assetId} onChange={event => onAsset(event.target.value)} disabled={loading || !assets.length}><option value="">Todos os equipamentos</option>{assets.map(asset => <option key={String(asset.id)} value={String(asset.id)}>{String(asset.tag)} · {String(asset.nome)}</option>)}</select></label>
-        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button><button type="button" className="pcm-executive__customize" onClick={onCustomize}><SlidersHorizontal size={16} />Personalizar lousa</button>
+        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button>{onOpenStock && <button type="button" className="pcm-executive__customize" onClick={onOpenStock}>Peças em estoque</button>}<button type="button" className="pcm-executive__customize" onClick={onCustomize}><SlidersHorizontal size={16} />Personalizar lousa</button>
       </div>
     </header>
 

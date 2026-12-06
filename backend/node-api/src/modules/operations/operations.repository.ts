@@ -1,6 +1,7 @@
 import type { PoolClient, QueryResultRow } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
 import { executionAuxiliariesSql } from './execution-auxiliaries.sql.js';
+import { AppError } from '../../core/errors/app-error.js';
 
 import type { StoredObject } from '../../infrastructure/storage/object-storage.js';
 
@@ -718,7 +719,9 @@ export class OperationsRepository {
   ): Promise<void> {
     const result = await client.query(
       `UPDATE maintenance.operational_occurrences
-       SET work_order_id=$2,status='IN_TREATMENT',treatment_status='WORK_ORDER_CREATED',
+       SET work_order_id=$2,
+           status=CASE WHEN status IN ('CLOSED','RESOLVED') THEN status ELSE 'IN_TREATMENT' END,
+           treatment_status=CASE WHEN status IN ('CLOSED','RESOLVED') THEN treatment_status ELSE 'WORK_ORDER_CREATED' END,
            updated_at=clock_timestamp()
        WHERE id=$1 AND (work_order_id IS NULL OR work_order_id=$2)`,
       [occurrenceId, workOrderId],
@@ -740,17 +743,21 @@ export class OperationsRepository {
     );
   }
 
-  async linkOccurrenceReleaseAction(
+  private async linkOccurrenceReleaseAction(
     client: PoolClient,
     workOrderId: string,
     actionId: string,
   ): Promise<void> {
-    await client.query(
+    const linked = await client.query<OperationsRow>(
       `UPDATE maintenance.operational_occurrences
        SET work_order_action_id=$2,updated_at=clock_timestamp()
-       WHERE work_order_id=$1 AND (work_order_action_id IS NULL OR work_order_action_id=$2)`,
+       WHERE work_order_id=$1 AND (work_order_action_id IS NULL OR work_order_action_id=$2)
+       RETURNING id, request_kind`,
       [workOrderId, actionId],
     );
+    for (const occurrence of linked.rows) {
+      if (occurrence.request_kind) await this.retractOccurrenceNotification(client, occurrence.id);
+    }
   }
 
   async correctWorkOrder(
@@ -1724,12 +1731,7 @@ export class OperationsRepository {
           maintenance_stop_mode, technical_analysis
         ) VALUES ($1,$2,$3,$4,$5,'WORK_ORDER_RELEASE',$6,$7,$8,$9,'READY',NULL,$10,$11::jsonb)
         ON CONFLICT (tenant_id, work_order_id, origin) WHERE origin = 'WORK_ORDER_RELEASE'
-        DO UPDATE SET status='READY', title=EXCLUDED.title, description=EXCLUDED.description,
-          priority=EXCLUDED.priority, responsible_id=NULL,
-          maintenance_stop_mode=EXCLUDED.maintenance_stop_mode,
-          technical_analysis=EXCLUDED.technical_analysis,
-          maintenance_plan_version_id=EXCLUDED.maintenance_plan_version_id,
-          generated_at=clock_timestamp(), started_at=NULL, completed_at=NULL, updated_at=clock_timestamp()
+        DO NOTHING
         RETURNING id
       `,
       [
@@ -1746,7 +1748,16 @@ export class OperationsRepository {
         JSON.stringify(workOrder.technical_analysis),
       ],
     );
-    return required(result.rows, 'A ação liberada não foi retornada.').id;
+    const action = result.rows[0];
+    if (!action) {
+      throw new AppError({
+        code: 'WORK_ORDER_RELEASE_ACTION_EXISTS',
+        message: 'A OS já possui uma ação de liberação. A atribuição e a execução existentes foram preservadas.',
+        statusCode: 409,
+      });
+    }
+    await this.linkOccurrenceReleaseAction(client, workOrder.id, action.id);
+    return action.id;
   }
 
   async notifyTechniciansOfReleasedAction(client: PoolClient, tenantId: string, actionId: string): Promise<number> {
@@ -2676,6 +2687,7 @@ export class OperationsRepository {
     client: PoolClient,
     assetId: string,
     workType: 'CORRECTIVE' | 'IMPROVEMENT',
+    verification = false,
   ): Promise<OperationsRow | null> {
     const result = await client.query<OperationsRow>(
       `
@@ -2693,6 +2705,7 @@ export class OperationsRepository {
           ON checklist.id = version.checklist_template_version_id
         WHERE plan.asset_id=$1
           AND plan.plan_type=$2
+          AND (COALESCE(version.technical_analysis->>'purpose','') = 'REQUEST_VERIFICATION') = $3
           AND version.status='PUBLISHED'
           AND plan.lifecycle_status='ACTIVE'
           AND asset.lifecycle_status='ACTIVE'
@@ -2701,7 +2714,7 @@ export class OperationsRepository {
         ORDER BY version.published_at DESC NULLS LAST, version.created_at DESC
         LIMIT 1
       `,
-      [assetId, workType],
+      [assetId, workType, verification],
     );
     return result.rows[0] ?? null;
   }
@@ -2852,8 +2865,9 @@ export class OperationsRepository {
     assetId: string,
     userId: string,
     workType: 'CORRECTIVE' | 'IMPROVEMENT',
+    verification = false,
   ): Promise<{ readonly context: OperationsRow; readonly created: boolean }> {
-    const existing = await this.findPublishedAdHocPlanContext(client, assetId, workType);
+    const existing = await this.findPublishedAdHocPlanContext(client, assetId, workType, verification);
     if (existing) return { context: existing, created: false };
 
     const asset = await client.query<OperationsRow>(
@@ -2865,6 +2879,8 @@ export class OperationsRepository {
     if (row.lifecycle_status !== 'ACTIVE') {
       throw new Error('O ativo não está disponível para uma OS sob demanda.');
     }
+    const concurrent = await this.findPublishedAdHocPlanContext(client, assetId, workType, verification);
+    if (concurrent) return { context: concurrent, created: false };
 
     const checklistId = randomUUID();
     const checklistVersionId = randomUUID();
@@ -2873,8 +2889,9 @@ export class OperationsRepository {
     const suffix = randomUUID().slice(0, 8).toUpperCase();
     const assetTag = (nonEmptyText(row.tag) ?? assetId.slice(0, 8)).toUpperCase();
     const assetName = nonEmptyText(row.name) ?? assetTag;
-    const kindCode = workType === 'IMPROVEMENT' ? 'IMP' : 'COR';
-    const kindLabel = workType === 'IMPROVEMENT' ? 'melhoria' : 'corretivo';
+    const kindCode = verification ? 'VER' : workType === 'IMPROVEMENT' ? 'IMP' : 'COR';
+    const kindLabel = verification ? 'verificação' : workType === 'IMPROVEMENT' ? 'melhoria' : 'corretivo';
+    const purpose = verification ? 'REQUEST_VERIFICATION' : workType === 'IMPROVEMENT' ? 'IMPROVEMENT_REQUEST' : 'CORRECTIVE_OCCURRENCE';
     const hash = createHash('sha256')
       .update(`auto-${workType.toLowerCase()}:${tenantId}:${assetId}:${planVersionId}`, 'utf8')
       .digest('hex');
@@ -2908,8 +2925,10 @@ export class OperationsRepository {
         randomUUID(),
         tenantId,
         checklistVersionId,
-        `Executar e registrar a ${kindLabel}`,
-        'Registre a intervenção executada, os materiais utilizados e a condição final do equipamento.',
+        verification ? 'Verificar a condição relatada' : `Executar e registrar a ${kindLabel}`,
+        verification
+          ? 'Confira a ocorrência no equipamento, registre se a condição foi confirmada e anote as evidências e o encaminhamento recomendado ao PCM.'
+          : 'Registre a intervenção executada, os materiais utilizados e a condição final do equipamento.',
       ],
     );
     await client.query(
@@ -2928,7 +2947,7 @@ export class OperationsRepository {
       `INSERT INTO maintenance.maintenance_plans (
          id,tenant_id,code,name,asset_id,plan_type,lifecycle_status,created_by
        ) VALUES ($1,$2,$3,$4,$5,$6,'ACTIVE',$7)`,
-       [planId, tenantId, `PLN-${kindCode}-${assetTag}-${suffix}`, `${workType === 'IMPROVEMENT' ? 'Melhoria' : 'Corretiva'} sob demanda · ${assetName}`, assetId, workType, userId],
+      [planId, tenantId, `PLN-${kindCode}-${assetTag}-${suffix}`, `${verification ? 'Verificação' : workType === 'IMPROVEMENT' ? 'Melhoria' : 'Corretiva'} sob demanda · ${assetName}`, assetId, workType, userId],
     );
     await client.query(
       `INSERT INTO maintenance.maintenance_plan_versions (
@@ -2943,7 +2962,7 @@ export class OperationsRepository {
         planId,
         checklistVersionId,
         row.criticality ?? 'MEDIUM',
-        JSON.stringify({ auto_generated: true, purpose: workType === 'IMPROVEMENT' ? 'IMPROVEMENT_REQUEST' : 'CORRECTIVE_OCCURRENCE' }),
+        JSON.stringify({ auto_generated: true, purpose }),
         hash,
         userId,
       ],

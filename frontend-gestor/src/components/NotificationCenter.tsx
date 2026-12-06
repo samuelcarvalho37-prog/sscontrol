@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { workLabels } from "../../../frontend/src/components/sharedWorkModel";
 import {
   createGestorStopTreatment,
   getGestorNotifications,
@@ -97,10 +98,37 @@ function isUnreadForProfile(notification: GestorNotification, profile: string): 
   return isUnread(notification) && isNotificationActionableForProfile(notification, profile);
 }
 
+const priorityAliases: Record<string, string> = {
+  INFORMATIVA: "INFO",
+  BAIXA: "LOW",
+  MEDIA: "MEDIUM",
+  ALTA: "HIGH",
+  CRITICA: "CRITICAL",
+};
+
+function priorityCode(value?: string): string {
+  const code = upper(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return priorityAliases[code] ?? code;
+}
+
+function priorityLabel(value?: string): string {
+  const code = priorityCode(value);
+  if (code === "INFO") return "Informativa";
+  return ["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(code) ? workLabels[code] : "";
+}
+
 function isCritical(notification: GestorNotification): boolean {
-  return ["CRITICAL", "HIGH", "CRITICA", "CRÍTICA", "ALTA"].includes(
-    upper(notification.prioridade),
-  );
+  return ["CRITICAL", "HIGH"].includes(priorityCode(notification.prioridade));
+}
+
+function notificationReference(notification: GestorNotification): string {
+  const orderCode = notification.ordem_servico_codigo?.trim();
+  if (orderCode) return orderCode;
+  if (upper(notification.tipo) === "WORK_ORDER_AVAILABLE") {
+    return notification.mensagem?.match(/\bOS-\d+\b/i)?.[0] ?? "";
+  }
+  const id = notification.entidade_id?.trim() ?? "";
+  return /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id) ? "" : id;
 }
 
 function metadataOf(notification: GestorNotification, profile = ""): NotificationMetadata {
@@ -176,10 +204,21 @@ function metadataOf(notification: GestorNotification, profile = ""): Notificatio
   }
 
   if (
+    type === "WORK_ORDER_AVAILABLE" ||
+    ["OS_ACOES", "ORDENS_SERVICO", "ORDEM_SERVICO", "WORK_ORDER_ACTION", "WORK_ORDER", "MAINTENANCE_WORK_ORDER"].includes(entity)
+  ) {
+    return {
+      category: "operation",
+      typeLabel: type === "WORK_ORDER_AVAILABLE" ? "Ordem disponível" : "Ordem de serviço",
+      actionLabel: actionLabel("Abrir OS"),
+      entityLabel: "Execução",
+      actionable,
+    };
+  }
+
+  if (
     type.includes("OCORRENCIA") ||
-    entity === "OCORRENCIAS_OPERACIONAIS" ||
-    entity === "OS_ACOES" ||
-    entity === "ORDENS_SERVICO"
+    isOperationalOccurrenceNotification(notification)
   ) {
     return {
       category: "operation",
@@ -422,6 +461,8 @@ export function NotificationCenter({
         item.entidade_tipo,
         metadata.typeLabel,
         metadata.entityLabel,
+        notificationReference(item),
+        priorityLabel(item.prioridade),
       ].some((value) =>
         String(value ?? "")
           .toLocaleLowerCase("pt-BR")
@@ -775,6 +816,11 @@ function NotificationGroup({
           const unread = isUnreadForProfile(item, profile);
           const critical = isCritical(item);
           const metadata = metadataOf(item, profile);
+          const reference = notificationReference(item);
+          const priority = priorityLabel(item.prioridade);
+          const message = upper(item.tipo) === "WORK_ORDER_AVAILABLE"
+            ? item.mensagem?.replace(/^A OS (?=OS-\d+\b)/i, "A ordem ")
+            : item.mensagem;
 
           return (
             <button
@@ -795,15 +841,15 @@ function NotificationGroup({
                 </small>
                 <strong>{item.titulo}</strong>
                 <p>
-                  {item.mensagem ||
+                  {message ||
                     "Abra para consultar o contexto relacionado."}
                 </p>
                 <span>
                   <em>{metadata.entityLabel}</em>
-                  {item.entidade_id ? <em>{item.entidade_id}</em> : null}
-                  {item.prioridade ? (
+                  {reference ? <em>{reference}</em> : null}
+                  {priority ? (
                     <em className={critical ? "is-critical" : ""}>
-                      {upper(item.prioridade)}
+                      {priority}
                     </em>
                   ) : null}
                 </span>

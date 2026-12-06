@@ -977,6 +977,13 @@ function nodeActionRequest(
       return { method: "POST", path: "/v1/auth/logout", body: {}, token };
     case "sistema.health":
       return { method: "GET", path: "/health/ready" };
+    case "maintenance.preventive-catalog.list": {
+      const query = new URLSearchParams({
+        busca: String(payload.busca ?? ""),
+        pagina: String(payload.pagina ?? 1),
+      });
+      return { method: "GET", path: `/v1/maintenance/preventive-catalog?${query}`, token };
+    }
     case "sistema.warmup":
       return {
         method: "GET",

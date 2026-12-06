@@ -24,6 +24,12 @@ const listSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+const orderListSchema = Type.Object({
+  ...listSchema.properties,
+  situacao: Type.Optional(Type.Union([
+    Type.Literal('ALL'), Type.Literal('OPEN'), Type.Literal('CLOSED'), Type.Literal('COMPLETED'),
+  ])),
+}, { additionalProperties: false });
 const requestSchema = Type.Object(
   {
     ativo_id: uuid,
@@ -368,7 +374,7 @@ export const sharedWorkflowPlugin = fastifyPlugin(
       '/v1/shared/orders',
       {
         schema: {
-          querystring: listSchema,
+          querystring: orderListSchema,
         },
         preHandler: (r) => app.authorize(r, 'maintenance.shared.read'),
       },
@@ -385,18 +391,27 @@ export const sharedWorkflowPlugin = fastifyPlugin(
         x.status AS execucao_status,x.started_at AS iniciada_em,x.completed_at AS conclusao_tecnica_em,
         (SELECT jsonb_agg(jsonb_build_object('area',ob.area,'nome',u.name,'observacao',ob.note,'data',ob.created_at) ORDER BY ob.created_at)
           FROM maintenance.work_order_observations ob JOIN iam.users u ON u.id=ob.user_id AND u.tenant_id=ob.tenant_id WHERE ob.work_order_id=w.id) AS acompanhamentos,
-        count(*) OVER()::integer AS total
+        count(*) OVER()::integer AS total,
+        count(*) FILTER (WHERE w.status='COMPLETED') OVER()::integer AS total_concluidas
         FROM maintenance.work_orders w JOIN cmms.assets a ON a.id=w.asset_id AND a.tenant_id=w.tenant_id
         JOIN cmms.lines l ON l.id=a.line_id AND l.tenant_id=a.tenant_id JOIN cmms.sectors s ON s.id=l.sector_id AND s.tenant_id=l.tenant_id
         JOIN cmms.plants plant ON plant.id=s.plant_id AND plant.tenant_id=s.tenant_id
-        LEFT JOIN maintenance.operational_occurrences o ON o.work_order_id=w.id AND o.tenant_id=w.tenant_id
+        LEFT JOIN LATERAL (
+          SELECT occurrence.reported_by FROM maintenance.operational_occurrences occurrence
+          WHERE occurrence.work_order_id=w.id AND occurrence.tenant_id=w.tenant_id
+          ORDER BY occurrence.created_at,occurrence.id LIMIT 1
+        ) o ON true
         LEFT JOIN iam.users requester ON requester.id=coalesce(o.reported_by,w.requester_id) AND requester.tenant_id=w.tenant_id
         LEFT JOIN iam.users responsible ON responsible.id=w.responsible_id AND responsible.tenant_id=w.tenant_id
         LEFT JOIN iam.users pcm ON pcm.id=w.requester_id AND pcm.tenant_id=w.tenant_id
         LEFT JOIN LATERAL(SELECT * FROM maintenance.executions e WHERE e.work_order_id=w.id ORDER BY e.created_at DESC LIMIT 1) x ON true
         LEFT JOIN iam.users executor ON executor.id=x.operator_id AND executor.tenant_id=w.tenant_id
         WHERE maintenance.shared_asset_visible(a.id,$1) AND ($2='' OR w.title ILIKE '%'||$2||'%' OR a.tag ILIKE '%'||$2||'%' OR w.operational_code ILIKE '%'||$2||'%')
-        AND ($4::uuid IS NULL OR w.asset_id=$4) AND ($5='ALL' OR ($5='CLOSED')=(w.status IN ('COMPLETED','CANCELLED')))
+        AND ($4::uuid IS NULL OR w.asset_id=$4)
+        AND CASE $5 WHEN 'COMPLETED' THEN w.status='COMPLETED'
+                   WHEN 'CLOSED' THEN w.status IN ('COMPLETED','CANCELLED')
+                   WHEN 'OPEN' THEN w.status NOT IN ('COMPLETED','CANCELLED')
+                   ELSE true END
         ORDER BY w.created_at DESC,w.id DESC LIMIT 30 OFFSET $3`,
                 [
                   user.id,
@@ -406,7 +421,11 @@ export const sharedWorkflowPlugin = fastifyPlugin(
                   request.query.situacao ?? 'ALL',
                 ],
               );
-              return { itens: rows.rows, total: rows.rows[0]?.total ?? 0 };
+              return {
+                itens: rows.rows,
+                total: rows.rows[0]?.total ?? 0,
+                total_concluidas: rows.rows[0]?.total_concluidas ?? 0,
+              };
             },
           ),
         );
@@ -430,22 +449,55 @@ export const sharedWorkflowPlugin = fastifyPlugin(
               );
               if (!row.rows[0]) throw missing();
               await assertSharedAsset(client, row.rows[0].asset_id, user.id);
+              const isQuality = user.roleCodes.includes('QUALIDADE');
               const detail = await repository.getWorkOrderDetail(client, request.params.id);
               const signatures = await client.query(
-                `SELECT u.name AS nome,s.role_snapshot AS perfil,s.meaning AS significado,s.signed_at AS data
+                `SELECT u.name AS nome,s.role_snapshot AS perfil,s.meaning AS significado,s.signed_at AS data,area.code AS area
         FROM workflow.technical_signatures s JOIN iam.users u ON u.id=s.user_id AND u.tenant_id=s.tenant_id
+        LEFT JOIN iam.technical_areas area ON area.id=s.technical_area_id AND area.tenant_id=s.tenant_id
         WHERE s.technical_demand_id=(SELECT technical_demand_id FROM maintenance.work_orders WHERE id=$1)
         AND NOT EXISTS(SELECT 1 FROM workflow.technical_signature_revocations r WHERE r.technical_signature_id=s.id) ORDER BY s.signed_at`,
                 [request.params.id],
               );
               const history = await client.query(
                 `SELECT e.started_at AS inicio,e.completed_at AS conclusao,e.status,e.result AS resultado,u.name AS executor,
+                CASE WHEN $2 THEN e.observation END AS observacao,
                 ${executionAuxiliariesSql('e')} AS tecnicos_auxiliares
         FROM maintenance.executions e JOIN iam.users u ON u.id=e.operator_id AND u.tenant_id=e.tenant_id
         WHERE e.work_order_id=$1 ORDER BY e.created_at`,
-                [request.params.id],
+                [request.params.id, isQuality],
               );
               const validation = detail?.validacao as Record<string, unknown> | null;
+              const quality = isQuality ? await client.query(
+                `SELECT (w.technical_analysis->'validacao_qualidade' = 'true'::jsonb) OR EXISTS (
+                     SELECT 1 FROM workflow.demand_validator_requirements req
+                     JOIN iam.technical_areas area ON area.id=req.technical_area_id AND area.tenant_id=req.tenant_id
+                     WHERE req.technical_demand_id=w.technical_demand_id AND area.code IN ('QUALITY','QUALIDADE')
+                       AND req.required_count>0
+                   ) AS exigida,
+                   EXISTS (
+                     SELECT 1 FROM workflow.demand_validator_requirements req
+                     WHERE req.technical_demand_id=w.technical_demand_id
+                   ) AS requisitos_definidos
+                 FROM maintenance.work_orders w WHERE w.id=$1`,
+                [request.params.id],
+              ) : null;
+              const source = isQuality ? await client.query(
+                `SELECT COALESCE(original.after_data->>'titulo',o.title) AS titulo,
+                        COALESCE(original.after_data->>'descricao',o.description) AS descricao,
+                        o.created_at AS data,u.name AS responsavel
+                 FROM maintenance.operational_occurrences o
+                 JOIN iam.users u ON u.id=o.reported_by AND u.tenant_id=o.tenant_id
+                 LEFT JOIN LATERAL (
+                   SELECT event.after_data FROM audit.events event
+                   WHERE event.tenant_id=o.tenant_id AND event.entity_id=o.id::text
+                     AND event.entity_type='OPERATIONAL_OCCURRENCE' AND event.action='OPERATIONAL_OCCURRENCE_CREATED'
+                   ORDER BY event.occurred_at,event.id LIMIT 1
+                 ) original ON true
+                 WHERE o.work_order_id=$1 AND maintenance.shared_asset_visible(o.asset_id,$2)
+                 ORDER BY o.created_at,o.id LIMIT 1`,
+                [request.params.id, user.id],
+              ) : null;
               const report = await client.query(
                 `SELECT h.payload FROM maintenance.operational_occurrences o JOIN maintenance.history_events h
               ON h.tenant_id=o.tenant_id AND h.payload->>'occurrenceId'=o.id::text
@@ -463,6 +515,13 @@ export const sharedWorkflowPlugin = fastifyPlugin(
                 assinaturas: signatures.rows,
                 execucoes: history.rows,
                 relato: report.rows[0]?.payload ?? null,
+                ...(isQuality ? {
+                  ocorrencia_original: source?.rows[0] ?? null,
+                  validacao_qualidade_exigida: quality?.rows[0]?.exigida === true ||
+                    (quality?.rows[0]?.requisitos_definidos === false &&
+                     validation?.politica_assinatura !== 'SEGURANCA' &&
+                     Number(validation?.assinaturas_exigidas ?? 0) > 0),
+                } : {}),
               };
             },
           ),
