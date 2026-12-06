@@ -18,7 +18,7 @@ const MODULES = [
   { id: 'costs', label: 'Custos, metas e equipe', group: 'Gestão', step: 4, Icon: Settings2, help: 'Consulte custos e metas, defina orçamento de terceiros e vigências do custo-hora.' },
 ] as const
 
-export function PcmMaintenanceWorkspace({ initialModule = null, onSessionExpired, onCreateOrder, onOpenOrder }: { initialModule?: MaintenanceModule | null; onSessionExpired: () => void; onCreateOrder?: (checklistId:string)=>void; onOpenOrder?: (id:string)=>void }) {
+export function PcmMaintenanceWorkspace({ initialModule = null, onSessionExpired, onCreateOrder, onOpenOrder, onOpenSettings }: { onOpenSettings?: () => void; initialModule?: MaintenanceModule | null; onSessionExpired: () => void; onCreateOrder?: (checklistId:string)=>void; onOpenOrder?: (id:string)=>void }) {
   const [module, setModule] = useState(initialModule)
   const [importOpen, setImportOpen] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -46,7 +46,7 @@ export function PcmMaintenanceWorkspace({ initialModule = null, onSessionExpired
 
       <div className="pcm-planning-page" key={`${module}-${revision}`}>
         {canImport && (module === 'assets' || module === 'technical-structure' || module === 'materials') ? <div className="pcm-import-entry"><button type="button" onClick={() => setImportOpen(true)}>Importar planilha</button></div> : null}
-        {module === 'costs' ? <PcmFinancialWorkspace onSessionExpired={onSessionExpired} onOpenOrder={id => onOpenOrder?.(id)} /> : null}
+        {module === 'costs' ? <PcmFinancialWorkspace onOpenSettings={onOpenSettings} onSessionExpired={onSessionExpired} onOpenOrder={id => onOpenOrder?.(id)} /> : null}
         {module === 'plans' ? <PcmCatalogWorkspace scope="maintenance" onSessionExpired={onSessionExpired} onOpenImports={() => undefined} showImports={false} /> : null}
         {module === 'checklists' ? <PcmChecklistBuilder onSessionExpired={onSessionExpired} onCreateOrder={onCreateOrder} allowCustomValidators={false} /> : null}
         {module === 'technical-structure' ? <PcmTechnicalStructure onSessionExpired={onSessionExpired} /> : null}

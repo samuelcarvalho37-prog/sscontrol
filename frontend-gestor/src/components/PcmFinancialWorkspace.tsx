@@ -4,7 +4,7 @@ import { getGestorToken } from '../services/api/config'
 import { isGestorAuthenticationError } from '../services/api/gestor'
 import { PcmManagementPanel, type ManagementReport } from './PcmManagementPanel'
 
-export function PcmFinancialWorkspace({ onSessionExpired, onOpenOrder, mode = 'reports' }: { mode?: 'reports' | 'settings'; onSessionExpired: () => void; onOpenOrder: (id: string) => void }) {
+export function PcmFinancialWorkspace({ onSessionExpired, onOpenOrder, onOpenSettings, mode = 'reports' }: { onOpenSettings?: () => void; mode?: 'reports' | 'settings'; onSessionExpired: () => void; onOpenOrder: (id: string) => void }) {
   const [days, setDays] = useState('30')
   const [report, setReport] = useState<ManagementReport | null>(null)
   const [loading, setLoading] = useState(true)
@@ -19,5 +19,5 @@ export function PcmFinancialWorkspace({ onSessionExpired, onOpenOrder, mode = 'r
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [days, onSessionExpired])
-  return <section className="pcm-financial-workspace"><label hidden={mode === 'settings'}>Período dos lançamentos<select value={days} onChange={event => setDays(event.target.value)}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label>{loading ? <p role="status">Consultando custos e metas…</p> : error ? <p role="alert">{error}</p> : report ? <PcmManagementPanel mode={mode} report={report} onOpenOrder={onOpenOrder} /> : <p>O relatório de gestão não está disponível para este período.</p>}</section>
+  return <section className="pcm-financial-workspace"><label hidden={mode === 'settings'}>Período dos lançamentos<select value={days} onChange={event => setDays(event.target.value)}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label>{loading ? <p role="status">Consultando custos e metas…</p> : error ? <p role="alert">{error}</p> : report ? <PcmManagementPanel onOpenSettings={onOpenSettings} mode={mode} report={report} onOpenOrder={onOpenOrder} /> : <p>O relatório de gestão não está disponível para este período.</p>}</section>
 }

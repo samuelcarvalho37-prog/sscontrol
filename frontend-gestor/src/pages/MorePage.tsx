@@ -3,11 +3,11 @@ import type { GestorSession } from '../services/api/auth'
 import { getApiUrl } from '../services/api/config'
 import { getSystemHealth } from '../services/api/system'
 
-export interface MorePageProps { session: GestorSession; view?: 'account' | 'settings'; theme?: 'light' | 'dark'; onThemeChange?: (theme: 'light' | 'dark') => void; maintenanceSettings?: ReactNode }
+export interface MorePageProps { session: GestorSession; view?: 'account' | 'settings'; theme?: 'light' | 'dark'; onThemeChange?: (theme: 'light' | 'dark') => void; maintenanceSettings?: ReactNode; initialSettingsTab?: 'appearance' | 'maintenance' }
 function formatDate(value: string): string { const date = new Date(value); return Number.isFinite(date.getTime()) ? date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Não informado' }
-export function MorePage({ session, view = 'account', theme = 'light', onThemeChange, maintenanceSettings }: MorePageProps) {
+export function MorePage({ session, view = 'account', theme = 'light', onThemeChange, maintenanceSettings, initialSettingsTab = 'appearance' }: MorePageProps) {
   const [now, setNow] = useState(Date.now())
-  const [settingsTab, setSettingsTab] = useState<'appearance' | 'maintenance'>('appearance')
+  const [settingsTab, setSettingsTab] = useState<'appearance' | 'maintenance'>(initialSettingsTab)
   const [connection, setConnection] = useState('')
   const [testing, setTesting] = useState(false)
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])

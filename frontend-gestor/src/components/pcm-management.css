@@ -135,3 +135,5 @@
 .pcm-management__analysis { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:end; padding:14px 0; border-bottom:1px solid var(--pcm-shell-line); }
 .pcm-management__analysis label { min-width:min(280px,100%); font-size:13px; }
 .pcm-management__analysis p { flex:1; min-width:180px; margin:0; color:var(--pcm-shell-muted); font-size:13px; }
+.pcm-settings-permission { padding:12px 14px; border-left:3px solid var(--pcm-shell-muted); border-radius:4px; color:var(--pcm-shell-ink); background:var(--pcm-shell-bg); font-size:13px; }
+.pcm-management .pcm-management__settings-link { font:inherit; font-size:13px; padding:8px 12px; border-color:var(--pcm-shell-line); border-radius:5px; }

@@ -78,7 +78,10 @@ test('configurações financeiras respeitam a permissão de custos usada no serv
     assert.doesNotMatch(nav,/Custos por linha|Corretivas recorrentes/)
     saveGestorSession({...session,expiresAt:Date.now()+600000,user:{...session.user,capacidades:['permissions.catalog.v2']}})
     const denied = renderToStaticMarkup(React.createElement(PcmManagementPanel,{report,mode:'settings',onOpenOrder:noop}))
-    assert.doesNotMatch(denied.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? '',/Orçamento de terceiros|Custo-hora da equipe/)
+    assert.match(denied.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? '',/Orçamento de terceiros/)
+    assert.match(denied, /Edição bloqueada neste perfil/)
+    assert.match(denied, /<input type="month" disabled=""/)
+    assert.match(denied, /Nenhuma taxa foi consultada/)
   } finally { if (previous === undefined) delete globalThis.window; else globalThis.window = previous }
 })
 test('atalho da revisão abre a revisão em vez do cadastro de parâmetros', () => {
@@ -91,4 +94,18 @@ test('indicadores adicionais abrem somente com acesso às análises técnicas', 
   assert.deepEqual(additionalPcmModules(['permissions.catalog.v2','access.get.analytics.technical_summary']), [])
   const modules = additionalPcmModules(['permissions.catalog.v2','access.get.analytics.technical_summary','access.get.maintenance.actions','access.get.maintenance.stops','access.get.maintenance.occurrences','access.get.cmms.assets','access.get.cmms.components','access.get.cmms.qr_context.code'])
   assert.ok(modules.some(item => item.id === 'indicators' && item.group === 'Indicadores'))
+})
+
+test('gestão mantém um acesso explícito às configurações sem executar a navegação ao renderizar', () => {
+  const previous = globalThis.window
+  globalThis.window = { sessionStorage: {getItem:()=>null,removeItem(){},setItem(){}},localStorage: {getItem:()=>null,removeItem(){},setItem(){}}, location: {search:''} }
+  try {
+    const html = renderToStaticMarkup(React.createElement(PcmManagementPanel,{report,onOpenOrder:noop,onOpenSettings:noop}))
+    assert.match(html, /Configurações da manutenção<\/button>/)
+  } finally { if (previous === undefined) delete globalThis.window; else globalThis.window = previous }
+})
+test('atalho de configuração abre diretamente a categoria manutenção', () => {
+  const html = renderToStaticMarkup(React.createElement(MorePage,{session,view:'settings',initialSettingsTab:'maintenance',maintenanceSettings:React.createElement('p',null,'Formulários de manutenção')}))
+  assert.match(html, /Formulários de manutenção/)
+  assert.doesNotMatch(html, /O tema se aplica/)
 })

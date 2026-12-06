@@ -126,6 +126,7 @@ const loadPreventiveCatalog = (token: string, busca: string, pagina: number, sig
 
 function TenantApp() {
   const [session, setSession] = useState<GestorSession | null>(readGestorSession)
+  const [settingsFocus, setSettingsFocus] = useState<'appearance' | 'maintenance'>('appearance')
   const [accountView, setAccountView] = useState<'account' | 'settings'>('account')
   const [toolsMode, setToolsMode] = useState<'parameter' | 'review'>('parameter')
   const [moduleMenuOpen, setModuleMenuOpen] = useState(false)
@@ -241,7 +242,7 @@ function TenantApp() {
   const { updates: moduleUpdates, acknowledge: acknowledgeModules } = useModuleUpdates(`vorqix.pcm.modules:${getApiUrl()}:${new URLSearchParams(window.location.search).get('tenant') ?? ''}:${session?.user.id ?? ''}`, additionalModules, isPcmWorkspace && Boolean(session))
   useEffect(() => { if (!additionalModules.length) setModuleMenuOpen(false) }, [additionalModules.length])
   useEffect(() => { if (isPcmWorkspace && detailedAnalytics && !additionalModules.some(item => item.id === 'indicators')) setDetailedAnalytics(false) }, [isPcmWorkspace, detailedAnalytics, additionalModules.some(item => item.id === 'indicators')])
-  const canMaintenanceSettings = canReadAnalytics && permitsAction(session?.user.capacidades, 'PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage')
+  const canMaintenanceSettings = canReadAnalytics
   const profileExperience = PROFILE_EXPERIENCE[normalizedProfile]
   const compactDevice = useAdaptiveDevice()
 
@@ -622,7 +623,7 @@ function TenantApp() {
           </button>
           {isPcmWorkspace && <details className="pcm-profile-menu" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false }}>
             <summary aria-label="Abrir opções do perfil" title="Opções do perfil"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary>
-            <div><strong>{session.user.nome}</strong><button type="button" onClick={() => { setAccountView('account'); handleNavigate('more') }}>Minha conta</button><button type="button" onClick={() => { setAccountView('settings'); handleNavigate('more') }}>Configurações</button><button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>{loggingOut ? 'Saindo…' : 'Sair'}</button></div>
+            <div><strong>{session.user.nome}</strong><button type="button" onClick={() => { setAccountView('account'); handleNavigate('more') }}>Minha conta</button><button type="button" onClick={() => { setSettingsFocus('appearance'); setAccountView('settings'); handleNavigate('more') }}>Configurações</button><button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>{loggingOut ? 'Saindo…' : 'Sair'}</button></div>
           </details>}
           <button hidden={isPcmWorkspace}
             className="logout-button"
@@ -747,7 +748,7 @@ function TenantApp() {
           {section === 'shared' && session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} profile={normalizedProfile} onOpenQr={canScan ? () => handleNavigate('scan') : undefined} onOpenValidations={canAccessDecisionWorkspace ? () => handleNavigate('validations') : undefined} /> : null}
           {section === 'tracking' && canTracking ? <PcmTrackingWorkspace requestsContent={session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} fixedTab="requests" focusedRequestId={trackingRequestFocus?.id} embedded /> : undefined} initialOrderId={trackingOrderId} key={trackingOrderId || (trackingRequestFocus ? `request-${trackingRequestFocus.id}-${trackingRequestFocus.revision}` : trackingChecklistId || 'tracking')} initialView={trackingRequestFocus ? 'requests' : 'orders'} initialChecklistId={trackingChecklistId} canManage={Boolean(session.user.capacidades?.includes('maintenance.work-orders.manage'))} onSessionExpired={expireSession} /> : null}
           {section === 'maintenance' && canManageMaintenance ? (
-            <PcmMaintenanceWorkspace key={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : 'maintenance'} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} initialModule={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : null} onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
+            <PcmMaintenanceWorkspace onOpenSettings={isPcmWorkspace ? () => { setSettingsFocus('maintenance'); setAccountView('settings'); handleNavigate('more') } : undefined} key={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : 'maintenance'} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} initialModule={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : null} onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
           ) : null}
           {section === 'scan' && canScan ? (
             <GestorQrWorkspace
@@ -757,7 +758,7 @@ function TenantApp() {
           ) : null}
           {section === 'tools' && canTools ? <PermissionTools key={toolsMode} initialMode={toolsMode} apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades ?? []} onSessionExpired={expireSession} /> : null}
           {section === 'more' || (section === 'home' && !isTechnician && !canUseSharedHome && !canAccessDecisionWorkspace && !canReportOccurrence) || (section === 'validations' && !canReadAnalytics) ? (
-            <MorePage key={accountView} session={session} view={isPcmWorkspace ? accountView : 'account'} theme={theme} onThemeChange={setTheme} maintenanceSettings={isPcmWorkspace && canMaintenanceSettings ? <PcmFinancialWorkspace mode="settings" onSessionExpired={expireSession} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} /> : undefined} />
+            <MorePage key={`${accountView}-${settingsFocus}`} initialSettingsTab={settingsFocus} session={session} view={isPcmWorkspace ? accountView : 'account'} theme={theme} onThemeChange={setTheme} maintenanceSettings={isPcmWorkspace && canMaintenanceSettings ? <PcmFinancialWorkspace mode="settings" onSessionExpired={expireSession} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} /> : undefined} />
           ) : null}
         </div>
 

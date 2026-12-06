@@ -113,8 +113,10 @@ type Rate = {
 export function PcmManagementPanel({
   report,
   onOpenOrder,
+  onOpenSettings,
   mode = "reports",
 }: {
+  onOpenSettings?: () => void;
   mode?: "reports" | "settings";
   report: ManagementReport;
   onOpenOrder: (id: string) => void;
@@ -151,7 +153,7 @@ export function PcmManagementPanel({
   const canBudget = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
   const canReadRates = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
   const canSaveRates = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
-  const [activeSection, setActiveSection] = useState(mode === 'settings' ? (canBudget ? 9 : 10) : 0);
+  const [activeSection, setActiveSection] = useState(mode === 'settings' ? 9 : 0);
   const ledgerRef = useRef<HTMLElement>(null);
   const [year, month] = report.mes_atual.split("-").map(Number);
   const prevKey = new Date(Date.UTC(year, month - 2, 1))
@@ -241,8 +243,8 @@ export function PcmManagementPanel({
         { id: 6, label: 'Paradas', allowed: true },
         { id: 7, label: 'Pendências e assinaturas', allowed: true },
         { id: 8, label: 'Horas de execução', allowed: true },
-        { id: 9, label: 'Orçamento de terceiros', allowed: canBudget },
-        { id: 10, label: 'Custo-hora da equipe', allowed: canReadRates },
+        { id: 9, label: 'Orçamento de terceiros', allowed: true },
+        { id: 10, label: 'Custo-hora da equipe', allowed: true },
       ].filter(item => item.allowed && (mode === 'settings' ? item.id >= 9 : item.id < 9));
   return (
     <section
@@ -253,11 +255,11 @@ export function PcmManagementPanel({
         <span className="pcm-section-kicker">GESTÃO DA MANUTENÇÃO</span>
         <h2>{mode === 'settings' ? 'Configurações da manutenção' : 'Gestão da manutenção'}</h2>
         <p>
-          Custos e corretivas seguem o período dos indicadores. Metas usam mês e
-          ano atuais, no horário de Brasília.
+          {mode === 'settings' ? 'Defina o orçamento mensal e os valores de custo-hora. As alterações são registradas somente ao salvar.' : 'Custos e corretivas seguem o período dos indicadores. Metas usam mês e ano atuais, no horário de Brasília.'}
         </p>
+        {mode === "reports" && onOpenSettings && <button type="button" className="pcm-management__settings-link" onClick={onOpenSettings}>Configurações da manutenção</button>}
       </header>
-      {mode === 'settings' ? <nav className="pcm-management__navigation" aria-label="Configurações da manutenção">{sections.map(item => <button key={item.id} type="button" aria-pressed={activeSection === item.id} onClick={() => { setActiveSection(item.id); if (item.id === 10 && !people.length && !busy) void load() }}>{item.label}</button>)}</nav> : <div className="pcm-management__analysis"><label>Análise de manutenção<select value={activeSection} onChange={event => setActiveSection(Number(event.target.value))}>{sections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><p>Selecione uma análise para consultar os registros e entender a origem dos resultados do período.</p></div>}
+      {mode === 'settings' ? <nav className="pcm-management__navigation" aria-label="Configurações da manutenção">{sections.map(item => <button key={item.id} type="button" aria-pressed={activeSection === item.id} onClick={() => { setActiveSection(item.id); if (item.id === 10 && canReadRates && !people.length && !busy) void load() }}>{item.label}</button>)}</nav> : <div className="pcm-management__analysis"><label>Análise de manutenção<select value={activeSection} onChange={event => setActiveSection(Number(event.target.value))}>{sections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><p>Selecione uma análise para consultar os registros e entender a origem dos resultados do período.</p></div>}
 
       <div className="pcm-management__goals" hidden={mode === "settings"}>
         <article>
@@ -555,8 +557,8 @@ export function PcmManagementPanel({
           classifica automaticamente uma corretiva como não planejada.
         </p>
       </section>
-      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 9 || !canBudget}>
-        <h3>Definir orçamento mensal de mão de obra externa</h3>
+      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 9}>
+        <h3>Definir orçamento mensal de mão de obra externa</h3>{!canBudget && <p className="pcm-settings-permission" role="status">Edição bloqueada neste perfil. Solicite ao TI a permissão “Editar custo de material consumido”, na categoria Materiais, para salvar orçamento e custo-hora.</p>}
         <p>
           Compare o orçamento com a mão de obra externa classificada. Custos
           pendentes e faturas não discriminadas podem aumentar o gasto após
@@ -567,6 +569,7 @@ export function PcmManagementPanel({
             Mês
             <input
               type="month"
+              disabled={!canBudget || busy}
               value={budgetMonth}
               onChange={(e) => setBudgetMonth(e.target.value)}
             />
@@ -577,6 +580,7 @@ export function PcmManagementPanel({
               type="number"
               min="0"
               step="0.01"
+              disabled={!canBudget || busy}
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
             />
@@ -585,6 +589,7 @@ export function PcmManagementPanel({
             onClick={() => void saveBudget()}
             disabled={
               busy ||
+              !canBudget ||
               !budgetMonth ||
               budgetInput === "" ||
               !Number.isFinite(Number(budgetInput)) ||
@@ -596,8 +601,8 @@ export function PcmManagementPanel({
         </div>
         <p role="status">{notice}</p>
       </section>
-      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 10 || !canReadRates}>
-        <h3>Custo por hora da equipe — vigências</h3>
+      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 10}>
+        <h3>Custo por hora da equipe — vigências</h3>{!canReadRates && <p className="pcm-settings-permission" role="status">Consulta e edição de vigências bloqueadas neste perfil. Solicite ao TI a permissão “Editar custo de material consumido”, na categoria Materiais. Nenhuma taxa foi consultada.</p>}
         <p>
           Informe o custo-hora aprovado pelo financeiro, sem cadastrar salário.
           Novos valores valem para períodos de trabalho iniciados após a
@@ -606,9 +611,9 @@ export function PcmManagementPanel({
         <div className="pcm-management__form">
           <label>
             Profissional
-            <select value={user} onChange={(e) => setUser(e.target.value)}>
+            <select disabled={!canReadRates || busy} value={user} onChange={(e) => setUser(e.target.value)}>
               <option value="">Selecione</option>
-              {people.map((p) => (
+              {(canReadRates ? people : []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nome}
                 </option>
@@ -622,6 +627,7 @@ export function PcmManagementPanel({
               min="0"
               max="1000000"
               step="0.0001"
+              disabled={!canSaveRates || busy}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
@@ -630,6 +636,7 @@ export function PcmManagementPanel({
             Vigência (vazio = agora)
             <input
               type="datetime-local"
+              disabled={!canSaveRates || busy}
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />
@@ -650,7 +657,7 @@ export function PcmManagementPanel({
         </div>
         <p role="status">{notice}</p>
         <ul>
-          {rates.map((r) => (
+          {(canReadRates ? rates : []).map((r) => (
             <li key={r.id}>
               {r.nome} · {money(r.custo_hora)}/h · desde{" "}
               {new Date(r.vigente_desde).toLocaleString("pt-BR")}

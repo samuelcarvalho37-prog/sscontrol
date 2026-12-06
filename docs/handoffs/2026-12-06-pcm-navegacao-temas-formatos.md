@@ -15,7 +15,7 @@ Entrega de frontend. Nenhuma migração, seed, alteração de backend, concessã
 - Gestão: consultas de custos, metas, recorrências, pausas e lançamentos de OS, selecionadas pelo campo Análise de manutenção. Lançamentos por OS explicam a origem do custo; linha/sistema corresponde ao agrupamento cadastrado da fábrica.
 - Perfil > Minha conta: nome, matrícula, perfil, início e tempo da sessão. Conexão simplificada. Retirados versão, contrato da API e expiração do token.
 - Perfil > Configurações > Personalização: escolha de tema claro ou escuro.
-- Perfil > Configurações > Manutenção: orçamento de terceiros e custo-hora/vigências, com controles proporcionais e ações explícitas de salvar. A categoria exige acesso financeiro.
+- Perfil > Configurações > Manutenção: orçamento de terceiros e custo-hora/vigências, com controles proporcionais e ações explícitas de salvar. A categoria permanece visível a quem consulta a gestão. Sem acesso financeiro, os formulários ficam bloqueados e explicam qual permissão solicitar. Gestão também oferece um atalho direto para esta categoria.
 - Notificações: sino no cabeçalho, ao lado do perfil e da conexão, sem repetição abaixo do título.
 
 ## Módulos adicionais
@@ -48,6 +48,8 @@ Um git pull não transporta os dados locais, credenciais ou arquivos de ambiente
 
 ## Validação
 
-34 testes automatizados: permissões dos módulos e dependências, liberação/revogação de acessos, avisos, conta, temas, configurações financeiras, destino da revisão, navegação e representação dos indicadores. Build TypeScript/Vite.
+Testes automatizados: permissões dos módulos e dependências, liberação/revogação de acessos, avisos, conta, temas, configurações financeiras, destino da revisão, navegação e representação dos indicadores. Build TypeScript/Vite.
 
 Conferência no Chrome: abertura do menu lateral, categorias, destino da análise, bloqueio do menu sem módulos elegíveis, menu de perfil, Configurações > Personalização e espaçamento da conexão. A consulta financeira de gravação não foi executada nos dados reais. A primeira abertura das análises expôs uma dependência de acesso ausente; a elegibilidade foi corrigida para exigir essas consultas.
+
+Correção de descoberta: a ausência de módulos complementares mantém a logo inativa, conforme solicitado. Isso não remove Manutenção, Acompanhamento ou Gestão da navegação principal. As configurações financeiras não desaparecem mais por falta da permissão de edição.
