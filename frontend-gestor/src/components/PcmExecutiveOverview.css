@@ -222,7 +222,7 @@ html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) > .topbar { 
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-header-toolbar-slot:empty { display: none; }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-executive { border-radius: 0; }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-management-access { margin: 0 22px 12px; }
-.pcm-dashboard .pcm-executive__heading h1 { color:var(--overview-ink); }
+.pcm-dashboard .pcm-executive__heading h1 { color:var(--overview-mint); }
 .pcm-dashboard .pcm-executive .pcm-overview-notices { padding:0; margin:8px 0 14px; border:0; }
 .pcm-dashboard .pcm-executive .pcm-overview-notices__trigger { display:inline-flex; align-items:center; gap:6px; padding:7px 9px; border:1px solid var(--overview-line); border-radius:5px; }
 .pcm-dashboard .pcm-executive__filters { gap:6px; }

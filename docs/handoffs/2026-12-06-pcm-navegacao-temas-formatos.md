@@ -6,7 +6,7 @@ Esta entrega é de frontend. Não contém migração, seed, alteração de API o
 
 - A logo abre um menu lateral de funções habilitadas. O diálogo não deve ser fechado pelo ciclo de verificação de efeitos do React.
 - O canto direito reúne Minha conta, alternância claro/escuro e Sair no menu de perfil. A navegação principal contém Início, Manutenção, Acompanhamento e Gestão (quando autorizada).
-- A página inicial mostra Todos os elementos uma vez e a data/hora da última atualização. Avisos ficam abaixo, em ícone com contador; falhas de consulta são identificadas no controle.
+- A página inicial mostra o nome da empresa em verde, no tamanho do título, e a data/hora da última atualização. Avisos ficam abaixo, em ícone com contador; falhas de consulta são identificadas no controle.
 - Custos, metas, orçamento mensal e custo-hora ficam em Manutenção > Custos, metas e equipe, com acesso direto pela aba Gestão no cabeçalho e seções selecionáveis. Vigência define desde quando o custo-hora vale; não é cadastro de salário.
 - Peças em estoque fica no menu de módulos. Os links para OS do relatório abrem o detalhe no acompanhamento.
 - A edição dos cards altera somente a representação e o período disponível. Cores antigas são ignoradas na leitura das preferências; cores e fundos seguem o tema. Restaurar seleção mantém o escopo dos cards selecionados.

@@ -77,8 +77,18 @@ test('histórico mensal usa seis meses reais contíguos e não consulta datas fu
 
 test('cabeçalho mostra um único título e a data da atualização', () => {
   const html = render(fixture())
-  assert.equal((html.match(/Todos os elementos/g) ?? []).length, 1)
+  assert.doesNotMatch(html, /Todos os elementos/)
   assert.match(html, /Última atualização/)
   assert.match(html, /20\/11\/2026/)
   assert.doesNotMatch(html, /Indicadores da unidade|dados reais|pcm-executive__company/)
+})
+
+test('título usa o nome do tenant sem repetir o texto de escopo', () => {
+  const previous = globalThis.window
+  try {
+    globalThis.window = { location: { search: '?tenant=tozzi-alimentos' } }
+    const html = render(fixture())
+    assert.match(html, /<h1>Tozzi Alimentos<\/h1>/)
+    assert.doesNotMatch(html, /Todos os elementos/)
+  } finally { if (previous === undefined) delete globalThis.window; else globalThis.window = previous }
 })

@@ -41,6 +41,7 @@ interface Props {
 
 export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onOrders, onOrder, notices: noticeSlot }: Props) {
   const id = useId()
+  const companyName = getDevelopmentTenantSlug().split('-').filter(Boolean).map(word => word[0].toLocaleUpperCase('pt-BR') + word.slice(1)).join(' ') || 'Empresa'
   const [lineId, setLineId] = useState('')
   const [editing, setEditing] = useState(false)
   const [selectedCards, setSelectedCards] = useState<ExecutiveMetricLabel[]>([])
@@ -113,7 +114,7 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
   ]
 
   return <section className="pcm-executive" data-editing={editing} style={chartStyle} aria-label="Visão geral da manutenção">
-    <header className="pcm-executive__heading"><div><h1>Todos os elementos</h1><p>Última atualização{data.atualizado_em && Number.isFinite(new Date(data.atualizado_em).getTime()) ? ` · ${new Date(data.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ' · aguardando atualização'}</p></div>
+    <header className="pcm-executive__heading"><div><h1>{companyName}</h1><p>Última atualização{data.atualizado_em && Number.isFinite(new Date(data.atualizado_em).getTime()) ? ` · ${new Date(data.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ' · aguardando atualização'}</p></div>
       <div className="pcm-executive__filters"><label><CalendarCheck2 size={17} aria-hidden="true" /><span className="pcm-executive__sr">Período dos indicadores</span><select value={days} onChange={event => onDays(event.target.value)} disabled={loading}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option></select></label>
         <label><Wrench size={16} aria-hidden="true" /><span className="pcm-executive__sr">Equipamento dos indicadores</span><select value={assetId} onChange={event => onAsset(event.target.value)} disabled={loading || !assets.length}><option value="">Todos os equipamentos</option>{assets.map(asset => <option key={String(asset.id)} value={String(asset.id)}>{String(asset.tag)} · {String(asset.nome)}</option>)}</select></label>
         <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button><button type="button" className="pcm-executive__customize" aria-pressed={editing} onClick={() => { setEditing(!editing); setSelecting(false); setSelectedCards([]) }}><Pencil size={16} /><span className="sr-only">{editing ? 'Concluir edição' : 'Personalizar formatos'}</span></button>
