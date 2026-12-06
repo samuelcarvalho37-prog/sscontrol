@@ -118,3 +118,9 @@
   display: block;
   margin: 10px 0;
 }
+.pcm-management__navigation { display:flex; flex-wrap:wrap; gap:6px; margin:16px 0; }
+.pcm-management__navigation button { font:inherit; padding:8px 10px; border:1px solid var(--pcm-shell-line,#355567); border-radius:4px; background:transparent; color:inherit; cursor:pointer; }
+.pcm-management__navigation button[aria-pressed="true"] { background:rgb(100 150 180 / 18%); border-color:currentColor; }
+.pcm-management__section { padding:16px 0; }
+.pcm-management__section[hidden] { display:none; }
+.pcm-financial-workspace > label { display:flex; gap:12px; align-items:center; margin-bottom:16px; }

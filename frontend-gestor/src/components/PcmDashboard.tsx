@@ -1,10 +1,10 @@
 import { PcmExecutiveOverview } from './PcmExecutiveOverview'
-import {PcmManagementPanel,type ManagementReport} from './PcmManagementPanel'
+import {type ManagementReport} from './PcmManagementPanel'
 import { clonePcmPrintBoard } from './pcmPrintAppearance'
 import { PcmHeaderContent } from './PcmHeaderContent'
 import { PcmPointAppearanceEditor } from './PcmPointAppearanceEditor'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowLeft, ArrowUpRight, CalendarCheck2, ChartNoAxesCombined, CircleHelp, CirclePause, ClipboardList, ClockAlert, FileQuestionMark, Repeat2, Siren, TimerReset, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
+import { Activity, Bell, ArrowLeft, ArrowUpRight, CalendarCheck2, ChartNoAxesCombined, CircleHelp, CirclePause, ClipboardList, ClockAlert, FileQuestionMark, Repeat2, Siren, TimerReset, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { callApi } from '../services/api/client'
 import { getGestorToken } from '../services/api/config'
@@ -2123,15 +2123,10 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
             onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload}
-            notices={<section className="pcm-overview-notices" aria-label="Avisos da manutenção">
-            <header><h2>Avisos</h2><button type="button" onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))}>Abrir central de avisos</button></header>
-            {!canReadNotifications ? <p>O acesso aos avisos não está habilitado. Solicite ao TI a permissão “Consultar avisos”.</p> : notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError} Use Atualizar indicadores para tentar novamente.</p> : operationalAlertCount > 0 ? <p>{operationalAlertCount} aviso(s) operacional(is) precisam de atenção.</p> : todayNotifications.length > 0 ? <p>{todayNotifications.length} aviso(s) disponível(is) na central.</p> : <p>0 avisos no momento. O sistema mostrará aqui as informações importantes assim que forem geradas.</p>}
-          </section>} onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
-          {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Detalhes financeiros, metas e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id => { void openWorkOrderById(id) }} /></details> : null}
+            notices={canReadNotifications ? <section className="pcm-overview-notices" aria-label="Avisos da manutenção"><button type="button" className="pcm-overview-notices__trigger" onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))} aria-label={notificationsError ? `Abrir avisos: ${notificationsError}` : notificationsLoading ? 'Consultando avisos' : `Abrir central de avisos: ${Math.max(operationalAlertCount, todayNotifications.length)} avisos`} title={notificationsError || (notificationsLoading ? 'Consultando avisos…' : 'Abrir central de avisos')} aria-busy={notificationsLoading}><Bell size={18} /><span aria-hidden="true">{notificationsError ? '!' : notificationsLoading ? '…' : Math.max(operationalAlertCount, todayNotifications.length)}</span></button></section> : null} onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
 
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>
-      {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Gestão de custos, metas e recorrência — abrir detalhes e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id=>{void openWorkOrderById(id)}} /></details> : null}
       <PcmDashboardCanvas categories={pcmCanvasCategories} widgets={pcmCanvasWidgets} segmentFilters={pcmCanvasSegmentFilters} onOpenHistory={onOpenHistory} onPrintCanvas={printPcmCanvas} toolbarContent={<label className="pcm-canvas__period" title="Filtrar indicadores por período"><span>Período</span><select value={days} onChange={event => setDays(event.target.value)} aria-label="Período dos indicadores"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">6 meses</option><option value="365">12 meses</option></select></label>} helpContent={<div className="pcm-canvas__help-content">
             <p>Adicione indicadores pelo botão “+”, organize-os arrastando os cartões e use o botão direito em cada cartão para personalizar a aparência e os filtros próprios. Salve o layout para reutilizar sua organização.</p>
             <p>

@@ -1,8 +1,8 @@
+import { getDevelopmentTenantSlug } from '../services/api/config'
 import { useEffect, useId, useState, type ReactNode, type CSSProperties } from 'react'
-import { Activity, ArrowRight, CalendarCheck2, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, ClipboardList, Clock3, HardHat, LayoutDashboard, Pencil, RefreshCw, SlidersHorizontal, Target, TriangleAlert, Wrench } from 'lucide-react'
+import { Activity, ArrowRight, CalendarCheck2, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, ClipboardList, Clock3, HardHat, LayoutDashboard, Pencil, RefreshCw, Target, TriangleAlert, Wrench } from 'lucide-react'
 import type { PcmData } from './PcmDashboard'
 import type { AdminEntityRecord } from '../types/catalog'
-import { getDevelopmentTenantSlug } from '../services/api/config'
 import { getPcmMonthlyOrders, type PcmMonthlyOrders } from '../services/api/pcmMonthlyOrders'
 import './PcmExecutiveOverview.css'
 import { PcmExecutiveChart, type ExecutiveChartView } from './PcmExecutiveChart'
@@ -39,7 +39,7 @@ interface Props {
   onOrder: (id: string) => void
 }
 
-export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onOpenStock, onOrders, onOrder, notices: noticeSlot }: Props) {
+export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onOrders, onOrder, notices: noticeSlot }: Props) {
   const id = useId()
   const [lineId, setLineId] = useState('')
   const [editing, setEditing] = useState(false)
@@ -55,13 +55,9 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
   const [financeView, setFinanceView] = useState<'chart' | 'table'>(() => appearance.financeView ?? 'chart')
   const appliedFinanceView = activeAppearance.panels?.costs?.view ?? ((draft?.financeView ?? financeView) === 'table' ? 'table' : 'bar')
   const panelView = (key: ExecutivePanelKey, fallback: string) => activeAppearance.panels?.[key]?.view ?? fallback
-  const panelStyle = (key: ExecutivePanelKey) => { const panel = activeAppearance.panels?.[key]; return { ...executiveCardStyle(panel), ...(panel?.value ? { '--overview-mint': panel.value } : {}) } as CSSProperties }
+  const panelStyle = (key: ExecutivePanelKey) => { const panel = activeAppearance.panels?.[key]; return executiveCardStyle(panel) }
   const editPanel = (key: ExecutivePanelKey) => editing && <button type="button" className="pcm-executive__edit-pencil" title="Personalizar card" aria-label={`Personalizar ${({costs:'Custos de manutenção por linha',goals:'Cumprimento de prazo',external:'Mão de obra externa',types:'Preventivas e corretivas',attention:'Atenção do PCM'})[key]}`} onClick={() => { setPanelKey(key); setSelectedCards([]); setEditCharts(false); setDraft(structuredClone(appearance)) }}><Pencil size={14} aria-hidden="true" /></button>
-  const chartStyle = {
-    ...(activeAppearance.chart ? { '--overview-mint': activeAppearance.chart } : {}),
-    ...(activeAppearance.chartSecondary ? { '--overview-amber': activeAppearance.chartSecondary } : {}),
-    ...(activeAppearance.chartTertiary ? { '--overview-blue': activeAppearance.chartTertiary } : {}),
-  } as CSSProperties
+  const chartStyle = {} as CSSProperties
   const saveAppearance = () => {
     if (!draft) return
     setAppearance(draft)
@@ -103,7 +99,6 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
   const seriesMax = Math.max(4, Math.ceil(Math.max(0, ...(series ?? []).flatMap(item => [item.preventive, item.corrective])) / 4) * 4)
   const plotX = (index: number) => 65 + index * 100
   const plotY = (value: number) => 160 - value / seriesMax * 130
-  const company = getDevelopmentTenantSlug().replace(/-/g, ' ').toLocaleUpperCase('pt-BR')
   const notices = [
     ...(management?.corretivas_recorrentes ?? []).map(item => ({ key: item.asset_id, title: `${item.line_name} · ${item.asset_tag}`, detail: `${item.corretivas} corretivas no período`, danger: false, orderId: '' })),
     ...(data.contextos?.ordens_abertas ?? []).filter(item => item.programada_para && new Date(item.programada_para).getTime() < Date.now()).map(item => ({ key: item.id, title: `${item.ativo_tag} · ${item.ativo_nome}`, detail: `${item.codigo} · prazo vencido`, danger: true, orderId: item.id })),
@@ -118,10 +113,10 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
   ]
 
   return <section className="pcm-executive" data-editing={editing} style={chartStyle} aria-label="Visão geral da manutenção">
-    <header className="pcm-executive__heading"><div><span className="pcm-executive__company">{company || 'PAINEL DO PCM'}</span><h1>Visão geral da manutenção</h1><p>Indicadores da unidade · dados reais{data.atualizado_em ? ` · atualizado às ${new Date(data.atualizado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p></div>
+    <header className="pcm-executive__heading"><div><h1>Todos os elementos</h1><p>Última atualização{data.atualizado_em && Number.isFinite(new Date(data.atualizado_em).getTime()) ? ` · ${new Date(data.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ' · aguardando atualização'}</p></div>
       <div className="pcm-executive__filters"><label><CalendarCheck2 size={17} aria-hidden="true" /><span className="pcm-executive__sr">Período dos indicadores</span><select value={days} onChange={event => onDays(event.target.value)} disabled={loading}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option></select></label>
         <label><Wrench size={16} aria-hidden="true" /><span className="pcm-executive__sr">Equipamento dos indicadores</span><select value={assetId} onChange={event => onAsset(event.target.value)} disabled={loading || !assets.length}><option value="">Todos os equipamentos</option>{assets.map(asset => <option key={String(asset.id)} value={String(asset.id)}>{String(asset.tag)} · {String(asset.nome)}</option>)}</select></label>
-        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button>{onOpenStock && <button type="button" className="pcm-executive__customize" onClick={onOpenStock}>Peças em estoque</button>}<button type="button" className="pcm-executive__customize" aria-pressed={editing} onClick={() => { setEditing(!editing); setSelecting(false); setSelectedCards([]) }}><SlidersHorizontal size={16} />{editing ? 'Concluir edição' : 'Personalizar lousa'}</button>
+        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button><button type="button" className="pcm-executive__customize" aria-pressed={editing} onClick={() => { setEditing(!editing); setSelecting(false); setSelectedCards([]) }}><Pencil size={16} /><span className="sr-only">{editing ? 'Concluir edição' : 'Personalizar formatos'}</span></button>
       </div>
     </header>
     {noticeSlot}

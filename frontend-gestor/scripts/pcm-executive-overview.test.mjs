@@ -74,3 +74,11 @@ test('histórico mensal usa seis meses reais contíguos e não consulta datas fu
   assert.equal(windows.at(-1).end, now.toISOString())
   for (let index = 0; index < windows.length - 1; index++) assert.equal(Date.parse(windows[index].end) + 1, Date.parse(windows[index + 1].start))
 })
+
+test('cabeçalho mostra um único título e a data da atualização', () => {
+  const html = render(fixture())
+  assert.equal((html.match(/Todos os elementos/g) ?? []).length, 1)
+  assert.match(html, /Última atualização/)
+  assert.match(html, /20\/11\/2026/)
+  assert.doesNotMatch(html, /Indicadores da unidade|dados reais|pcm-executive__company/)
+})

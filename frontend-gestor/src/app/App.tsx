@@ -1,3 +1,4 @@
+import { PcmModuleDrawer } from '../components/PcmModuleDrawer'
 import { workspaceExperience } from '../services/auth/workspaceExperience'
 import { PermissionTools, hasPermissionTools } from '../../../frontend/src/components/PermissionTools'
 import { permitsAction } from '../../../frontend/src/services/auth/permissionActions'
@@ -123,18 +124,21 @@ const loadPreventiveCatalog = (token: string, busca: string, pagina: number, sig
 
 function TenantApp() {
   const [session, setSession] = useState<GestorSession | null>(readGestorSession)
+  const [moduleMenuOpen, setModuleMenuOpen] = useState(false)
   const [theme, setTheme] = useState<VorqixTheme>(readVorqixTheme)
   useEffect(() => { applyVorqixTheme(theme) }, [theme])
   const [maintenanceEntry, setMaintenanceEntry] = useState(
     () => new URLSearchParams(window.location.search).get('maintenance') === '1',
   )
   const [section, setSection] = useState<GestorSection>('home')
+  const [openCostsDirectly, setOpenCostsDirectly] = useState(false)
   const [openMaterialsDirectly, setOpenMaterialsDirectly] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0, behavior: 'instant' })
   }, [section])
   const [trackingChecklistId,setTrackingChecklistId] = useState('')
+  const [trackingOrderId, setTrackingOrderId] = useState<string | undefined>();
   const [trackingRequestFocus, setTrackingRequestFocus] = useState<{ id: string; revision: number } | null>(null)
   const [decisionView, setDecisionView] = useState<GestorWorkView>('demands')
   const [decisionFocus, setDecisionFocus] = useState<GestorDecisionFocus | null>(() => {
@@ -351,8 +355,10 @@ function TenantApp() {
   }, [])
 
   function handleNavigate(nextSection: GestorSection) {
+    setTrackingOrderId(undefined)
     setTrackingRequestFocus(null)
     setOpenMaterialsDirectly(false)
+    setOpenCostsDirectly(false)
     if (nextSection === 'home') setDecisionFocus(null)
     setSection(nextSection)
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -551,9 +557,9 @@ function TenantApp() {
         <header className="topbar">
         <div className="topbar__identity topbar__identity--manager">
           <div>
-            <img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />
+            {isPcmWorkspace ? <button className="pcm-logo-menu" type="button" aria-label="Abrir menu do ambiente" aria-expanded={moduleMenuOpen} onClick={() => setModuleMenuOpen(true)}><img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" /></button> : <img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />}
             <span>
-              {isPcmWorkspace ? <span className="pcm-identity-line"><b>PCM</b><strong title={session.user.nome}>{session.user.nome}</strong></span> : isTechnician ? 'Técnico' : technicalContext?.pode_validar
+              {isPcmWorkspace ? null : isTechnician ? 'Técnico' : technicalContext?.pode_validar
                 ? `Validação técnica · ${technicalContext.identidade.area_nome || 'Qualidade e segurança'}`
                 : (() => {
                     const role = technicalContext?.identidade.cargo_nome || 'Acompanhamento técnico'
@@ -578,7 +584,6 @@ function TenantApp() {
             {!['PCM', 'GESTOR'].includes(normalizedProfile) ? <span>{session.user.perfil}</span> : null}
           </div>
 
-          {isPcmWorkspace && (canScan || canTools || canUseSharedHome || (canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read'))) ? <details className="pcm-additional-modules" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false }}><summary>Módulos adicionais</summary><div role="group" aria-label="Módulos adicionais habilitados">{canScan && <button type="button" onClick={() => handleNavigate('scan')}>Ler QR Code</button>}{canTools && <button type="button" onClick={() => handleNavigate('tools')}>Ferramentas e parâmetros</button>}{canUseSharedHome && <button type="button" onClick={() => handleNavigate('shared')}>Solicitações e histórico</button>}{canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') && <button type="button" onClick={() => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) }}>Peças em estoque</button>}</div></details> : null}
 
           {canReadNotices && !isPcmWorkspace ? <button
             className="manager-notification-trigger"
@@ -595,7 +600,7 @@ function TenantApp() {
               <span>{notificationCount > 99 ? '99+' : notificationCount}</span>
             ) : null}
           </button> : null}
-          <button className="theme-toggle" type="button" onClick={() => {
+          <button hidden={isPcmWorkspace} className="theme-toggle" type="button" onClick={() => {
             const nextTheme = nextVorqixTheme(theme)
             setTheme(nextTheme)
             if (isPcmWorkspace) {
@@ -606,7 +611,11 @@ function TenantApp() {
           }} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
             <span className="theme-toggle__icon" aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span className="theme-toggle__label">Tema</span>
           </button>
-          <button
+          {isPcmWorkspace && <details className="pcm-profile-menu" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false }}>
+            <summary aria-label="Abrir opções do perfil" title="Opções do perfil"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary>
+            <div><strong>{session.user.nome}</strong><button type="button" onClick={() => handleNavigate('more')}>Minha conta</button><button type="button" onClick={() => setTheme(nextVorqixTheme(theme))}>{theme === 'dark' ? '☀ Tema claro' : '☾ Tema escuro'}</button><button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>{loggingOut ? 'Saindo…' : 'Sair'}</button></div>
+          </details>}
+          <button hidden={isPcmWorkspace}
             className="logout-button"
             type="button"
             disabled={loggingOut}
@@ -615,8 +624,15 @@ function TenantApp() {
             {loggingOut ? 'Saindo…' : 'Sair'}
           </button>
         </div>
+        {isPcmWorkspace && moduleMenuOpen && <PcmModuleDrawer onClose={() => setModuleMenuOpen(false)} entries={[
+          ...(canScan ? [{ id: 'scan', label: 'Ler QR Code', group: 'Ferramentas', onSelect: () => handleNavigate('scan') }] : []),
+          ...(canTools ? [{ id: 'tools', label: 'Ferramentas e parâmetros', group: 'Ferramentas', onSelect: () => handleNavigate('tools') }] : []),
+          ...(canUseSharedHome ? [{ id: 'shared', label: 'Solicitações e histórico', group: 'Acompanhamento', onSelect: () => handleNavigate('shared') }] : []),
+          ...(canManageMaintenance ? [{ id: 'maintenance', label: 'Manutenção', group: 'Manutenção', onSelect: () => handleNavigate('maintenance') }] : []),
+          ...(canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? [{ id: 'stock', label: 'Peças em estoque', group: 'Manutenção', onSelect: () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } }] : []),
+        ]} />}
         {isPcmWorkspace ? <>
-          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}<button type="button" aria-current={section === 'more' ? 'page' : undefined} onClick={() => handleNavigate('more')}>Conta</button></nav>
+          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' && !openCostsDirectly ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}{canManageMaintenance && canReadAnalytics ? <button type="button" title="Custos, metas, orçamento e custo-hora" aria-current={section === 'maintenance' && openCostsDirectly ? 'page' : undefined} onClick={() => { handleNavigate('maintenance'); setOpenCostsDirectly(true) }}>Gestão</button> : null}</nav>
           <div id="pcm-toolbar-slot" className="pcm-header-toolbar-slot" />
         </> : null}
         </header>
@@ -722,9 +738,9 @@ function TenantApp() {
             </>
           ) : null}
           {section === 'shared' && session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} profile={normalizedProfile} onOpenQr={canScan ? () => handleNavigate('scan') : undefined} onOpenValidations={canAccessDecisionWorkspace ? () => handleNavigate('validations') : undefined} /> : null}
-          {section === 'tracking' && canTracking ? <PcmTrackingWorkspace requestsContent={session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} fixedTab="requests" focusedRequestId={trackingRequestFocus?.id} embedded /> : undefined} key={trackingRequestFocus ? `request-${trackingRequestFocus.id}-${trackingRequestFocus.revision}` : trackingChecklistId || 'tracking'} initialView={trackingRequestFocus ? 'requests' : 'orders'} initialChecklistId={trackingChecklistId} canManage={Boolean(session.user.capacidades?.includes('maintenance.work-orders.manage'))} onSessionExpired={expireSession} /> : null}
+          {section === 'tracking' && canTracking ? <PcmTrackingWorkspace requestsContent={session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} fixedTab="requests" focusedRequestId={trackingRequestFocus?.id} embedded /> : undefined} initialOrderId={trackingOrderId} key={trackingOrderId || (trackingRequestFocus ? `request-${trackingRequestFocus.id}-${trackingRequestFocus.revision}` : trackingChecklistId || 'tracking')} initialView={trackingRequestFocus ? 'requests' : 'orders'} initialChecklistId={trackingChecklistId} canManage={Boolean(session.user.capacidades?.includes('maintenance.work-orders.manage'))} onSessionExpired={expireSession} /> : null}
           {section === 'maintenance' && canManageMaintenance ? (
-            <PcmMaintenanceWorkspace initialModule={openMaterialsDirectly ? 'materials' : null} onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
+            <PcmMaintenanceWorkspace key={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : 'maintenance'} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} initialModule={openCostsDirectly ? 'costs' : openMaterialsDirectly ? 'materials' : null} onSessionExpired={expireSession} onCreateOrder={id => { setTrackingChecklistId(id); handleNavigate('tracking') }} />
           ) : null}
           {section === 'scan' && canScan ? (
             <GestorQrWorkspace

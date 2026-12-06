@@ -34,7 +34,7 @@ test('painel de prazo oferece período próprio e descarta formatos incompatíve
   const html = renderToStaticMarkup(React.createElement(PcmExecutiveCustomizer, { appearance: { cards: {} }, selectedLabels: [], panelKey: 'goals', onChange() {}, onSave() {}, onClose() {} }))
   assert.match(html, /Somente mês atual/)
   assert.match(html, /Somente ano atual/)
-  assert.match(html, /Rosca/)
+  assert.match(html, /Gráfico de rosca/)
   withStorage(JSON.stringify({ panels: { goals: { view: 'line', period: 'year' }, external: { view: 'pie' } } }), () => {
     const saved = readExecutiveAppearance('tenant-a')
     assert.equal(saved.panels.goals.view, undefined)
@@ -85,15 +85,23 @@ test('tempo sem meta não pode ser convertido em gráfico percentual pela prefer
   })
 })
 
-test('cores persistidas aceitam somente hexadecimal e mantêm a escolha de dados técnicos', () => {
+test('cores antigas são ignoradas e formatos persistidos são preservados', () => {
   withStorage(JSON.stringify({ cards: { MTBF: { title: 'url(https://example.invalid)', value: '#123456', format: 'large' } }, chart: '#abcdef', chartSecondary: 'red', financeView: 'table' }), () => {
     const saved = readExecutiveAppearance('tenant-a')
     assert.equal(saved.cards.MTBF.title, undefined)
-    assert.equal(saved.cards.MTBF.value, '#123456')
+    assert.equal(saved.cards.MTBF.value, undefined)
     assert.equal(saved.cards.MTBF.format, 'large')
-    assert.equal(saved.chart, '#abcdef')
+    assert.equal(saved.chart, undefined)
     assert.equal(saved.chartSecondary, undefined)
     assert.equal(saved.financeView, 'table')
-    assert.deepEqual(executiveCardStyle(saved.cards.MTBF), { '--executive-card-value': '#123456' })
+    assert.deepEqual(executiveCardStyle(saved.cards.MTBF), {})
   })
+})
+
+test('editor mantém formatos sem seletores de cor para cards e painéis', () => {
+  for (const props of [{ selectedLabels: ['MTTR'] }, { selectedLabels: ['MTTR','MTBF'] }, { selectedLabels: [], panelKey: 'goals' }]) {
+    const html = renderToStaticMarkup(React.createElement(PcmExecutiveCustomizer, { appearance: { cards: {} }, onChange() {}, onSave() {}, onClose() {}, ...props }))
+    assert.doesNotMatch(html, /type="color"|>Fundo<|>Ícone<|>Tema<|Card pequeno|Card grande/)
+    assert.match(html, /Restaurar seleção/)
+  }
 })

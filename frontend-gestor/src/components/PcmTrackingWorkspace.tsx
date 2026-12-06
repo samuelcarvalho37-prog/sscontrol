@@ -66,12 +66,14 @@ const date = (value?: string) =>
 export function PcmTrackingWorkspace({
   onSessionExpired,
   initialChecklistId,
+  initialOrderId,
   canManage = true,
   requestsContent,
   initialView = "orders",
 }: {
   onSessionExpired: () => void;
   initialChecklistId?: string;
+  initialOrderId?: string;
   canManage?: boolean;
   requestsContent?: ReactNode;
   initialView?: "orders" | "requests";
@@ -201,6 +203,12 @@ export function PcmTrackingWorkspace({
       if (request === generation.current) setLoading(false);
     }
   }
+  useEffect(() => {
+    if (!initialOrderId) return;
+    let cancelled = false;
+    void getAdminIntervention(initialOrderId).then(record => { if (!cancelled) void open(record) }).catch(cause => { if (!cancelled) fail(cause) });
+    return () => { cancelled = true; generation.current += 1 };
+  }, [initialOrderId, fail]);
   async function beginCreate(
     occurrence: GestorOccurrence | null = null,
     checklistId?: string,
