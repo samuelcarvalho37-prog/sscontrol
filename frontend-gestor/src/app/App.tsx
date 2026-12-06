@@ -580,7 +580,7 @@ function TenantApp() {
 
           {isPcmWorkspace ? <div id="pcm-alerts-slot" className="pcm-header-alerts-slot" /> : null}
 
-          {canReadNotices ? <button
+          {canReadNotices && !isPcmWorkspace ? <button
             className="manager-notification-trigger"
             type="button"
             onClick={() => setNotificationOpen(true)}
@@ -616,7 +616,7 @@ function TenantApp() {
           </button>
         </div>
         {isPcmWorkspace ? <>
-          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Lousa do PCM</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}{canScan ? <button type="button" aria-current={section === 'scan' ? 'page' : undefined} onClick={() => handleNavigate('scan')}>Ler QR Code</button> : null}{canTools ? <button type="button" aria-current={section === 'tools' ? 'page' : undefined} onClick={() => handleNavigate('tools')}>Ferramentas</button> : null}<button type="button" aria-current={section === 'more' ? 'page' : undefined} onClick={() => handleNavigate('more')}>Conta</button></nav>
+          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}{canScan ? <button type="button" aria-current={section === 'scan' ? 'page' : undefined} onClick={() => handleNavigate('scan')}>Ler QR Code</button> : null}{canTools ? <button type="button" aria-current={section === 'tools' ? 'page' : undefined} onClick={() => handleNavigate('tools')}>Ferramentas</button> : null}<button type="button" aria-current={section === 'more' ? 'page' : undefined} onClick={() => handleNavigate('more')}>Conta</button></nav>
           <div id="pcm-toolbar-slot" className="pcm-header-toolbar-slot" />
         </> : null}
         </header>
@@ -696,7 +696,7 @@ function TenantApp() {
             {usesNodeApi() && isPcmWorkspace && detailedAnalytics ? <nav className="pcm-view-switch pcm-view-switch--return" aria-label="Área do PCM">
               <button type="button" aria-pressed="false" onClick={() => setDetailedAnalytics(false)}>Voltar ao painel do PCM</button>
             </nav> : null}
-            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onOpenStock={canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
+            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard canReadNotifications={canReadNotices} onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onOpenStock={canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
             <GestorAnalyticsWorkspace
               focusAssetId={analyticsFocusAsset}
               focusOccurrenceId={analyticsFocusOccurrence}
@@ -755,6 +755,7 @@ function TenantApp() {
         /> : null}
 
         <NotificationCenter
+          canRead={canReadNotices}
           open={notificationOpen}
           audience="manager"
           profile={session.user.perfil}

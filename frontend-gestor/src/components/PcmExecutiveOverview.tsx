@@ -1,10 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode, type CSSProperties } from 'react'
 import { Activity, ArrowRight, CalendarCheck2, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, ClipboardList, Clock3, HardHat, LayoutDashboard, RefreshCw, SlidersHorizontal, Target, TriangleAlert, Wrench } from 'lucide-react'
 import type { PcmData } from './PcmDashboard'
 import type { AdminEntityRecord } from '../types/catalog'
 import { getDevelopmentTenantSlug } from '../services/api/config'
 import { getPcmMonthlyOrders, type PcmMonthlyOrders } from '../services/api/pcmMonthlyOrders'
 import './PcmExecutiveOverview.css'
+import { PcmExecutiveCustomizer, executiveCardStyle, readExecutiveAppearance, type ExecutiveAppearance, type ExecutiveMetricLabel } from './PcmExecutiveCustomizer'
 
 const money = (value: number | string) => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const numeric = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
@@ -15,11 +16,11 @@ function EmptyChart({ children }: { children: ReactNode }) {
   return <div className="pcm-executive__empty"><ChartNoAxesCombined size={30} strokeWidth={1.2} aria-hidden="true" /><span>{children}</span></div>
 }
 
-function DeadlineRing({ label, value, numerator, denominator }: { label: string; value: number | null; numerator: number; denominator: number }) {
+function DeadlineRing({ label, value, numerator, denominator, caption }: { label: string; value: number | null; numerator: number; denominator: number; caption?: string }) {
   const percent = value == null ? null : Math.min(100, Math.max(0, value))
-  return <div className="pcm-executive__goal"><h3>{label}</h3><div className="pcm-executive__ring" role="img" aria-label={`${label}: ${percent == null ? 'sem vencimentos no período' : `${numeric(percent)}% no prazo`}`}>
+  return <div className="pcm-executive__goal"><h3>{label}</h3><div className="pcm-executive__ring" role="img" aria-label={caption ? `${label}: ${percent == null ? 'sem medição' : `${numeric(percent)}%`}` : `${label}: ${percent == null ? 'sem vencimentos no período' : `${numeric(percent)}% no prazo`}`}>
     <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="49" /><circle cx="60" cy="60" r="49" pathLength="100" strokeDasharray={`${percent ?? 0} 100`} transform="rotate(-90 60 60)" /></svg><strong>{percent == null ? '—' : `${numeric(percent)}%`}</strong>
-  </div><small>{denominator ? `${numerator} de ${denominator} no prazo` : 'Sem vencimentos'}</small></div>
+  </div><small>{caption ?? (denominator ? `${numerator} de ${denominator} no prazo` : 'Sem vencimentos')}</small></div>
 }
 
 interface Props {
@@ -31,15 +32,34 @@ interface Props {
   onDays: (value: string) => void
   onAsset: (value: string) => void
   onRefresh: () => void
-  onCustomize: () => void
   onOpenStock?: () => void
   onOrders: () => void
   onOrder: (id: string) => void
 }
 
-export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onCustomize, onOpenStock, onOrders, onOrder }: Props) {
+export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onDays, onAsset, onRefresh, onOpenStock, onOrders, onOrder }: Props) {
   const id = useId()
   const [lineId, setLineId] = useState('')
+  const appearanceKey = `vorqix.pcm.executive-appearance.v1:${getDevelopmentTenantSlug()}`
+  const [appearance, setAppearance] = useState<ExecutiveAppearance>(() => readExecutiveAppearance(appearanceKey))
+  const [draft, setDraft] = useState<ExecutiveAppearance | null>(null)
+  const [appearanceNotice, setAppearanceNotice] = useState('')
+  const activeAppearance = draft ?? appearance
+  const [financeView, setFinanceView] = useState<'chart' | 'table'>(() => appearance.financeView ?? 'chart')
+  const appliedFinanceView = draft?.financeView ?? financeView
+  const chartStyle = {
+    ...(activeAppearance.chart ? { '--overview-mint': activeAppearance.chart } : {}),
+    ...(activeAppearance.chartSecondary ? { '--overview-amber': activeAppearance.chartSecondary } : {}),
+    ...(activeAppearance.chartTertiary ? { '--overview-blue': activeAppearance.chartTertiary } : {}),
+  } as CSSProperties
+  const saveAppearance = () => {
+    if (!draft) return
+    setAppearance(draft)
+    setFinanceView(draft.financeView ?? 'chart')
+    try { localStorage.setItem(appearanceKey, JSON.stringify(draft)); setAppearanceNotice('Personalização salva neste navegador para esta empresa.') }
+    catch { setAppearanceNotice('Personalização aplicada nesta sessão. O navegador não permitiu salvá-la.') }
+    setDraft(null)
+  }
   const [series, setSeries] = useState<PcmMonthlyOrders[] | null>(null)
   const [seriesError, setSeriesError] = useState('')
   const [seriesLoading, setSeriesLoading] = useState(false)
@@ -87,19 +107,25 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
     { label: 'Custo total', value: total == null ? '—' : money(total), Icon: CircleDollarSign, note: pending ? `${pending} custos pendentes` : 'Valores registrados no período' },
   ]
 
-  return <section className="pcm-executive" aria-label="Visão geral da manutenção">
+  return <section className="pcm-executive" style={chartStyle} aria-label="Visão geral da manutenção">
     <header className="pcm-executive__heading"><div><span className="pcm-executive__company">{company || 'PAINEL DO PCM'}</span><h1>Visão geral da manutenção</h1><p>Indicadores da unidade · dados reais{data.atualizado_em ? ` · atualizado às ${new Date(data.atualizado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p></div>
       <div className="pcm-executive__filters"><label><CalendarCheck2 size={17} aria-hidden="true" /><span className="pcm-executive__sr">Período dos indicadores</span><select value={days} onChange={event => onDays(event.target.value)} disabled={loading}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="180">Últimos 6 meses</option><option value="365">Últimos 12 meses</option></select></label>
         <label><Wrench size={16} aria-hidden="true" /><span className="pcm-executive__sr">Equipamento dos indicadores</span><select value={assetId} onChange={event => onAsset(event.target.value)} disabled={loading || !assets.length}><option value="">Todos os equipamentos</option>{assets.map(asset => <option key={String(asset.id)} value={String(asset.id)}>{String(asset.tag)} · {String(asset.nome)}</option>)}</select></label>
-        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button>{onOpenStock && <button type="button" className="pcm-executive__customize" onClick={onOpenStock}>Peças em estoque</button>}<button type="button" className="pcm-executive__customize" onClick={onCustomize}><SlidersHorizontal size={16} />Personalizar lousa</button>
+        <button type="button" title="Atualizar indicadores" aria-label="Atualizar indicadores" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'is-loading' : ''} /></button>{onOpenStock && <button type="button" className="pcm-executive__customize" onClick={onOpenStock}>Peças em estoque</button>}<button type="button" className="pcm-executive__customize" onClick={() => setDraft(structuredClone(appearance))}><SlidersHorizontal size={16} />Personalizar lousa</button>
       </div>
     </header>
 
-    <div className="pcm-executive__kpis">{kpis.map(({ label, value, Icon, note }) => <article className="pcm-executive__kpi" key={label}><h2><Icon size={21} strokeWidth={1.7} aria-hidden="true" />{label}</h2><strong>{value}</strong><small>{note}</small></article>)}</div>
+    {appearanceNotice && <p className="pcm-executive__appearance-notice" role="status">{appearanceNotice}</p>}
+    <div className="pcm-executive__kpis">{kpis.map(({ label, value, Icon, note }) => {
+      const card = activeAppearance.cards[label as ExecutiveMetricLabel] ?? {}
+      return <article className="pcm-executive__kpi" data-format={card.format ?? 'compact'} style={executiveCardStyle(card)} key={label}><h2><Icon size={21} strokeWidth={1.7} aria-hidden="true" />{label}</h2>{card.format === 'gauge' && label === 'Disponibilidade' ? <DeadlineRing label="Disponibilidade" value={data.confiabilidade.disponibilidade_percentual} numerator={0} denominator={0} caption={note} /> : <strong>{value}</strong>}<small>{note}</small>{card.format === 'detail' && <p className="pcm-executive__metric-detail">{label === 'MTTR' ? 'Tempo total de reparo dividido pelo número de reparos concluídos.' : label === 'MTBF' ? 'Tempo de operação dividido pelo número de falhas consideradas.' : label === 'Disponibilidade' ? 'Percentual de tempo disponível dos ativos considerados no período.' : label === 'Custo total' ? 'Soma dos custos conhecidos de materiais, equipe interna e serviços externos.' : label === 'OS abertas' ? 'Ordens de serviço que ainda não foram concluídas.' : 'Ordens concluídas dentro do período selecionado.'}</p>}</article>
+    })}</div>
+
+    <div className="pcm-executive__view-switch" role="group" aria-label="Apresentação dos custos"><button type="button" aria-pressed={appliedFinanceView === 'chart'} onClick={() => setFinanceView('chart')}>Gráficos</button><button type="button" aria-pressed={appliedFinanceView === 'table'} onClick={() => setFinanceView('table')}>Dados técnicos</button></div>
 
     <div className="pcm-executive__middle">
       <section className="pcm-executive__panel pcm-executive__costs" aria-labelledby={`${id}-costs`}><header><h2 id={`${id}-costs`}><CircleDollarSign size={22} />Custos de manutenção por linha</h2><label><span className="pcm-executive__sr">Linha dos custos</span><select value={lineId} onChange={event => setLineId(event.target.value)}><option value="">Todas as linhas</option>{costs.map(line => <option key={line.line_id} value={line.line_id}>{line.line_name}</option>)}</select></label></header>
-        {lineCosts.some(line => Number(line.total) > 0) ? <div className="pcm-executive__cost-bars">{lineCosts.slice(0, 5).map(line => <div className="pcm-executive__cost-row" key={line.line_id}><span title={`${line.sector_name} · ${line.line_name}`}>{line.line_name}</span><div className="pcm-executive__cost-track" role="img" aria-label={`${line.line_name}: peças ${money(line.materiais)}, mão de obra interna ${money(line.mao_obra_interna)}, serviços externos ${money(line.externos)}`}>
+        {appliedFinanceView === 'table' ? <div className="pcm-executive__table-wrap"><table><caption>Custos por linha no período selecionado</caption><thead><tr><th>Linha</th><th>Peças</th><th>Equipe interna</th><th>Externos</th><th>Total</th><th>Pendências</th></tr></thead><tbody>{lineCosts.map(line => <tr key={line.line_id}><th>{line.sector_name} · {line.line_name}</th><td>{money(line.materiais)}</td><td>{money(line.mao_obra_interna)}</td><td>{money(line.externos)}</td><td>{money(line.total)}</td><td>{line.pendencias}</td></tr>)}{!lineCosts.length && <tr><td colSpan={6}>Nenhum custo registrado no período.</td></tr>}</tbody></table></div> : lineCosts.some(line => Number(line.total) > 0) ? <div className="pcm-executive__cost-bars">{lineCosts.slice(0, 5).map(line => <div className="pcm-executive__cost-row" key={line.line_id}><span title={`${line.sector_name} · ${line.line_name}`}>{line.line_name}</span><div className="pcm-executive__cost-track" role="img" aria-label={`${line.line_name}: peças ${money(line.materiais)}, mão de obra interna ${money(line.mao_obra_interna)}, serviços externos ${money(line.externos)}`}>
           <i style={{ width: `${Number(line.materiais) / costMax * 100}%` }} /><i style={{ width: `${Number(line.mao_obra_interna) / costMax * 100}%` }} /><i style={{ width: `${Number(line.externos) / costMax * 100}%` }} /></div><strong>{money(line.total)}</strong></div>)}</div> : <EmptyChart>Nenhum custo de manutenção registrado no período.</EmptyChart>}
         <footer className="pcm-executive__legend"><span><i />Peças</span><span><i />Mão de obra interna</span><span><i />Serviços externos</span></footer>{pending > 0 ? <p className="pcm-executive__pending">{pending} lançamento(s) aguardando custo. O total considera valores conhecidos.</p> : null}
       </section>
@@ -123,5 +149,6 @@ export function PcmExecutiveOverview({ data, days, assetId, assets, loading, onD
       {notices.length ? <ul>{notices.map(notice => <li key={notice.key}><button type="button" data-danger={notice.danger} onClick={() => notice.orderId ? onOrder(notice.orderId) : onOrders()}><TriangleAlert size={24} /><span><strong>{notice.title}</strong><small>{notice.detail}</small></span><ArrowRight size={16} /></button></li>)}</ul> : <div className="pcm-executive__all-clear"><CheckCircle2 size={32} strokeWidth={1.3} /><strong>Nenhum alerta no momento</strong><span>Corretivas recorrentes e ordens atrasadas aparecerão aqui.</span></div>}
     </section></div>
     <footer className="pcm-executive__footer"><span><LayoutDashboard size={14} />VORQIX · Gestão de manutenção</span><span>Custos e confiabilidade: últimos {days} dias · prazos: mês e ano atuais</span></footer>
+    {draft && <PcmExecutiveCustomizer appearance={draft} onChange={setDraft} onSave={saveAppearance} onClose={() => setDraft(null)} />}
   </section>
 }

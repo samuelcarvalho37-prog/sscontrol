@@ -808,7 +808,7 @@ interface ExecutablePlan {
   recurrenceDays: number | null
 }
 
-export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void }) {
+export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock, canReadNotifications = false }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void; canReadNotifications?: boolean }) {
   const [timeMetric, setTimeMetric] = useState<'MTTR' | 'MTBF'>('MTTR')
   const [days, setDays] = useState('30')
   const [overview, setOverview] = useState(true)
@@ -890,6 +890,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
   const [improvementRequestId, setImprovementRequestId] = useState('')
   const [materialCostDrafts, setMaterialCostDrafts] = useState<Record<string, string>>({})
   const [notificationsError, setNotificationsError] = useState('')
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [todayNotifications, setTodayNotifications] = useState<GestorNotification[]>([])
   const demoSnapshot = useMemo(() => createPcmDemoSnapshot(), [])
   const displayData: PcmData | null = demoMode ? demoSnapshot.data : data
@@ -1037,7 +1038,13 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
     )
       .then(response => {
         if (!response.data) throw new Error('A API não retornou os indicadores do PCM.')
-        if (!controller.signal.aborted) setData(response.data)
+        if (!controller.signal.aborted) {
+          setData(response.data)
+          if (!overviewAssetId && response.data.contextos?.disponibilidade.length) {
+            const available = response.data.contextos.disponibilidade.map(asset => ({ id: asset.id, tag: asset.tag, nome: asset.nome, setor_nome: asset.setor }))
+            setAssetCatalog(current => current.length ? current : available)
+          }
+        }
       })
       .catch(cause => {
         if (controller.signal.aborted) return
@@ -1054,6 +1061,9 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
   useEffect(() => {
     const controller = new AbortController()
     setNotificationsError('')
+    setTodayNotifications([])
+    setNotificationsLoading(canReadNotifications)
+    if (!canReadNotifications) return () => controller.abort()
     void getGestorNotifications(controller.signal)
       .then(notifications => {
         setTodayNotifications(filterNotificationsForProfile(notifications, 'PCM').filter(notification => shouldShowPcmNotice(notification)))
@@ -1066,8 +1076,9 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         }
         setNotificationsError('Não foi possível carregar os avisos pendentes.')
       })
+      .finally(() => { if (!controller.signal.aborted) setNotificationsLoading(false) })
     return () => controller.abort()
-  }, [refresh, onSessionExpired])
+  }, [refresh, onSessionExpired, canReadNotifications])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1089,7 +1100,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
       // A lista complementar não pode impedir a abertura do dashboard caso a
       // permissão de catálogo ainda não esteja habilitada para o perfil PCM.
       .catch(() => {
-        if (!controller.signal.aborted) setAssetCatalog([])
+        // Os ativos já autorizados no dashboard continuam disponíveis como filtro.
       })
 
     return () => controller.abort()
@@ -2088,7 +2099,6 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
   return (
     <section className={`pcm-dashboard pcm-dashboard--desktop${insight ? ' pcm-dashboard--focus' : ''}`} aria-label="Dashboard do PCM" aria-busy={loading}>
-      <PcmHeaderContent slot="pcm-alerts-slot" fallback={false}><button type="button" className="pcm-operational-alert-trigger" aria-label={`${operationalAlertCount} avisos operacionais. Abrir central operacional`} onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))}>Avisos <strong>{operationalAlertCount}</strong></button></PcmHeaderContent>
       <PcmHeaderContent slot="pcm-operational-alerts-slot" fallback={false} watch><section className="pcm-operational-alerts" aria-label="Avisos da lousa"><strong className="pcm-operational-alerts__label">Situação operacional</strong>{operationalAlerts.length ? <div className="pcm-operational-alerts__categories">{operationalAlerts.map(alert => { const Icon = alert.icon; return <button key={alert.id} type="button" className={`pcm-operational-alerts__category is-${alert.tone}`} onClick={() => { alert.action(); window.dispatchEvent(new Event('vorqix:pcm-close-notifications')) }}><Icon size={15} /><span>{alert.label}</span><strong>{alert.value}</strong></button> })}</div> : <span className="pcm-operational-alerts__empty">Nenhum aviso operacional</span>}</section></PcmHeaderContent>
 
     {!demoMode && error && (
@@ -2097,7 +2107,6 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
           {displayData && ' Os dados abaixo são da última atualização bem-sucedida.'}
         </div>
     )}
-    {!demoMode && notificationsError && <div className="dashboard-error" role="alert">{notificationsError}</div>}
     {assignmentSuccess ? <div className="pcm-assignment-success" role="status">{assignmentSuccess}</div> : null}
     {createOrderSuccess ? <div className="pcm-assignment-success" role="status">{createOrderSuccess}</div> : null}
 
@@ -2113,9 +2122,13 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
       {displayData && current && reliability && maintenanceStatus && (
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
-            onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload} onCustomize={() => { setOverviewAssetId(''); setOverview(false) }}
+            onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload}
             onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
           {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Detalhes financeiros, metas e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id => { void openWorkOrderById(id) }} /></details> : null}
+          <section className="pcm-overview-notices" aria-label="Avisos da manutenção">
+            <header><h2>Avisos</h2><button type="button" onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))}>Abrir central de avisos</button></header>
+            {!canReadNotifications ? <p>O acesso aos avisos não está habilitado. Solicite ao TI a permissão “Consultar avisos”.</p> : notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError} Use Atualizar indicadores para tentar novamente.</p> : operationalAlertCount > 0 ? <p>{operationalAlertCount} aviso(s) operacional(is) precisam de atenção.</p> : todayNotifications.length > 0 ? <p>{todayNotifications.length} aviso(s) disponível(is) na central.</p> : <p>0 avisos no momento. O sistema mostrará aqui as informações importantes assim que forem geradas.</p>}
+          </section>
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>
       {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Gestão de custos, metas e recorrência — abrir detalhes e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id=>{void openWorkOrderById(id)}} /></details> : null}

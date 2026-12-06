@@ -4305,125 +4305,307 @@
 
 .admin-command-center-shell .admin-desktop-top-actions { flex-shrink: 0; }
 
-/* O tema do TI cobre a superfície e o conteúdo juntos. */
-html[data-vorqix-theme='dark'] .admin-command-center-shell {
-  --admin-brand: #d7eaff;
-  --admin-brand-strong: #a8cefa;
-  --admin-brand-soft: #193b50;
-  --admin-line: #315166;
-  --admin-soft: #102b3b;
-  --admin-soft-strong: #193b50;
-  --text: #e8f2fa;
-  --muted: #afc3d4;
-  --line: #315166;
-  color: var(--text);
+/* O tema do TI inclui as janelas e os diálogos renderizados no body. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) {
+  color-scheme: dark;
+  --ti-canvas: #091b29;
+  --ti-panel: #102a3b;
+  --ti-raised: #17374b;
+  --ti-control: #123044;
+  --ti-hover: #20465e;
+  --ti-selected: #24536f;
+  --ti-ink: #e8f2fa;
+  --ti-muted: #b6c9da;
+  --ti-line: #35556c;
+  --ti-focus: #86c8ff;
+  --background: var(--ti-canvas);
+  --surface: var(--ti-panel);
+  --surface-soft: var(--ti-raised);
+  --text: var(--ti-ink);
+  --muted: var(--ti-muted);
+  --line: var(--ti-line);
+  --admin-panel: var(--ti-panel);
+  --admin-ink: var(--ti-ink);
 }
 
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-desktop-content, .admin-desktop-rail, .admin-desktop-statusbar,
-  .admin-welcome-card, .admin-command-palette, .admin-command-palette--categorized > label,
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell {
+  --admin-brand: #add8ff;
+  --admin-brand-strong: #d7edff;
+  --admin-brand-soft: var(--ti-selected);
+  --admin-line: var(--ti-line);
+  --admin-soft: var(--ti-panel);
+  --admin-soft-strong: var(--ti-raised);
+  background: var(--ti-canvas);
+  color: var(--ti-ink);
+}
+
+/* Superfícies principais: não dependem da cor herdada do texto. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-desktop-content, .admin-desktop-window-layer, .admin-desktop-welcome
+) { background: var(--ti-canvas); color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-desktop-topbar, .admin-desktop-rail, .admin-desktop-statusbar,
+  .admin-app-window, .admin-app-window__body, .admin-app-window__bar,
   .admin-workspace-editor, .admin-user-panel, .admin-catalog-panel,
-  .admin-technical-panel, .admin-command-control-panel,
-  .admin-workspace-editor-tabs, .admin-command-palette__results
+  .admin-technical-panel, .admin-command-control-panel, .admin-welcome-card,
+  .command-system-panel, .command-diagnostic-backlog, .command-impact-panel,
+  .admin-import-center, .admin-import-zone, .admin-import-hub, .admin-import-workbench,
+  .admin-import-layout, .admin-import-hub__split, .admin-import-batch-export > div,
+  .admin-import-models, .admin-import-history, .admin-import-analysis,
+  .admin-import-file-card, .admin-import-records article, .admin-import-batch-list article,
+  .admin-backup-panel, .admin-governance-table-card, .admin-audit-expanded,
+  .admin-user-detail-panel section, .permission-profiles, .permission-capabilities,
+  .admin-analytics-health, .admin-analytics-card, .admin-user-import-dialog,
+  .identity-dialog, .identity-form, .identity-dialog__header, .identity-dialog__footer,
+  .admin-command-palette, .admin-command-palette--categorized > label,
+  .admin-window-manager, .admin-workspace-help, .admin-user-discard-confirm,
+  .admin-company-dialog, .admin-permission-tools-dialog, .admin-catalog-dialog > section,
+  .admin-catalog-dialog > section > header, .admin-catalog-dialog > section > footer,
+  .admin-import-export-dialog, .admin-technical-editor, .admin-technical-detach-menu,
+  .admin-workspace-group-menu, .admin-navigation-context-menu, .admin-desktop-profile-menu,
+  .manager-notification-center--admin, .manager-system-alerts,
+  .manager-notification-center--admin .manager-notification-scroll,
+  .manager-notification-center--admin .manager-notification-group button,
+  .admin-document-panel, .admin-support-panel
 ) {
-  background: var(--admin-soft);
-  color: var(--text);
-  border-color: var(--admin-line);
+  background: var(--ti-panel) !important;
+  color: var(--ti-ink);
+  border-color: var(--ti-line);
+  box-shadow: none;
 }
-
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-workspace-editor-tabs, .admin-workspace-editor-tab-item,
   .admin-welcome-capabilities, .admin-command-center-context article,
-  .admin-command-palette__group > button, .admin-command-palette__profile-results > button
+  .command-system-metrics article, .command-diagnostic-backlog > header,
+  .command-diagnostic-backlog__scope, .command-diagnostic-backlog article,
+  .command-impact-capabilities, .admin-import-required-fields,
+  .admin-import-dropzone, .admin-import-analysis__metrics article,
+  .admin-import-analysis > header, .admin-import-file-card > header,
+  .admin-import-guardrail, .admin-import-master-note, .admin-import-zone__header,
+  .admin-import-batch-expanded, .admin-import-batch-details, .admin-import-batch-details__header,
+  .admin-import-summary article, .admin-import-mode-switch, .admin-import-model-tabs,
+  .admin-import-fill-tips, .admin-import-fill-tips > p, .admin-import-mode-note,
+  .admin-import-progress, .admin-import-demo-note, .admin-import-ignored,
+  .admin-import-export-summary, .admin-import-file-card > footer,
+  .admin-user-import-guidance, .admin-user-import-summary,
+  .admin-backup-scope, .admin-backup-confirm, .admin-user-details,
+  .admin-user-detail-toolbar, .admin-users-summary, .identity-assignment,
+  .admin-technical-search, .admin-technical-import-hint,
+  .admin-technical-role-table > div:first-child, .admin-user-table__head,
+  .admin-window-manager__performance, .admin-workspace-help > header,
+  .manager-notification-center--admin .manager-notification-header,
+  .manager-notification-center--admin .manager-notification-summary,
+  .manager-notification-center--admin .manager-notification-tools,
+  .manager-notification-center--admin .manager-notification-footer,
+  .manager-notification-center--admin .manager-notification-tools > label,
+  .manager-notification-center--admin .manager-notification-summary article
 ) {
-  background: var(--admin-soft-strong);
-  color: var(--text);
-  border-color: var(--admin-line);
+  background: var(--ti-raised) !important;
+  color: var(--ti-ink);
+  border-color: var(--ti-line);
 }
 
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(h1,h2,h3,h4,label,strong) { color: var(--text); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(p,small,dt) { color: var(--muted); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(input,select,textarea) {
-  background: var(--admin-soft);
-  color: var(--text);
-  border-color: var(--admin-line);
+/* Texto e metadados compartilham a paleta, sem clarear o tema claro. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-center-shell, .admin-catalog-dialog, .admin-user-import-dialog,
+  .admin-company-dialog, .admin-import-export-dialog, .identity-dialog
+) :where(h1,h2,h3,h4,strong,b,label,dt,dd,p,small,span,em,kbd) { color: inherit; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-center-shell, .admin-catalog-dialog, .admin-user-import-dialog,
+  .admin-company-dialog, .admin-import-export-dialog, .identity-dialog
+) :where(p,small,dt) { color: var(--ti-muted); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .command-system-metrics article > span, .command-diagnostic-backlog > header span,
+  .admin-window-manager__lock-notice, .admin-import-analysis__metrics span,
+  .admin-import-batch-result-rows strong, .admin-technical-role-table > article > span,
+  .permission-capability-description > small, .permission-category > h3 > span
+) { color: var(--ti-muted); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .command-system-header h2, .command-system-metrics article > strong,
+  .command-diagnostic-backlog article > strong, .command-diagnostic-backlog > header strong,
+  .admin-import-analysis__metrics strong, .admin-technical-list strong,
+  .admin-technical-role-table strong, .admin-command-palette strong
+) { color: var(--ti-ink); }
+
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  select, textarea
+) {
+  background: var(--ti-control) !important;
+  color: var(--ti-ink) !important;
+  border-color: var(--ti-line) !important;
   color-scheme: dark;
 }
-html[data-vorqix-theme='dark'] .admin-command-center-shell input::placeholder { color: var(--muted); opacity: 1; }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-command-palette__module-result > button:first-child,
-  .admin-command-palette__module-result > button:first-child:hover
-) { color: var(--text); background: var(--admin-soft); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-technical-role-table > article > span,
-  .admin-technical-role-table > div:first-child > span,
-  .admin-command-palette__module-result small,
-  .admin-command-palette__module-result kbd
-) { color: var(--muted); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-technical-list strong, .admin-technical-role-table strong,
-  .admin-command-palette__module-result strong
-) { color: var(--text); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-technical-list, .admin-technical-role-table, .admin-technical-import-hint
-) { font-size: 12px; line-height: 1.5; }
-html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-technical-search input {
-  border: 0;
-  border-radius: 0;
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(input,textarea)::placeholder { color: var(--ti-muted); opacity: 1; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) option { background: var(--ti-panel); color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-technical-search, .admin-command-palette > label, .search-field
+) input { border: 0; background: transparent !important; box-shadow: none; }
+
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-center-shell, .admin-catalog-dialog, .admin-user-import-dialog,
+  .admin-company-dialog, .admin-import-export-dialog, .identity-dialog
+) button:not(.primary-button):not(.approve-button):not(.reject-button) {
+  background: var(--ti-control);
+  color: var(--ti-ink);
+  border-color: var(--ti-line);
+  box-shadow: none;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-center-shell, .admin-catalog-dialog, .admin-user-import-dialog,
+  .admin-company-dialog, .admin-import-export-dialog, .identity-dialog
+) button:not(:disabled):hover {
+  background: var(--ti-hover) !important;
+  color: var(--ti-ink);
+  border-color: #6998bb;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(button,input,select,textarea,summary):focus-visible {
+  outline: 2px solid var(--ti-focus);
+  outline-offset: 2px;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-center-shell, .admin-catalog-dialog, .admin-user-import-dialog,
+  .admin-company-dialog, .admin-import-export-dialog, .identity-dialog
+) button:disabled {
+  color: #95adbf;
+  background: #183143;
+  border-color: var(--ti-line);
+  opacity: 0.7;
+  box-shadow: none;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .primary-button, .approve-button, .admin-welcome-actions > button:first-child,
+  .admin-import-zone__master
+) { color: #081d2b; background: #a9d8fc; border-color: #a9d8fc; box-shadow: none; }
+
+/* Navegação discreta: destaque só no hover, foco e item selecionado. */
+html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-desktop-rail > .admin-command-center-nav-group .admin-command-center-nav-items > .admin-command-center-nav-entry > button {
   background: transparent;
-}
-html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-command-palette--categorized > label input { background: transparent; }
-
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-technical-search, .admin-technical-role-table > div:first-child,
-  .admin-technical-layout-toolbar, .admin-welcome-card,
-  .admin-workspace-editor-tab-item, .admin-workspace-editor-tab,
-  .admin-technical-list > article
-) {
-  background: var(--admin-soft);
-  color: var(--text);
-  border-color: var(--admin-line);
-}
-
-html[data-vorqix-theme='dark'] .admin-command-center-shell button:not(.primary-button):not(.approve-button):not(.reject-button) {
-  color: var(--text);
-  background-color: var(--admin-soft);
-  border-color: var(--admin-line);
-}
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-technical-list > article.is-active,
-  .admin-workspace-editor-tab.is-active,
-  .admin-desktop-rail button.is-active,
-  .admin-command-palette__group > button:hover,
-  .admin-command-palette__profile-results > button:hover
-) {
-  background: #21475f;
-  color: #f2f7fc;
-  border-color: #79b5e6;
-}
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-command-center-nav-entry button > svg,
-  .admin-technical-search > svg,
-  .admin-technical-list i,
-  .admin-technical-role-table small,
-  .admin-workspace-editor-tab-close
-) { color: #b9cedf; }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(th,thead) {
-  color: #d9e9f5;
-  background: #193b50;
-  border-color: var(--admin-line);
-}
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(td,tr) { color: var(--text); border-color: var(--admin-line); }
-html[data-vorqix-theme='dark'] .admin-command-center-shell :is(.admin-technical-tabs, .admin-technical-import-hint, .admin-technical-role-table > div:first-child) {
-  color: var(--muted);
-  background: var(--admin-soft-strong);
-  border-color: var(--admin-line);
+  color: var(--ti-muted);
+  border-color: transparent;
+  border-radius: 3px;
+  box-shadow: none;
 }
 html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-desktop-rail > .admin-command-center-nav-group .admin-command-center-nav-items > .admin-command-center-nav-entry > button:is(.is-active,:hover) {
-  background: #21475f;
-  color: #f2f7fc;
-  border-color: #79b5e6;
+  background: var(--ti-hover) !important;
+  color: var(--ti-ink);
+  border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--ti-focus);
 }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-user-record:hover, .admin-technical-list > article.is-active,
+  .admin-workspace-editor-tab.is-active, .admin-window-manager__layouts button.is-active,
+  .admin-technical-layout-toolbar button.is-active, .admin-technical-tabs button.is-active,
+  .admin-user-detail-tabs button.is-active, .admin-users-subtabs button.is-active,
+  .identity-editor-tabs button.is-active, .permission-profile-card.is-active,
+  .admin-window-manager__list article.is-active, .admin-import-groups button.is-active,
+  .admin-import-model-tabs button.is-active, .admin-import-mode-switch button.is-active
+) { background: var(--ti-selected) !important; color: var(--ti-ink); border-color: #6caad5; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-user-record, .admin-user-row, .admin-technical-list > article,
+  .admin-workspace-editor-tab, .admin-command-palette__module-result,
+  .admin-command-palette__group > button, .admin-command-palette__profile-results > button,
+  .admin-command-palette__module-result > button:first-child
+) { background: var(--ti-panel); color: var(--ti-ink); border-color: var(--ti-line); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-command-palette__module-result:hover,
+  .admin-command-palette__module-result > button:first-child:hover,
+  .admin-command-palette__group > button:hover, .admin-user-row:hover,
+  .admin-technical-list > article:hover
+) { background: var(--ti-hover) !important; color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(table,thead,tbody,tr,th,td) { border-color: var(--ti-line); color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(thead,th) { background: var(--ti-raised) !important; color: var(--ti-muted) !important; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(tbody,td) { background: var(--ti-panel); }
+
+/* Estados semânticos conservam seu significado nos fundos escuros. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .dashboard-error, .feedback--error, .admin-import-analysis--com_erros,
+  .admin-import-export-error, .admin-import-batch-errors, .identity-note--danger,
+  .admin-catalog-dialog__error, .admin-import-records article.has-error,
+  .admin-user-import-table-wrap tr.has-error td,
+  .admin-import-status--com_erros, .admin-import-status--falhou
+) { background: #412530 !important; color: #ffc2cc; border-color: #ad6575; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .command-system-error, .command-system-status.is-warning, .permission-plan-notice,
+  .permission-critical-label, .admin-import-export-limit
+) { background: #3e321d !important; color: #ffdf9b; border-color: #94733b; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .command-system-status.is-ok, .admin-import-status--concluido,
+  .admin-import-status--importado, .admin-user-status-control.is-ativo,
+  .manager-system-alerts .is-ok
+) { background: #173c36; color: #b1f2d9; border-color: #3b7968; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) :is(
+  .admin-user-assignment, .permission-action-label, .command-profile-tags > span,
+  .admin-import-required-fields b, .admin-command-palette kbd
+) { background: var(--ti-raised); color: var(--ti-muted); border-color: var(--ti-line); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(
+  .admin-technical-select, .admin-command-palette__module-result > button:first-child
+) { color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(
+  .admin-command-center-nav-entry button > svg, .admin-technical-search > svg,
+  .admin-desktop-top-actions > button, .admin-window-manager small,
+  .admin-desktop-statusbar, .admin-desktop-statusbar > span
+) { color: var(--ti-muted); }
 
 @media (max-width: 900px) {
   .admin-command-center-shell .admin-desktop-top-actions .theme-toggle__label { display: none; }
 }
+
+/* Permissões: estados e barra fixa mantêm a mesma superfície das janelas. */
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel :is(
+  .permission-actions-bar, .permission-capability-toolbar [role='group'],
+  .permission-profile-entry, .permission-profile-list
+) {
+  background: var(--ti-panel);
+  color: var(--ti-ink);
+  border-color: var(--ti-line);
+  box-shadow: none;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-profile-entry.is-active {
+  padding: 2px 3px;
+  background: var(--ti-selected);
+  color: var(--ti-ink);
+  border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--ti-focus);
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-profile-entry .permission-profile-card {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ti-ink);
+  box-shadow: none;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-capability-toolbar [role='group'] button.is-active {
+  background: var(--ti-selected);
+  border-color: #6caad5;
+  color: var(--ti-ink);
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch {
+  background: var(--ti-control);
+  border-color: var(--ti-line);
+  color: var(--ti-muted);
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch > strong { color: inherit; }
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch > i {
+  border-color: #8daabe;
+  background: #102435;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch.is-on {
+  background: #183f36;
+  border-color: #5aab8d;
+  color: #b5f5da;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch.is-on > i {
+  border-color: #82dbb7;
+  background: #82dbb7;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch.is-on > i::after { background: #103629; }
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch:has(input:disabled) {
+  border-style: dashed;
+  color: var(--ti-muted);
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-switch:focus-within {
+  outline: 2px solid var(--ti-focus);
+  outline-offset: 2px;
+}
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-draft-status { color: #ffdf9b; }
+html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .permission-panel .permission-draft-status.is-saved { color: #b1f2d9; }

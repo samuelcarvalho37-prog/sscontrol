@@ -15,6 +15,7 @@ import {
 } from "./notificationPolicy";
 import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { usesNodeApi } from "../services/api/config";
+import { ApiRequestError } from "../services/api/client";
 import { getAdminMonitoring } from "../services/api/governance";
 import type { AdminMonitoringState } from "../types/governance";
 import {
@@ -28,9 +29,11 @@ import {
 type NotificationAudience = "manager" | "admin";
 type NotificationScope = "unread" | "today" | "critical" | "all";
 type NotificationCategory = "all" | "technical" | "operation" | "system";
+const NOTIFICATION_ACCESS_MESSAGE = 'A consulta de avisos está desativada neste perfil. Solicite ao TI a permissão “Consultar avisos”, na categoria Avisos.';
 
 interface NotificationCenterProps {
   open: boolean;
+  canRead?: boolean;
   audience?: NotificationAudience;
   profile?: string;
   onClose: () => void;
@@ -323,6 +326,7 @@ function operationalNotifications(
 
 export function NotificationCenter({
   open,
+  canRead = true,
   audience = "manager",
   profile = "",
   onClose,
@@ -334,15 +338,22 @@ export function NotificationCenter({
   const [scope, setScope] = useState<NotificationScope>("unread");
   const [category, setCategory] = useState<NotificationCategory>("all");
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(canRead);
   const [markingAll, setMarkingAll] = useState(false);
   const [openingId, setOpeningId] = useState("");
   const [error, setError] = useState("");
   const [systemState, setSystemState] = useState<AdminMonitoringState | null>(null);
   const [systemError, setSystemError] = useState("");
+  const visibleError = canRead ? error : NOTIFICATION_ACCESS_MESSAGE;
 
   const load = useCallback(
     async (signal?: AbortSignal, background = false) => {
+      if (!canRead) {
+        setNotifications([]);
+        setLoading(false);
+        setError(NOTIFICATION_ACCESS_MESSAGE);
+        return;
+      }
       if (!background) setLoading(true);
       setError("");
 
@@ -366,7 +377,9 @@ export function NotificationCenter({
           return;
         }
         setError(
-          cause instanceof Error
+          cause instanceof ApiRequestError && cause.code === 'AUTH_CAPABILITY_REQUIRED'
+            ? NOTIFICATION_ACCESS_MESSAGE
+            : cause instanceof Error
             ? cause.message
             : "Não foi possível carregar as notificações.",
         );
@@ -376,7 +389,7 @@ export function NotificationCenter({
         }
       }
     },
-    [onSessionExpired, profile],
+    [canRead, onSessionExpired, profile],
   );
 
   useEffect(() => {
@@ -419,7 +432,7 @@ export function NotificationCenter({
   }, { enabled: open && audience === "admin", intervalMs: 20_000 });
 
   useAutoRefresh(() => load(undefined, true), {
-    enabled: true,
+    enabled: canRead,
     intervalMs: 12_000,
   });
 
@@ -709,9 +722,9 @@ export function NotificationCenter({
           </div>
         </section>
 
-        {error ? (
+        {visibleError ? (
           <div className="feedback feedback--error" role="alert">
-            {error}
+            {visibleError}
           </div>
         ) : null}
 
@@ -720,7 +733,7 @@ export function NotificationCenter({
             <p className="panel-state">Sincronizando alertas…</p>
           ) : null}
 
-          {!loading && visible.length === 0 ? (
+          {!loading && !visibleError && visible.length === 0 ? (
             <div className="manager-notification-empty">
               <CheckIcon />
               <strong>
@@ -774,13 +787,17 @@ export function NotificationCenter({
               className={summary.unread ? "has-pending" : ""}
               aria-hidden="true"
             />
-            {summary.unread
+            {visibleError
+              ? 'Não foi possível confirmar os avisos'
+              : loading
+                ? 'Consultando avisos…'
+                : summary.unread
               ? `${summary.unread} ${summary.unread === 1 ? "pendência requer" : "pendências requerem"} atenção`
               : "Nenhuma pendência de leitura"}
           </span>
           <button
             type="button"
-            disabled={!summary.unread || markingAll}
+            disabled={!canRead || Boolean(visibleError) || loading || !summary.unread || markingAll}
             onClick={() => void markAllAsRead()}
           >
             <CheckIcon />
