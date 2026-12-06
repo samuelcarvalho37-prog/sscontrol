@@ -1,3 +1,4 @@
+import { additionalPcmModules, useModuleUpdates } from '../components/PcmAdditionalModules'
 import { PcmModuleDrawer } from '../components/PcmModuleDrawer'
 import { workspaceExperience } from '../services/auth/workspaceExperience'
 import { PermissionTools, hasPermissionTools } from '../../../frontend/src/components/PermissionTools'
@@ -58,6 +59,7 @@ import { applyVorqixTheme, nextVorqixTheme, readVorqixTheme, type VorqixTheme } 
 const SharedWorkPanel=lazy(()=>import('../../../frontend/src/components/SharedWorkPanel').then(m=>({default:m.SharedWorkPanel})))
 const OccurrenceWizard=lazy(()=>import('../../../frontend/src/components/OccurrenceWizard').then(m=>({default:m.OccurrenceWizard})))
 const PcmDashboard=lazy(()=>import('../components/PcmDashboard').then(m=>({default:m.PcmDashboard})))
+const PcmFinancialWorkspace=lazy(()=>import('../components/PcmFinancialWorkspace').then(m=>({default:m.PcmFinancialWorkspace})))
 const PcmMaintenanceWorkspace=lazy(()=>import('../components/PcmMaintenanceWorkspace').then(m=>({default:m.PcmMaintenanceWorkspace})))
 const PcmTrackingWorkspace=lazy(()=>import('../components/PcmTrackingWorkspace').then(m=>({default:m.PcmTrackingWorkspace})))
 const TechnicianDashboard=lazy(()=>import('../components/TechnicianDashboard').then(m=>({default:m.TechnicianDashboard})))
@@ -124,6 +126,8 @@ const loadPreventiveCatalog = (token: string, busca: string, pagina: number, sig
 
 function TenantApp() {
   const [session, setSession] = useState<GestorSession | null>(readGestorSession)
+  const [accountView, setAccountView] = useState<'account' | 'settings'>('account')
+  const [toolsMode, setToolsMode] = useState<'parameter' | 'review'>('parameter')
   const [moduleMenuOpen, setModuleMenuOpen] = useState(false)
   const [theme, setTheme] = useState<VorqixTheme>(readVorqixTheme)
   useEffect(() => { applyVorqixTheme(theme) }, [theme])
@@ -233,6 +237,11 @@ function TenantApp() {
   useEffect(() => {
     if ((section === 'tools' && !canTools) || (section === 'scan' && !canScan) || (section === 'tracking' && !canTracking) || (section === 'maintenance' && !canManageMaintenance)) setSection(isPcmWorkspace ? 'validations' : 'home')
   }, [section,canTools,canScan,canTracking,canManageMaintenance,isPcmWorkspace])
+  const additionalModules = additionalPcmModules(session?.user.capacidades, canTracking)
+  const { updates: moduleUpdates, acknowledge: acknowledgeModules } = useModuleUpdates(`vorqix.pcm.modules:${getApiUrl()}:${new URLSearchParams(window.location.search).get('tenant') ?? ''}:${session?.user.id ?? ''}`, additionalModules, isPcmWorkspace && Boolean(session))
+  useEffect(() => { if (!additionalModules.length) setModuleMenuOpen(false) }, [additionalModules.length])
+  useEffect(() => { if (isPcmWorkspace && detailedAnalytics && !additionalModules.some(item => item.id === 'indicators')) setDetailedAnalytics(false) }, [isPcmWorkspace, detailedAnalytics, additionalModules.some(item => item.id === 'indicators')])
+  const canMaintenanceSettings = canReadAnalytics && permitsAction(session?.user.capacidades, 'PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage')
   const profileExperience = PROFILE_EXPERIENCE[normalizedProfile]
   const compactDevice = useAdaptiveDevice()
 
@@ -557,7 +566,7 @@ function TenantApp() {
         <header className="topbar">
         <div className="topbar__identity topbar__identity--manager">
           <div>
-            {isPcmWorkspace ? <button className="pcm-logo-menu" type="button" aria-label="Abrir menu do ambiente" aria-expanded={moduleMenuOpen} onClick={() => setModuleMenuOpen(true)}><img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" /></button> : <img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />}
+            {isPcmWorkspace ? <button className="pcm-logo-menu" type="button" aria-label="Abrir menu do ambiente" aria-expanded={moduleMenuOpen} disabled={!additionalModules.length} title={additionalModules.length ? 'Módulos adicionais habilitados pelo TI' : 'Nenhum módulo adicional habilitado'} onClick={() => { if (additionalModules.length) { setModuleMenuOpen(true); acknowledgeModules() } }}><img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" /></button> : <img className="vorqix-logo vorqix-logo--compact" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />}
             <span>
               {isPcmWorkspace ? null : isTechnician ? 'Técnico' : technicalContext?.pode_validar
                 ? `Validação técnica · ${technicalContext.identidade.area_nome || 'Qualidade e segurança'}`
@@ -576,7 +585,7 @@ function TenantApp() {
           {canReadPreventives && !isPcmWorkspace && <PreventiveCatalog token={session.token} load={loadPreventiveCatalog} />}
           <span className="connection-chip" data-online={networkOnline} role="status" aria-label={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'} title={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'}>
             <i aria-hidden="true" />
-            Online
+            {networkOnline ? 'Conectado' : 'Sem conexão'}
           </span>
 
           <div className="user-badge" hidden={isPcmWorkspace}>
@@ -585,19 +594,19 @@ function TenantApp() {
           </div>
 
 
-          {canReadNotices && !isPcmWorkspace ? <button
+          {(canReadNotices || (isPcmWorkspace && moduleUpdates.length > 0)) ? <button
             className="manager-notification-trigger"
             type="button"
             onClick={() => setNotificationOpen(true)}
             aria-label={
-              notificationCount
-                ? `Abrir ${notificationCount} notificações não lidas`
+              (notificationCount + moduleUpdates.length)
+                ? `Abrir ${notificationCount + moduleUpdates.length} notificações não lidas`
                 : 'Abrir notificações'
             }
           >
             <BellIcon />
-            {notificationCount > 0 ? (
-              <span>{notificationCount > 99 ? '99+' : notificationCount}</span>
+            {notificationCount + moduleUpdates.length > 0 ? (
+              <span>{notificationCount + moduleUpdates.length > 99 ? '99+' : notificationCount + moduleUpdates.length}</span>
             ) : null}
           </button> : null}
           <button hidden={isPcmWorkspace} className="theme-toggle" type="button" onClick={() => {
@@ -613,7 +622,7 @@ function TenantApp() {
           </button>
           {isPcmWorkspace && <details className="pcm-profile-menu" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false }}>
             <summary aria-label="Abrir opções do perfil" title="Opções do perfil"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary>
-            <div><strong>{session.user.nome}</strong><button type="button" onClick={() => handleNavigate('more')}>Minha conta</button><button type="button" onClick={() => setTheme(nextVorqixTheme(theme))}>{theme === 'dark' ? '☀ Tema claro' : '☾ Tema escuro'}</button><button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>{loggingOut ? 'Saindo…' : 'Sair'}</button></div>
+            <div><strong>{session.user.nome}</strong><button type="button" onClick={() => { setAccountView('account'); handleNavigate('more') }}>Minha conta</button><button type="button" onClick={() => { setAccountView('settings'); handleNavigate('more') }}>Configurações</button><button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>{loggingOut ? 'Saindo…' : 'Sair'}</button></div>
           </details>}
           <button hidden={isPcmWorkspace}
             className="logout-button"
@@ -624,13 +633,11 @@ function TenantApp() {
             {loggingOut ? 'Saindo…' : 'Sair'}
           </button>
         </div>
-        {isPcmWorkspace && moduleMenuOpen && <PcmModuleDrawer onClose={() => setModuleMenuOpen(false)} entries={[
-          ...(canScan ? [{ id: 'scan', label: 'Ler QR Code', group: 'Ferramentas', onSelect: () => handleNavigate('scan') }] : []),
-          ...(canTools ? [{ id: 'tools', label: 'Ferramentas e parâmetros', group: 'Ferramentas', onSelect: () => handleNavigate('tools') }] : []),
-          ...(canUseSharedHome ? [{ id: 'shared', label: 'Solicitações e histórico', group: 'Acompanhamento', onSelect: () => handleNavigate('shared') }] : []),
-          ...(canManageMaintenance ? [{ id: 'maintenance', label: 'Manutenção', group: 'Manutenção', onSelect: () => handleNavigate('maintenance') }] : []),
-          ...(canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? [{ id: 'stock', label: 'Peças em estoque', group: 'Manutenção', onSelect: () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } }] : []),
-        ]} />}
+        {isPcmWorkspace && moduleMenuOpen && additionalModules.length > 0 && <PcmModuleDrawer onClose={() => setModuleMenuOpen(false)} entries={additionalModules.map(item => ({ ...item, onSelect: () => {
+          if (item.id === 'parameter' || item.id === 'review') { setToolsMode(item.id); handleNavigate('tools') }
+          else if (item.id === 'indicators') { handleNavigate('validations'); setDetailedAnalytics(true) }
+          else handleNavigate(item.id)
+        } }))} />}
         {isPcmWorkspace ? <>
           <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' && !openCostsDirectly ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}{canManageMaintenance && canReadAnalytics ? <button type="button" title="Custos, metas, orçamento e custo-hora" aria-current={section === 'maintenance' && openCostsDirectly ? 'page' : undefined} onClick={() => { handleNavigate('maintenance'); setOpenCostsDirectly(true) }}>Gestão</button> : null}</nav>
           <div id="pcm-toolbar-slot" className="pcm-header-toolbar-slot" />
@@ -748,9 +755,9 @@ function TenantApp() {
               onSessionExpired={expireSession}
             />
           ) : null}
-          {section === 'tools' && canTools ? <PermissionTools apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades ?? []} onSessionExpired={expireSession} /> : null}
+          {section === 'tools' && canTools ? <PermissionTools key={toolsMode} initialMode={toolsMode} apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades ?? []} onSessionExpired={expireSession} /> : null}
           {section === 'more' || (section === 'home' && !isTechnician && !canUseSharedHome && !canAccessDecisionWorkspace && !canReportOccurrence) || (section === 'validations' && !canReadAnalytics) ? (
-            <MorePage session={session} />
+            <MorePage key={accountView} session={session} view={isPcmWorkspace ? accountView : 'account'} theme={theme} onThemeChange={setTheme} maintenanceSettings={isPcmWorkspace && canMaintenanceSettings ? <PcmFinancialWorkspace mode="settings" onSessionExpired={expireSession} onOpenOrder={id => { setTrackingChecklistId(''); handleNavigate('tracking'); setTrackingOrderId(id) }} /> : undefined} />
           ) : null}
         </div>
 
@@ -771,6 +778,9 @@ function TenantApp() {
         /> : null}
 
         <NotificationCenter
+          pcmWorkspace={isPcmWorkspace}
+          moduleUpdates={isPcmWorkspace ? moduleUpdates : undefined}
+          onOpenModules={() => { setNotificationOpen(false); if (additionalModules.length) setModuleMenuOpen(true); acknowledgeModules() }}
           canRead={canReadNotices}
           open={notificationOpen}
           audience="manager"

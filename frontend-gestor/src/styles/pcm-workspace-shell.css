@@ -434,3 +434,22 @@ html body .app-shell[data-pcm-workspace="true"] > .topbar { backdrop-filter:none
 .pcm-profile-menu > div button { display:block; width:100%; padding:10px 8px; text-align:left; color:inherit; background:transparent; border:0; border-radius:3px; cursor:pointer; }
 .pcm-profile-menu > div button:hover { background:rgb(110 155 180 / 16%); }
 html body .app-shell[data-pcm-workspace="true"] button[hidden] { display:none!important; }
+html body .app-shell[data-pcm-workspace="true"] .connection-chip { display:inline-flex; gap:5px; padding:4px 6px; color:var(--pcm-shell-muted); font-size:11px; white-space:nowrap; }
+html body .app-shell[data-pcm-workspace="true"] .connection-chip i { width:6px; height:6px; }
+html body .app-shell[data-pcm-workspace="true"] .manager-notification-trigger { position:relative; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; }
+html body .app-shell[data-pcm-workspace="true"] .manager-notification-trigger > span { position:absolute; right:-4px; top:-5px; min-width:15px; height:15px; padding:0 3px; border-radius:8px; background:var(--pcm-overview-accent,#14775f); color:var(--pcm-shell-bg); font-size:10px; line-height:15px; }
+.pcm-logo-menu:disabled { cursor:default; opacity:1; }
+.pcm-module-drawer__intro { color:inherit; opacity:.75; font-size:13px; line-height:1.6; }
+.pcm-module-drawer nav button strong { display:block; font-size:13px; font-weight:600; }
+.pcm-module-drawer nav button small { display:block; margin-top:4px; color:inherit; opacity:.72; font-size:12px; line-height:1.5; }
+.pcm-preferences__tabs { display:flex; gap:8px; margin:16px 0; }
+.pcm-preferences :is(button,select) { color:var(--pcm-shell-ink); background:var(--pcm-shell-panel); border:1px solid var(--pcm-shell-line); border-radius:5px; padding:8px 12px; font:inherit; font-size:13px; }
+.pcm-preferences__tabs button[aria-pressed="true"] { background:rgb(90 150 180 / 16%); }
+.pcm-preferences__server { overflow-wrap:anywhere; font-size:13px; }
+.pcm-preferences label { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.pcm-module-updates { margin:14px; padding:16px; color:var(--pcm-control-ink,#183b56); background:var(--pcm-control-panel,#fff); border:1px solid var(--pcm-shell-line,#355567); border-radius:6px; }
+.pcm-module-updates h3 { margin:0 0 6px; font-size:15px; }
+.pcm-module-updates p,.pcm-module-updates li { font-size:13px; line-height:1.6; }
+.pcm-module-updates button { padding:8px 12px; font:inherit; font-size:13px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:4px; cursor:pointer; }
+html body .app-shell[data-pcm-workspace="true"] .connection-chip { width:auto; min-width:0; height:auto; min-height:20px; line-height:1.4; flex:0 0 auto; border-radius:0; }
+html body .app-shell[data-pcm-workspace="true"] :is(.pcm-view-switch--return button,.manager-analytics-workspace select,.manager-analytics-workspace .manager-asset-combobox__control) { color:var(--pcm-shell-ink)!important; background:var(--pcm-shell-panel)!important; border-color:var(--pcm-shell-line)!important; }

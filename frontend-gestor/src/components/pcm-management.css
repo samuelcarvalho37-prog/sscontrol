@@ -124,3 +124,14 @@
 .pcm-management__section { padding:16px 0; }
 .pcm-management__section[hidden] { display:none; }
 .pcm-financial-workspace > label { display:flex; gap:12px; align-items:center; margin-bottom:16px; }
+.pcm-management [hidden] { display:none!important; }
+.pcm-management__form :is(button,input,select) { font:inherit; font-size:13px; line-height:1.4; min-height:36px; border-radius:5px; box-sizing:border-box; }
+.pcm-management__form button { align-self:end; padding:8px 14px; white-space:normal; max-width:100%; color:var(--pcm-shell-ink); background:var(--pcm-shell-panel); border:1px solid var(--pcm-shell-line); cursor:pointer; }
+.pcm-management__form button:disabled { opacity:.5; cursor:default; }
+.pcm-management__navigation { border-bottom:1px solid var(--pcm-shell-line); padding-bottom:12px; }
+.pcm-management__section > h3 { font-size:18px; margin:12px 0; }
+.pcm-financial-workspace > label[hidden] { display:none; }
+.pcm-management__form :is(input,select) { border-color:var(--pcm-shell-line); background:var(--pcm-shell-bg); }
+.pcm-management__analysis { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:end; padding:14px 0; border-bottom:1px solid var(--pcm-shell-line); }
+.pcm-management__analysis label { min-width:min(280px,100%); font-size:13px; }
+.pcm-management__analysis p { flex:1; min-width:180px; margin:0; color:var(--pcm-shell-muted); font-size:13px; }

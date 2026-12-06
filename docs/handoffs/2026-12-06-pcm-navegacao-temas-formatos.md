@@ -1,20 +1,40 @@
-# PCM: navegação, temas e formatos de apresentação
+# Entrega PCM — navegação contextual, conta e configurações
 
 Branch: codex/correcao-tema-escuro-homologacao
+Data: 06/12/2026
 
-Esta entrega é de frontend. Não contém migração, seed, alteração de API ou cópia de banco de dados. Preserva os cadastros reais do tenant e as permissões do servidor.
+## Escopo
 
-- A logo abre um menu lateral de funções habilitadas. O diálogo não deve ser fechado pelo ciclo de verificação de efeitos do React.
-- O canto direito reúne Minha conta, alternância claro/escuro e Sair no menu de perfil. A navegação principal contém Início, Manutenção, Acompanhamento e Gestão (quando autorizada).
-- A página inicial mostra o nome da empresa em verde, no tamanho do título, e a data/hora da última atualização. Avisos ficam abaixo, em ícone com contador; falhas de consulta são identificadas no controle.
-- Custos, metas, orçamento mensal e custo-hora ficam em Manutenção > Custos, metas e equipe, com acesso direto pela aba Gestão no cabeçalho e seções selecionáveis. Vigência define desde quando o custo-hora vale; não é cadastro de salário.
-- Peças em estoque fica no menu de módulos. Os links para OS do relatório abrem o detalhe no acompanhamento.
-- A edição dos cards altera somente a representação e o período disponível. Cores antigas são ignoradas na leitura das preferências; cores e fundos seguem o tema. Restaurar seleção mantém o escopo dos cards selecionados.
-- Temas disponíveis nesta entrega: claro e escuro. Vintage e outras paletas não estão implementados.
+Entrega de frontend. Nenhuma migração, seed, alteração de backend, concessão de permissão ou cópia de banco. Os cadastros reais do tenant permanecem preservados. Integrar a branch completa, incluindo as entregas anteriores; não selecionar somente arquivos de CSS.
+
+## Organização atual
+
+- Início: nome da empresa em verde, data/hora da atualização, filtros e indicadores. Edição dos cards altera somente representação e período; aparência segue o tema.
+- Manutenção: cadastros de ativos/componentes, áreas/cargos, checklists, planos e materiais conforme autorização.
+- Acompanhamento: ordens, ocorrências e solicitações já integradas, respeitando o acesso de cada tela.
+- Gestão: consultas de custos, metas, recorrências, pausas e lançamentos de OS, selecionadas pelo campo Análise de manutenção. Lançamentos por OS explicam a origem do custo; linha/sistema corresponde ao agrupamento cadastrado da fábrica.
+- Perfil > Minha conta: nome, matrícula, perfil, início e tempo da sessão. Conexão simplificada. Retirados versão, contrato da API e expiração do token.
+- Perfil > Configurações > Personalização: escolha de tema claro ou escuro.
+- Perfil > Configurações > Manutenção: orçamento de terceiros e custo-hora/vigências, com controles proporcionais e ações explícitas de salvar. A categoria exige acesso financeiro.
+- Notificações: sino no cabeçalho, ao lado do perfil e da conexão, sem repetição abaixo do título.
+
+## Módulos adicionais
+
+A logo abre somente quando existe alguma função complementar autorizada. O menu não repete o acesso geral à Manutenção nem o estoque já disponível no contexto principal. Cada entrada tem categoria, descrição e destino específico.
+
+Funções integradas: leitor QR (Equipamentos), parâmetros e revisão de checklists (Manutenção), solicitações fora do acompanhamento principal (Acompanhamento) e análises técnicas completas (Indicadores). Categorias vazias não aparecem. Cada novo módulo de interface precisa ser registrado com suas permissões e destino; uma permissão isolada de API não cria uma tela automaticamente.
+
+As análises completas exigem consultas de indicadores, ações, paradas, ocorrências, ativos, componentes e contexto QR. Isso evita apresentar uma tela composta que falha na primeira consulta por falta de acesso. As dependências não são concedidas automaticamente.
+
+O aviso de novas funções acompanha as permissões recebidas pela atualização de sessão existente, aproximadamente a cada 15 segundos enquanto a página está visível. A primeira observação estabelece a referência sem inventar uma alteração do TI. Pendências são guardadas neste navegador por servidor, tenant e usuário e retiradas quando os módulos são conferidos ou revogados. Não é histórico global de auditoria nem notificação persistida no banco entre dispositivos.
+
+## Permissão financeira existente
+
+O backend já associa orçamento e custo-hora à capacidade `access.patch.maintenance.material_usage.materialUsageId.cost`, apresentada como Editar custo de material consumido, na categoria Materiais. A interface segue essa associação atual. No catálogo anterior, o equivalente é `maintenance.work-orders.manage`. Esta entrega não separa nem amplia essas permissões.
 
 ## Atualização para Samuel
 
-Integrar a branch completa, incluindo os commits anteriores, em uma árvore de trabalho sem alterações pendentes. Não substituir arquivos de ambiente ou banco de dados.
+Em uma árvore de trabalho sem alterações pendentes:
 
 ```powershell
 git fetch origin
@@ -24,8 +44,10 @@ npm --prefix frontend-gestor ci
 npm --prefix frontend-gestor run build
 ```
 
-As migrações de entregas anteriores continuam com suas próprias instruções. Um git pull não transporta os dados locais de homologação.
+Um git pull não transporta os dados locais, credenciais ou arquivos de ambiente. Migrações de entregas anteriores seguem suas próprias instruções; não há migração nova nesta etapa.
 
 ## Validação
 
-Testes automatizados de representações, preferências, dados do painel e navegação. Conferência pela árvore de acessibilidade da sessão PCM confirmou os menus e a tela financeira; o clique automatizado na logo foi impedido por interação simultânea do usuário. Abertura/fechamento do menu e acabamento visual ainda requerem conferência manual nesta sessão.
+34 testes automatizados: permissões dos módulos e dependências, liberação/revogação de acessos, avisos, conta, temas, configurações financeiras, destino da revisão, navegação e representação dos indicadores. Build TypeScript/Vite.
+
+Conferência no Chrome: abertura do menu lateral, categorias, destino da análise, bloqueio do menu sem módulos elegíveis, menu de perfil, Configurações > Personalização e espaçamento da conexão. A consulta financeira de gravação não foi executada nos dados reais. A primeira abertura das análises expôs uma dependência de acesso ausente; a elegibilidade foi corrigida para exigir essas consultas.

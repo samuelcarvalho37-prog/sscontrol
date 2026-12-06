@@ -4,7 +4,7 @@ import { clonePcmPrintBoard } from './pcmPrintAppearance'
 import { PcmHeaderContent } from './PcmHeaderContent'
 import { PcmPointAppearanceEditor } from './PcmPointAppearanceEditor'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Activity, Bell, ArrowLeft, ArrowUpRight, CalendarCheck2, ChartNoAxesCombined, CircleHelp, CirclePause, ClipboardList, ClockAlert, FileQuestionMark, Repeat2, Siren, TimerReset, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowUpRight, CalendarCheck2, ChartNoAxesCombined, CircleHelp, CirclePause, ClipboardList, ClockAlert, FileQuestionMark, Repeat2, Siren, TimerReset, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { callApi } from '../services/api/client'
 import { getGestorToken } from '../services/api/config'
@@ -1399,7 +1399,6 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
     { id: 'overdue', label: 'Ordens atrasadas', value: current?.ordens_atrasadas ?? 0, icon: ClockAlert, action: showOverdueOrders, tone: 'warning' },
     { id: 'preventives', label: 'Preventivas próximas', value: current?.preventivas_proximas ?? 0, icon: CalendarCheck2, action: showPreventivePlans, tone: 'info' },
   ].filter(alert => alert.value > 0)
-  const operationalAlertCount = operationalAlerts.reduce((total, alert) => total + alert.value, 0)
   const report = displayData?.relatorios
   const sectorFailures = (displayData?.falhas_por_setor ?? []).map(item => ({ id: item.setor_id, label: item.setor_nome, value: item.falhas }))
   const assetFailures = (displayData?.falhas_por_ativo ?? []).map(item => ({ id: item.ativo_id, label: `${item.ativo_tag} · ${item.ativo_nome}`, detail: item.setor_nome, value: item.falhas }))
@@ -2099,7 +2098,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
   return (
     <section className={`pcm-dashboard pcm-dashboard--desktop${insight ? ' pcm-dashboard--focus' : ''}`} aria-label="Dashboard do PCM" aria-busy={loading}>
-      <PcmHeaderContent slot="pcm-operational-alerts-slot" fallback={false} watch><section className="pcm-operational-alerts" aria-label="Avisos da lousa"><strong className="pcm-operational-alerts__label">Situação operacional</strong>{operationalAlerts.length ? <div className="pcm-operational-alerts__categories">{operationalAlerts.map(alert => { const Icon = alert.icon; return <button key={alert.id} type="button" className={`pcm-operational-alerts__category is-${alert.tone}`} onClick={() => { alert.action(); window.dispatchEvent(new Event('vorqix:pcm-close-notifications')) }}><Icon size={15} /><span>{alert.label}</span><strong>{alert.value}</strong></button> })}</div> : <span className="pcm-operational-alerts__empty">Nenhum aviso operacional</span>}</section></PcmHeaderContent>
+      <PcmHeaderContent slot="pcm-operational-alerts-slot" fallback={false} watch><section className="pcm-operational-alerts" aria-label="Avisos da lousa"><strong className="pcm-operational-alerts__label">Situação operacional</strong>{notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError}</p> : null}{operationalAlerts.length ? <div className="pcm-operational-alerts__categories">{operationalAlerts.map(alert => { const Icon = alert.icon; return <button key={alert.id} type="button" className={`pcm-operational-alerts__category is-${alert.tone}`} onClick={() => { alert.action(); window.dispatchEvent(new Event('vorqix:pcm-close-notifications')) }}><Icon size={15} /><span>{alert.label}</span><strong>{alert.value}</strong></button> })}</div> : <span className="pcm-operational-alerts__empty">Nenhum aviso operacional</span>}</section></PcmHeaderContent>
 
     {!demoMode && error && (
         <div className="dashboard-error" role="alert">
@@ -2123,7 +2122,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
             onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload}
-            notices={canReadNotifications ? <section className="pcm-overview-notices" aria-label="Avisos da manutenção"><button type="button" className="pcm-overview-notices__trigger" onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))} aria-label={notificationsError ? `Abrir avisos: ${notificationsError}` : notificationsLoading ? 'Consultando avisos' : `Abrir central de avisos: ${Math.max(operationalAlertCount, todayNotifications.length)} avisos`} title={notificationsError || (notificationsLoading ? 'Consultando avisos…' : 'Abrir central de avisos')} aria-busy={notificationsLoading}><Bell size={18} /><span aria-hidden="true">{notificationsError ? '!' : notificationsLoading ? '…' : Math.max(operationalAlertCount, todayNotifications.length)}</span></button></section> : null} onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
+            onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
 
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>

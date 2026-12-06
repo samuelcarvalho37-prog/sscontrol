@@ -1,3 +1,4 @@
+import { hasAction } from '../services/auth/permissionActions';
 import { useEffect, useRef, useState } from "react";
 import { callApi } from "../services/api/client";
 import { getGestorToken } from "../services/api/config";
@@ -112,7 +113,9 @@ type Rate = {
 export function PcmManagementPanel({
   report,
   onOpenOrder,
+  mode = "reports",
 }: {
+  mode?: "reports" | "settings";
   report: ManagementReport;
   onOpenOrder: (id: string) => void;
 }) {
@@ -123,6 +126,7 @@ export function PcmManagementPanel({
         ?.valor ?? null,
     );
   const saveBudget = async () => {
+    if (!canBudget) return;
     setBusy(true);
     setNotice("");
     try {
@@ -144,7 +148,10 @@ export function PcmManagementPanel({
       setBusy(false);
     }
   };
-  const [activeSection, setActiveSection] = useState(0);
+  const canBudget = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
+  const canReadRates = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
+  const canSaveRates = hasAction('PATCH', '/v1/maintenance/material-usage/:materialUsageId/cost', 'maintenance.work-orders.manage');
+  const [activeSection, setActiveSection] = useState(mode === 'settings' ? (canBudget ? 9 : 10) : 0);
   const ledgerRef = useRef<HTMLElement>(null);
   const [year, month] = report.mes_atual.split("-").map(Number);
   const prevKey = new Date(Date.UTC(year, month - 2, 1))
@@ -200,7 +207,9 @@ export function PcmManagementPanel({
       setBusy(false);
     }
   };
+  useEffect(() => { if (mode === 'settings' && !canBudget && canReadRates) void load() }, [mode, canBudget, canReadRates]);
   const save = async () => {
+    if (!canSaveRates) return;
     setBusy(true);
     setNotice("");
     try {
@@ -222,6 +231,19 @@ export function PcmManagementPanel({
       setBusy(false);
     }
   };
+  const sections = [
+        { id: 0, label: 'Custos por linha', allowed: true },
+        { id: 1, label: 'Mão de obra externa', allowed: true },
+        { id: 2, label: 'Corretivas recorrentes', allowed: true },
+        { id: 3, label: 'Motivos de espera', allowed: true },
+        { id: 4, label: 'Lançamentos por OS', allowed: true },
+        { id: 5, label: 'Equipamentos por custo', allowed: true },
+        { id: 6, label: 'Paradas', allowed: true },
+        { id: 7, label: 'Pendências e assinaturas', allowed: true },
+        { id: 8, label: 'Horas de execução', allowed: true },
+        { id: 9, label: 'Orçamento de terceiros', allowed: canBudget },
+        { id: 10, label: 'Custo-hora da equipe', allowed: canReadRates },
+      ].filter(item => item.allowed && (mode === 'settings' ? item.id >= 9 : item.id < 9));
   return (
     <section
       className="pcm-management"
@@ -229,14 +251,15 @@ export function PcmManagementPanel({
     >
       <header>
         <span className="pcm-section-kicker">GESTÃO DA MANUTENÇÃO</span>
-        <h2>Custos, metas e recorrência</h2>
+        <h2>{mode === 'settings' ? 'Configurações da manutenção' : 'Gestão da manutenção'}</h2>
         <p>
           Custos e corretivas seguem o período dos indicadores. Metas usam mês e
           ano atuais, no horário de Brasília.
         </p>
       </header>
-<nav className="pcm-management__navigation" aria-label="Análises e configurações"><button type="button" aria-pressed={activeSection === 0} onClick={() => { setActiveSection(0); }}>Custos por linha / sistema</button><button type="button" aria-pressed={activeSection === 1} onClick={() => { setActiveSection(1); }}>Mão de obra externa — evolução mensal</button><button type="button" aria-pressed={activeSection === 2} onClick={() => { setActiveSection(2); }}>Avisos de corretivas recorrentes</button><button type="button" aria-pressed={activeSection === 3} onClick={() => { setActiveSection(3); }}>Tempo em espera por motivo</button><button type="button" aria-pressed={activeSection === 4} onClick={() => { setActiveSection(4); }}>Lançamentos e OS de origem</button><button type="button" aria-pressed={activeSection === 5} onClick={() => { setActiveSection(5); }}>Equipamentos com maior custo conhecido</button><button type="button" aria-pressed={activeSection === 6} onClick={() => { setActiveSection(6); }}>Paradas por equipamento e linha</button><button type="button" aria-pressed={activeSection === 7} onClick={() => { setActiveSection(7); }}>Pendências por criticidade e assinaturas finais</button><button type="button" aria-pressed={activeSection === 8} onClick={() => { setActiveSection(8); }}>Horas preventivas e demais serviços</button><button type="button" aria-pressed={activeSection === 9} onClick={() => { setActiveSection(9); }}>Definir orçamento mensal de mão de obra externa</button><button type="button" aria-pressed={activeSection === 10} onClick={() => { setActiveSection(10); if (!people.length && !busy) void load(); }}>Custo por hora da equipe — vigências</button></nav>
-      <div className="pcm-management__goals">
+      {mode === 'settings' ? <nav className="pcm-management__navigation" aria-label="Configurações da manutenção">{sections.map(item => <button key={item.id} type="button" aria-pressed={activeSection === item.id} onClick={() => { setActiveSection(item.id); if (item.id === 10 && !people.length && !busy) void load() }}>{item.label}</button>)}</nav> : <div className="pcm-management__analysis"><label>Análise de manutenção<select value={activeSection} onChange={event => setActiveSection(Number(event.target.value))}>{sections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><p>Selecione uma análise para consultar os registros e entender a origem dos resultados do período.</p></div>}
+
+      <div className="pcm-management__goals" hidden={mode === "settings"}>
         <article>
           <h3>Mão de obra externa · mês atual</h3>
           <strong>{money(current?.mao_obra ?? 0)}</strong>
@@ -293,7 +316,7 @@ export function PcmManagementPanel({
           ))}
       </div>
       <section className="pcm-management__section" hidden={activeSection !== 0}>
-        <h3>Custos por linha / sistema</h3>
+        <h3>Custos por linha de produção ou sistema</h3><p>Agrupamento dos equipamentos conforme a estrutura cadastrada da fábrica.</p>
         <p>
           Valores conhecidos por data do consumo, serviço ou término do período
           individual de trabalho. Custos sem preço não são considerados zero.
@@ -407,11 +430,11 @@ export function PcmManagementPanel({
         ) : null}
       </section>
       <section className="pcm-management__section" hidden={activeSection !== 4} ref={ledgerRef}>
-        <h3>Lançamentos e OS de origem</h3>
+        <h3>Lançamentos por ordem de serviço</h3><p>Materiais, serviços e horas registrados em cada OS. Abra uma ordem para consultar a origem do custo.</p>
         <label>
-          Linha / sistema
+          Linha de produção ou sistema
           <select value={line} onChange={(e) => setLine(e.target.value)}>
-            <option value="">Todas</option>
+            <option value="">Todas as linhas e sistemas</option>
             {report.custos_linhas.map((c) => (
               <option key={c.line_id} value={c.line_id}>
                 {c.line_name}
@@ -532,7 +555,7 @@ export function PcmManagementPanel({
           classifica automaticamente uma corretiva como não planejada.
         </p>
       </section>
-      <section className="pcm-management__section" hidden={activeSection !== 9}>
+      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 9 || !canBudget}>
         <h3>Definir orçamento mensal de mão de obra externa</h3>
         <p>
           Compare o orçamento com a mão de obra externa classificada. Custos
@@ -573,7 +596,7 @@ export function PcmManagementPanel({
         </div>
         <p role="status">{notice}</p>
       </section>
-      <section className="pcm-management__section" hidden={activeSection !== 10}>
+      <section className="pcm-management__section" hidden={mode !== "settings" || activeSection !== 10 || !canReadRates}>
         <h3>Custo por hora da equipe — vigências</h3>
         <p>
           Informe o custo-hora aprovado pelo financeiro, sem cadastrar salário.
@@ -614,6 +637,7 @@ export function PcmManagementPanel({
           <button
             disabled={
               busy ||
+              !canSaveRates ||
               !user ||
               amount === "" ||
               !Number.isFinite(Number(amount)) ||

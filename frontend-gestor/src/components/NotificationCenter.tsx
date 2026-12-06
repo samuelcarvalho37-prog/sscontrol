@@ -32,6 +32,9 @@ type NotificationCategory = "all" | "technical" | "operation" | "system";
 const NOTIFICATION_ACCESS_MESSAGE = 'A consulta de avisos está desativada neste perfil. Solicite ao TI a permissão “Consultar avisos”, na categoria Avisos.';
 
 interface NotificationCenterProps {
+  moduleUpdates?: readonly { id: string; label: string }[];
+  onOpenModules?: () => void;
+  pcmWorkspace?: boolean;
   open: boolean;
   canRead?: boolean;
   audience?: NotificationAudience;
@@ -325,6 +328,9 @@ function operationalNotifications(
 }
 
 export function NotificationCenter({
+  moduleUpdates = [],
+  onOpenModules,
+  pcmWorkspace = false,
   open,
   canRead = true,
   audience = "manager",
@@ -344,7 +350,7 @@ export function NotificationCenter({
   const [error, setError] = useState("");
   const [systemState, setSystemState] = useState<AdminMonitoringState | null>(null);
   const [systemError, setSystemError] = useState("");
-  const visibleError = canRead ? error : NOTIFICATION_ACCESS_MESSAGE;
+  const visibleError = canRead ? error : moduleUpdates.length ? '' : NOTIFICATION_ACCESS_MESSAGE;
 
   const load = useCallback(
     async (signal?: AbortSignal, background = false) => {
@@ -572,7 +578,7 @@ export function NotificationCenter({
     }
   }
 
-  const isPcm = profile.toUpperCase() === "PCM";
+  const isPcm = pcmWorkspace || profile.toUpperCase() === "PCM";
 
   useEffect(() => {
     if (!open || !isPcm) return;
@@ -618,6 +624,7 @@ export function NotificationCenter({
           </div> : null}
         </header>
 
+        {moduleUpdates.length > 0 && <section className="pcm-module-updates" aria-label="Novos módulos habilitados"><h3>Novos acessos disponíveis</h3><p>Novas funções estão disponíveis no seu perfil. Confira os módulos habilitados.</p><ul>{moduleUpdates.map(item => <li key={item.id}>{item.label}</li>)}</ul><button type="button" onClick={onOpenModules}>Conferir módulos adicionais</button></section>}
         {["PCM", "GESTOR"].includes(profile.toUpperCase()) ? <div id="pcm-operational-alerts-slot" /> : null}
 
         {!isPcm ? <section
@@ -733,7 +740,7 @@ export function NotificationCenter({
             <p className="panel-state">Sincronizando alertas…</p>
           ) : null}
 
-          {!loading && !visibleError && visible.length === 0 ? (
+          {!loading && !visibleError && !moduleUpdates.length && visible.length === 0 ? (
             <div className="manager-notification-empty">
               <CheckIcon />
               <strong>

@@ -3,16 +3,16 @@ import { permitsAction } from '../services/auth/permissionActions'
 import './PermissionTools.css'
 
 type RecordItem = Record<string, unknown>
-interface Props { apiUrl: string; token: string; capabilities: readonly string[]; onSessionExpired?: () => void }
+interface Props { initialMode?: 'parameter' | 'review'; apiUrl: string; token: string; capabilities: readonly string[]; onSessionExpired?: () => void }
 export function hasPermissionTools(capabilities: readonly string[] = []): boolean {
   return permitsAction(capabilities,'POST','/v1/cmms/parameters','cmms.parameters.manage') || permitsAction(capabilities,'POST','/v1/maintenance/checklists/:checklistId/review','maintenance.checklists.review')
 }
-export function PermissionTools({apiUrl,token,capabilities,onSessionExpired}: Props) {
+export function PermissionTools({apiUrl,token,capabilities,onSessionExpired,initialMode}: Props) {
   const canCreate = permitsAction(capabilities,'POST','/v1/cmms/parameters','cmms.parameters.manage')
   const canReview = permitsAction(capabilities,'POST','/v1/maintenance/checklists/:checklistId/review','maintenance.checklists.review')
   const canReadAssets = permitsAction(capabilities,'GET','/v1/cmms/assets','cmms.assets.read')
   const canReadModels = permitsAction(capabilities,'GET','/v1/maintenance/checklists','maintenance.checklists.read') && permitsAction(capabilities,'GET','/v1/maintenance/checklists/:checklistId','maintenance.checklists.read')
-  const [mode,setMode] = useState<'parameter'|'review'>(()=>canCreate?'parameter':'review')
+  const [mode,setMode] = useState<'parameter'|'review'>(()=>initialMode ?? (canCreate?'parameter':'review'))
   const [assets,setAssets] = useState<RecordItem[]>([])
   const [models,setModels] = useState<RecordItem[]>([])
   const [detail,setDetail] = useState<RecordItem|null>(null)
