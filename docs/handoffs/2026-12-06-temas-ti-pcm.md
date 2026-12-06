@@ -53,3 +53,11 @@ O cabeçalho mantém a mesma estrutura em Início, Manutenção, Acompanhamento 
 Os avisos aparecem logo abaixo do título Visão geral da manutenção, antes dos indicadores. Personalizar lousa ativa o modo de edição no próprio painel. O usuário pode clicar em um card ou selecionar vários e abrir a edição desses indicadores; a edição não exibe os controles dos demais cards. O painel de custos oferece sua escolha de gráfico ou dados técnicos dentro de Editar painel, sem alternador permanente na lousa.
 
 O carregamento de permissões não deve apresentar Nenhum perfil cadastrado antes da resposta da API. Respostas de consultas canceladas não atualizam a matriz nem encerram o carregamento de uma consulta mais recente. Os marcadores visíveis de redimensionamento usam traço fino, preservando a área de interação.
+
+## Edição uniforme por lápis e formatos independentes
+
+Após Personalizar lousa, os controles permanecem discretos: o lápis aparece no hover ou foco de teclado de cada card e painel. Em telas sem hover, ele fica visível durante a edição. O diálogo de um indicador oferece Selecionar mais cards; somente então aparecem as marcações na lousa. A edição conjunta altera formato e cores dos indicadores selecionados, sem modificar os demais.
+
+Custos por linha e mão de obra externa têm apresentações independentes em barras, linha, pizza, rosca, tabela ou valores. Cumprimento de prazo oferece percentual, barras, pizza, rosca, tabela ou valores e pode exibir mês, ano ou ambos. Preventivas/corretivas conserva a série mensal no formato linha; os formatos alternativos comparam os totais dos dois tipos nos seis meses consultados. Atenção do PCM oferece a lista ou a contagem dos itens exibidos; não inventa séries para alertas textuais.
+
+Preferências dos painéis são validadas e persistidas por empresa no navegador, preservando a compatibilidade com a preferência financeira anterior. Pizza/rosca sem total positivo mostram orientação e os valores registrados, sem fatias artificiais. Referências desconhecidas, valores não finitos e negativos não viram custos conhecidos. As referências das linhas e meses permanecem visíveis nas legendas/tabelas.
