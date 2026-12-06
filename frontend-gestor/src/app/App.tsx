@@ -567,7 +567,7 @@ function TenantApp() {
         </div>
 
         <div className={`topbar__actions${isTechnician ? ' topbar__actions--technician' : ''}`}>
-          {canReadPreventives && <PreventiveCatalog token={session.token} load={loadPreventiveCatalog} />}
+          {canReadPreventives && !isPcmWorkspace && <PreventiveCatalog token={session.token} load={loadPreventiveCatalog} />}
           <span className="connection-chip" data-online={networkOnline} role="status" aria-label={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'} title={networkOnline ? 'Rede conectada' : 'Sem conexão de rede'}>
             <i aria-hidden="true" />
             Online
@@ -578,7 +578,7 @@ function TenantApp() {
             {!['PCM', 'GESTOR'].includes(normalizedProfile) ? <span>{session.user.perfil}</span> : null}
           </div>
 
-          {isPcmWorkspace ? <div id="pcm-alerts-slot" className="pcm-header-alerts-slot" /> : null}
+          {isPcmWorkspace && (canScan || canTools || canUseSharedHome || (canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read'))) ? <details className="pcm-additional-modules" onClick={event => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.open = false }}><summary>Módulos adicionais</summary><div role="group" aria-label="Módulos adicionais habilitados">{canScan && <button type="button" onClick={() => handleNavigate('scan')}>Ler QR Code</button>}{canTools && <button type="button" onClick={() => handleNavigate('tools')}>Ferramentas e parâmetros</button>}{canUseSharedHome && <button type="button" onClick={() => handleNavigate('shared')}>Solicitações e histórico</button>}{canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') && <button type="button" onClick={() => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) }}>Peças em estoque</button>}</div></details> : null}
 
           {canReadNotices && !isPcmWorkspace ? <button
             className="manager-notification-trigger"
@@ -616,7 +616,7 @@ function TenantApp() {
           </button>
         </div>
         {isPcmWorkspace ? <>
-          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}{canScan ? <button type="button" aria-current={section === 'scan' ? 'page' : undefined} onClick={() => handleNavigate('scan')}>Ler QR Code</button> : null}{canTools ? <button type="button" aria-current={section === 'tools' ? 'page' : undefined} onClick={() => handleNavigate('tools')}>Ferramentas</button> : null}<button type="button" aria-current={section === 'more' ? 'page' : undefined} onClick={() => handleNavigate('more')}>Conta</button></nav>
+          <nav className="pcm-header-navigation" aria-label="Áreas do PCM"><button hidden={!canReadAnalytics} type="button" aria-current={section === 'validations' ? 'page' : undefined} onClick={() => { setDetailedAnalytics(false); handleNavigate('validations') }}>Início</button>{canManageMaintenance ? <button type="button" aria-current={section === 'maintenance' ? 'page' : undefined} onClick={() => handleNavigate('maintenance')}>Manutenção</button> : null}{canTracking ? <button type="button" aria-current={section === 'tracking' ? 'page' : undefined} onClick={() => { setTrackingChecklistId(''); handleNavigate('tracking') }}>Acompanhamento</button> : null}<button type="button" aria-current={section === 'more' ? 'page' : undefined} onClick={() => handleNavigate('more')}>Conta</button></nav>
           <div id="pcm-toolbar-slot" className="pcm-header-toolbar-slot" />
         </> : null}
         </header>

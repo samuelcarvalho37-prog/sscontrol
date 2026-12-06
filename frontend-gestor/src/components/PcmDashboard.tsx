@@ -2123,12 +2123,12 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
             onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload}
-            onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
-          {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Detalhes financeiros, metas e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id => { void openWorkOrderById(id) }} /></details> : null}
-          <section className="pcm-overview-notices" aria-label="Avisos da manutenção">
+            notices={<section className="pcm-overview-notices" aria-label="Avisos da manutenção">
             <header><h2>Avisos</h2><button type="button" onClick={() => window.dispatchEvent(new Event('vorqix:pcm-open-notifications'))}>Abrir central de avisos</button></header>
             {!canReadNotifications ? <p>O acesso aos avisos não está habilitado. Solicite ao TI a permissão “Consultar avisos”.</p> : notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError} Use Atualizar indicadores para tentar novamente.</p> : operationalAlertCount > 0 ? <p>{operationalAlertCount} aviso(s) operacional(is) precisam de atenção.</p> : todayNotifications.length > 0 ? <p>{todayNotifications.length} aviso(s) disponível(is) na central.</p> : <p>0 avisos no momento. O sistema mostrará aqui as informações importantes assim que forem geradas.</p>}
-          </section>
+          </section>} onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
+          {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Detalhes financeiros, metas e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id => { void openWorkOrderById(id) }} /></details> : null}
+
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>
       {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Gestão de custos, metas e recorrência — abrir detalhes e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id=>{void openWorkOrderById(id)}} /></details> : null}

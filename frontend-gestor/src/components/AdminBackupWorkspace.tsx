@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   confirmAdminBackupRestore,
   chooseAdminBackupSaveLocation,
@@ -285,7 +286,7 @@ export function AdminBackupWorkspace({ onSessionExpired }: AdminBackupWorkspaceP
         </section>
       </section>
 
-      {dialogMode === 'backup' ? <div className="admin-catalog-dialog" role="dialog" aria-modal="true" aria-label="Criar uma cópia"><section>
+      {dialogMode === 'backup' ? createPortal(<div className="admin-catalog-dialog admin-backup-dialog" role="dialog" aria-modal="true" aria-label="Criar uma cópia"><section>
         <header><div><span className="eyebrow">CÓPIA DE SEGURANÇA</span><h2>Criar uma cópia</h2></div><button type="button" onClick={() => setDialogMode(null)}>Fechar</button></header>
         <div className="admin-backup-form">
           <label><span>Motivo *</span><select value={reasonType} onChange={(event) => setReasonType(event.target.value)}><option value="ANTES_DE_CONFIGURACAO">Antes de alteração de configuração</option><option value="ANTES_DE_IMPORTACAO">Antes de importação de dados</option><option value="FECHAMENTO_DE_TURNO">Fechamento de turno</option><option value="MARCO_DE_RELEASE">Marco de release</option><option value="OUTRO">Outro motivo</option></select></label>
@@ -308,9 +309,9 @@ export function AdminBackupWorkspace({ onSessionExpired }: AdminBackupWorkspaceP
           <label className="admin-backup-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span><strong>Confirmo a criação do backup</strong><small>A criação não altera os dados da empresa.</small></span></label>
         </div>
         <footer><div><button type="button" onClick={() => setDialogMode(null)}>Cancelar</button><button className="primary-button" type="button" disabled={creating || !confirmed} onClick={() => void createBackup()}>{creating ? 'Criando cópia…' : 'Confirmar backup'}</button></div></footer>
-      </section></div> : null}
+      </section></div>, document.body) : null}
 
-      {dialogMode === 'restore' ? <div className="admin-catalog-dialog" role="dialog" aria-modal="true" aria-label="Restaurar uma cópia"><section>
+      {dialogMode === 'restore' ? createPortal(<div className="admin-catalog-dialog admin-backup-dialog" role="dialog" aria-modal="true" aria-label="Restaurar uma cópia"><section>
         <header><div><span className="eyebrow">RESTAURAÇÃO</span><h2>Restaurar uma versão anterior</h2></div><button type="button" onClick={() => setDialogMode(null)}>Fechar</button></header>
         {!preparation ? <div className="admin-backup-form">
           <label><span>Ponto de restauração *</span><select value={selectedBackupId} onChange={(event) => { const id = event.target.value; setSelectedBackupId(id); setRestoreScopes(backupScopesOf(backups.find((backup) => backup.id === id))) }}><option value="">Selecione…</option>{Object.entries(backupsByMonth).map(([month, monthBackups]) => <optgroup key={month} label={`${formatMonth(month)} · ${restorePointsByMonth[month] ?? monthBackups.length} ponto(s)`}>{monthBackups.map((backup) => <option key={backup.id} value={backup.id}>{backup.nome} · {formatDate(backup.criado_em)}</option>)}</optgroup>)}</select></label>
@@ -330,7 +331,7 @@ export function AdminBackupWorkspace({ onSessionExpired }: AdminBackupWorkspaceP
           <label className="admin-backup-confirm"><input type="checkbox" checked={finalConfirmed} onChange={(event) => setFinalConfirmed(event.target.checked)} /><span><strong>2ª confirmação · autorizo substituir os grupos selecionados</strong><small>Uma cópia de segurança desses mesmos grupos será criada antes da restauração.</small></span></label>
         </div>}
         <footer><div><button type="button" onClick={() => setDialogMode(null)}>Cancelar</button>{preparation ? <button className="primary-button" type="button" disabled={restoring || !finalConfirmed || challenge.trim().toUpperCase() !== preparation.desafio.toUpperCase()} onClick={() => void restoreBackup()}>{restoring ? 'Restaurando com proteção…' : 'Executar restauração'}</button> : <button className="primary-button" type="button" disabled={preparing || !selectedBackupId || restoreReason.trim().length < 8} onClick={() => void prepareRestore()}>{preparing ? 'Analisando backup…' : 'Analisar e gerar desafio'}</button>}</div></footer>
-      </section></div> : null}
+      </section></div>, document.body) : null}
     </section>
   )
 }

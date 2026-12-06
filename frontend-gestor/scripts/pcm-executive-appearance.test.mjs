@@ -2,10 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const vite = await createServer({ configFile: false, root: fileURLToPath(new URL('..', import.meta.url)), optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false } })
-const { readExecutiveAppearance, executiveCardStyle } = await vite.ssrLoadModule('/src/components/PcmExecutiveCustomizer.tsx')
+const { readExecutiveAppearance, executiveCardStyle, PcmExecutiveCustomizer } = await vite.ssrLoadModule('/src/components/PcmExecutiveCustomizer.tsx')
 test.after(() => vite.close())
+
+test('edição de um card não apresenta controles dos outros indicadores ou do financeiro', () => {
+  const html = renderToStaticMarkup(React.createElement(PcmExecutiveCustomizer, { appearance: { cards: {} }, selectedLabels: ['MTTR'], onChange() {}, onSave() {}, onClose() {} }))
+  assert.match(html, /Editar MTTR/)
+  assert.doesNotMatch(html, /<legend>Disponibilidade|<legend>OS abertas|Visualização e cores|Formato de visualização/)
+})
+
+test('formato financeiro pertence à edição do painel de custos', () => {
+  const html = renderToStaticMarkup(React.createElement(PcmExecutiveCustomizer, { appearance: { cards: {} }, selectedLabels: [], editCharts: true, onChange() {}, onSave() {}, onClose() {} }))
+  assert.match(html, /Editar painel de custos/)
+  assert.match(html, /Formato de visualização/)
+  assert.match(html, /Dados técnicos/)
+  assert.doesNotMatch(html, /<legend>MTTR|<legend>Disponibilidade/)
+})
 
 function withStorage(value, action) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')

@@ -397,6 +397,7 @@ export function AdminPage({
       listAdminUsers({}, signal),
       getAdminPermissionMatrix(signal),
     ])
+    if (signal?.aborted) return
     setUsers(nextUsers)
     setPermissionMatrix(nextMatrix)
     setSavedPermissionMatrix(nextMatrix)
@@ -421,7 +422,7 @@ export function AdminPage({
         }
         setError(cause instanceof Error ? cause.message : 'Não foi possível carregar o Centro de Comando.')
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [loadData, onSessionExpired, tab, userDataRevision])
 
@@ -1115,7 +1116,7 @@ export function AdminPage({
     }
   }
 
-  if (loading) {
+  if (loading || (tab === 'permissions' && !permissionMatrix && !error)) {
     return <div className="dashboard-loading">Carregando Centro de Comando…</div>
   }
 
@@ -1704,7 +1705,7 @@ export function AdminPage({
                   <button type="button" className="permission-profile-card" aria-pressed={selectedPermissionProfile === item.perfil} onClick={() => { setSelectedPermissionProfile(item.perfil); setPermissionSearch(''); setPermissionStateFilter('all'); setPermissionCategory('all') }}><UsersIcon /><span><strong>{item.nome ?? PROFILE_LABELS[item.perfil as AdminUserProfile] ?? item.perfil}</strong><small>{item.capacidades.filter((capability) => capability.permitido).length} ligadas de {item.capacidades.length}</small></span>{!item.editavel ? <b>Somente leitura</b> : null}</button>
                 </div>
               ))}
-              {!provisioningDefaultProfiles && !permissionMatrix?.perfis.length ? (
+              {!provisioningDefaultProfiles && permissionMatrix && !permissionMatrix.perfis.length ? (
                 <div className="permission-profile-empty" role="status">
                   <p>Nenhum perfil cadastrado.</p>
                   <button type="button" disabled={provisioningDefaultProfiles || permissionMatrix?.editavel === false} onClick={() => void retryDefaultPermissionProfiles()}>
@@ -1737,7 +1738,7 @@ export function AdminPage({
               </div>
             </div>
             <div className="permission-capability-list">
-              {!selectedPermissions ? <p className="permission-capability-empty">Selecione ou crie um perfil para configurar as permissões.</p> : null}
+              {permissionMatrix && !selectedPermissions ? <p className="permission-capability-empty">Selecione ou crie um perfil para configurar as permissões.</p> : null}
               {permissionMatrix?.editavel === false ? <p className="permission-plan-notice" role="status">{permissionMatrix.bloqueio_motivo || 'O plano atual permite consultar os perfis, mas não personalizar as permissões.'}</p> : null}
               {groupedCapabilities.map(({ group, items }) => <section className="permission-category" key={group} aria-label={group}>
                 <h3>{group}<span>{items.length}</span></h3>

@@ -176,16 +176,21 @@ html[data-pcm-dashboard-theme="light"] .pcm-executive :is(select,button), html[d
 @media(prefers-reduced-motion:no-preference) { .pcm-executive .is-loading { animation: pcm-overview-spin 1.2s linear infinite; } @keyframes pcm-overview-spin { to { transform: rotate(360deg); } } }
 
 /* The overview uses a compact header; the saved canvas keeps its own toolbar. */
+.pcm-executive__editing, .pcm-executive__card-edit { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pcm-executive__editing { padding: 10px 0; color: var(--overview-ink); font-size: 12px; }
+.pcm-executive__card-edit { margin-bottom: 12px; border-bottom: 1px dashed var(--overview-line); padding-bottom: 8px; }
+.pcm-executive__card-edit input { width: 16px; height: 16px; accent-color: var(--overview-mint); }
+.pcm-executive__card-edit button, .pcm-executive__editing button { padding: 5px 8px; font-size: 11px; color: var(--overview-ink); background: var(--overview-panel); border: 1px solid var(--overview-line); border-radius: 3px; }
+.pcm-executive__card-edit button:hover { border-color: var(--overview-mint); }
+.pcm-dashboard .pcm-executive .pcm-overview-notices { margin: 0 0 16px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--overview-line); border-radius: 0; background: transparent; }
+.pcm-dashboard .pcm-executive .pcm-overview-notices header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pcm-dashboard .pcm-executive .pcm-overview-notices h2 { font-size: 12px; margin: 0; }
+.pcm-dashboard .pcm-executive .pcm-overview-notices h2::before { content: '•'; margin-right: 7px; color: var(--overview-mint); }
+.pcm-dashboard .pcm-executive .pcm-overview-notices p { margin: 4px 0 0; font-size: 11px; }
+.pcm-dashboard .pcm-executive .pcm-overview-notices button { padding: 3px 6px; font-size: 11px; border: 0; background: transparent; color: var(--overview-ink); }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) { --pcm-shell-bg: var(--pcm-overview-bg, #081d29); --pcm-shell-panel: var(--pcm-overview-panel, #0c2937); --pcm-shell-ink: var(--pcm-overview-ink, #edf6fc); --pcm-shell-muted: var(--pcm-overview-muted, #a5c7dc); --pcm-shell-line: var(--pcm-overview-line, #345c70); }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) > .app-content { padding: 0 0 15px !important; }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) > .topbar { background: var(--pcm-shell-bg) !important; border-color: var(--pcm-shell-line); }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-header-toolbar-slot:empty { display: none; }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-executive { border-radius: 0; }
 html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-management-access { margin: 0 22px 12px; }
-@media(min-width:1100px) {
-  html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) > .topbar { grid-template-areas: 'identity navigation actions'; grid-template-columns: minmax(200px,1fr) auto auto; align-items: center; gap: 20px; padding: 12px 22px; }
-  html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-header-navigation { justify-self: end; margin: 0; gap: 7px; }
-  html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-header-navigation button { background: transparent; border: 0; border-radius: 0; padding: 12px 8px; color: var(--pcm-shell-muted); font-size: 12px; }
-  html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-header-navigation button[aria-current="page"] { color: var(--pcm-shell-ink); box-shadow: inset 0 -3px var(--pcm-overview-accent, #4bf0bd); }
-  html body .app-shell[data-pcm-workspace="true"]:has(.pcm-executive) .pcm-identity-line { margin-top: 3px; font-size: 9px; }
-}

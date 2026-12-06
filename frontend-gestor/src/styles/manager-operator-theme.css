@@ -2559,3 +2559,10 @@ html[data-pcm-dashboard-theme="dark"] .pcm-canvas__widget-body .pcm-time-compari
 html[data-pcm-dashboard-theme="dark"] .pcm-canvas__widget[data-card-effect^="glass"] .pcm-canvas__widget-body .pcm-time-comparison__item {
   background-color: color-mix(in srgb, var(--pcm-widget-content, #edf5fb) 8%, transparent) !important;
 }
+
+/* Módulos adicionais preservam o ambiente do PCM em todas as páginas. */
+.pcm-additional-modules { position: relative; color: var(--pcm-shell-ink); font-size: 12px; }
+.pcm-additional-modules > summary { cursor: pointer; padding: 8px 12px; border: 1px solid var(--pcm-shell-line); border-radius: 4px; }
+.pcm-additional-modules > div { position: absolute; top: calc(100% + 6px); right: 0; z-index: 80; display: grid; min-width: 230px; padding: 5px; border: 1px solid var(--pcm-shell-line); background: var(--pcm-shell-panel); border-radius: 4px; box-shadow: 0 8px 24px #0003; }
+.pcm-additional-modules > div > button { text-align: left; padding: 10px; border: 0; color: var(--pcm-shell-ink); background: transparent; }
+.pcm-additional-modules > div > button:hover { background: color-mix(in srgb, var(--pcm-shell-ink) 10%, transparent); }

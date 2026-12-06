@@ -53,8 +53,10 @@ export function executiveCardStyle(card: ExecutiveCardAppearance = {}): CSSPrope
   } as CSSProperties
 }
 
-export function PcmExecutiveCustomizer({ appearance, onChange, onSave, onClose }: {
+export function PcmExecutiveCustomizer({ appearance, onChange, onSave, onClose, selectedLabels = [...executiveMetricLabels], editCharts = false }: {
   appearance: ExecutiveAppearance
+  selectedLabels?: ExecutiveMetricLabel[]
+  editCharts?: boolean
   onChange: (value: ExecutiveAppearance) => void
   onSave: () => void
   onClose: () => void
@@ -63,9 +65,9 @@ export function PcmExecutiveCustomizer({ appearance, onChange, onSave, onClose }
   useEffect(() => { dialog.current?.showModal() }, [])
   const colorField = (label: string, color: string | undefined, fallback: string, update: (value: string | undefined) => void) => <label>{label}<span><input type="color" value={color ?? fallback} onChange={event => update(event.target.value)} /><button type="button" onClick={() => update(undefined)} disabled={!color}>Tema</button></span></label>
   return <dialog ref={dialog} className="pcm-executive-customizer" onCancel={onClose} onClose={onClose} aria-labelledby="pcm-executive-customizer-title">
-    <header><div><h2 id="pcm-executive-customizer-title">Personalizar visão geral</h2><p>As mudanças aparecem nesta lousa. As cores padrão acompanham o tema claro ou escuro.</p></div><button type="button" onClick={onClose} aria-label="Fechar personalização">×</button></header>
+    <header><div><h2 id="pcm-executive-customizer-title">{editCharts ? 'Editar painel de custos' : selectedLabels.length === 1 ? `Editar ${selectedLabels[0]}` : 'Editar cards selecionados'}</h2><p>As mudanças aparecem nesta lousa. Use Tema para restaurar uma cor.</p></div><button type="button" onClick={onClose} aria-label="Fechar personalização">×</button></header>
     <div className="pcm-executive-customizer__body">
-      {executiveMetricLabels.map(label => {
+      {selectedLabels.map(label => {
         const card = appearance.cards[label] ?? {}
         const change = (value: Partial<ExecutiveCardAppearance>) => onChange({ ...appearance, cards: { ...appearance.cards, [label]: { ...card, ...value } } })
         return <fieldset key={label}><legend>{label}</legend><label>Formato<select value={card.format ?? 'compact'} onChange={event => change({ format: event.target.value as ExecutiveCardFormat })}><option value="compact">Card pequeno</option><option value="large">Card grande</option><option value="detail">Leitura detalhada</option>{label === 'Disponibilidade' && <option value="gauge">Gráfico percentual</option>}</select></label>
@@ -75,9 +77,9 @@ export function PcmExecutiveCustomizer({ appearance, onChange, onSave, onClose }
           {colorField('Fundo', card.background, '#0c2937', background => change({ background }))}
         </fieldset>
       })}
-      <fieldset><legend>Gráficos e custos</legend>{colorField('Série principal', appearance.chart, '#4bf0bd', chart => onChange({ ...appearance, chart }))}{colorField('Série secundária', appearance.chartSecondary, '#ffca69', chartSecondary => onChange({ ...appearance, chartSecondary }))}{colorField('Série terciária', appearance.chartTertiary, '#79aee1', chartTertiary => onChange({ ...appearance, chartTertiary }))}<label>Apresentação financeira<select value={appearance.financeView ?? 'chart'} onChange={event => onChange({ ...appearance, financeView: event.target.value as 'chart' | 'table' })}><option value="chart">Gráficos</option><option value="table">Dados técnicos</option></select></label></fieldset>
+      {editCharts && <fieldset><legend>Visualização e cores</legend>{colorField('Série principal', appearance.chart, '#4bf0bd', chart => onChange({ ...appearance, chart }))}{colorField('Série secundária', appearance.chartSecondary, '#ffca69', chartSecondary => onChange({ ...appearance, chartSecondary }))}{colorField('Série terciária', appearance.chartTertiary, '#79aee1', chartTertiary => onChange({ ...appearance, chartTertiary }))}<label>Formato de visualização<select value={appearance.financeView ?? 'chart'} onChange={event => onChange({ ...appearance, financeView: event.target.value as 'chart' | 'table' })}><option value="chart">Gráfico</option><option value="table">Dados técnicos</option></select></label></fieldset>}
       <p>Gráficos usam apenas dados registrados. MTTR e MTBF sem medição ficam sem valor; o tamanho do card não cria um histórico.</p>
     </div>
-    <footer><button type="button" onClick={() => onChange(emptyExecutiveAppearance())}>Restaurar padrão</button><button type="button" onClick={onClose}>Cancelar</button><button type="button" onClick={onSave}>Salvar personalização</button></footer>
+    <footer><button type="button" onClick={() => onChange(editCharts ? { ...appearance, chart: undefined, chartSecondary: undefined, chartTertiary: undefined, financeView: 'chart' } : { ...appearance, cards: Object.fromEntries(Object.entries(appearance.cards).filter(([label]) => !selectedLabels.includes(label as ExecutiveMetricLabel))) })}>Restaurar seleção</button><button type="button" onClick={onClose}>Cancelar</button><button type="button" onClick={onSave}>Salvar personalização</button></footer>
   </dialog>
 }
