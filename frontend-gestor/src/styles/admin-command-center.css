@@ -4287,3 +4287,143 @@
 .permission-plan-notice { grid-column: 1 / -1; margin: 6px 0; padding: 8px; color: #684a17; background: #fff8e9; border-left: 3px solid #bd872e; font-size: 0.63rem; line-height: 1.5; }
 
 .admin-permission-tools-dialog{width:min(1100px,95vw);max-height:90vh;overflow:auto;background:var(--admin-panel,#fff);color:var(--admin-ink,#17324a);border:1px solid #c9d9e8;border-radius:6px;padding:16px}.admin-permission-tools-dialog>header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+
+/* Ações com texto não podem herdar o tamanho dos botões de ícone. */
+.admin-command-center-shell .admin-desktop-top-actions > :is(.theme-toggle, .preventive-catalog-trigger) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 30px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.admin-command-center-shell .admin-desktop-top-actions { flex-shrink: 0; }
+
+/* O tema do TI cobre a superfície e o conteúdo juntos. */
+html[data-vorqix-theme='dark'] .admin-command-center-shell {
+  --admin-brand: #d7eaff;
+  --admin-brand-strong: #a8cefa;
+  --admin-brand-soft: #193b50;
+  --admin-line: #315166;
+  --admin-soft: #102b3b;
+  --admin-soft-strong: #193b50;
+  --text: #e8f2fa;
+  --muted: #afc3d4;
+  --line: #315166;
+  color: var(--text);
+}
+
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-desktop-content, .admin-desktop-rail, .admin-desktop-statusbar,
+  .admin-welcome-card, .admin-command-palette, .admin-command-palette--categorized > label,
+  .admin-workspace-editor, .admin-user-panel, .admin-catalog-panel,
+  .admin-technical-panel, .admin-command-control-panel,
+  .admin-workspace-editor-tabs, .admin-command-palette__results
+) {
+  background: var(--admin-soft);
+  color: var(--text);
+  border-color: var(--admin-line);
+}
+
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-welcome-capabilities, .admin-command-center-context article,
+  .admin-command-palette__group > button, .admin-command-palette__profile-results > button
+) {
+  background: var(--admin-soft-strong);
+  color: var(--text);
+  border-color: var(--admin-line);
+}
+
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(h1,h2,h3,h4,label,strong) { color: var(--text); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(p,small,dt) { color: var(--muted); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(input,select,textarea) {
+  background: var(--admin-soft);
+  color: var(--text);
+  border-color: var(--admin-line);
+  color-scheme: dark;
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell input::placeholder { color: var(--muted); opacity: 1; }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-command-palette__module-result > button:first-child,
+  .admin-command-palette__module-result > button:first-child:hover
+) { color: var(--text); background: var(--admin-soft); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-technical-role-table > article > span,
+  .admin-technical-role-table > div:first-child > span,
+  .admin-command-palette__module-result small,
+  .admin-command-palette__module-result kbd
+) { color: var(--muted); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-technical-list strong, .admin-technical-role-table strong,
+  .admin-command-palette__module-result strong
+) { color: var(--text); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-technical-list, .admin-technical-role-table, .admin-technical-import-hint
+) { font-size: 12px; line-height: 1.5; }
+html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-technical-search input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-command-palette--categorized > label input { background: transparent; }
+
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-technical-search, .admin-technical-role-table > div:first-child,
+  .admin-technical-layout-toolbar, .admin-welcome-card,
+  .admin-workspace-editor-tab-item, .admin-workspace-editor-tab,
+  .admin-technical-list > article
+) {
+  background: var(--admin-soft);
+  color: var(--text);
+  border-color: var(--admin-line);
+}
+
+html[data-vorqix-theme='dark'] .admin-command-center-shell button:not(.primary-button):not(.approve-button):not(.reject-button) {
+  color: var(--text);
+  background-color: var(--admin-soft);
+  border-color: var(--admin-line);
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-technical-list > article.is-active,
+  .admin-workspace-editor-tab.is-active,
+  .admin-desktop-rail button.is-active,
+  .admin-command-palette__group > button:hover,
+  .admin-command-palette__profile-results > button:hover
+) {
+  background: #21475f;
+  color: #f2f7fc;
+  border-color: #79b5e6;
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
+  .admin-command-center-nav-entry button > svg,
+  .admin-technical-search > svg,
+  .admin-technical-list i,
+  .admin-technical-role-table small,
+  .admin-workspace-editor-tab-close
+) { color: #b9cedf; }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(th,thead) {
+  color: #d9e9f5;
+  background: #193b50;
+  border-color: var(--admin-line);
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(td,tr) { color: var(--text); border-color: var(--admin-line); }
+html[data-vorqix-theme='dark'] .admin-command-center-shell :is(.admin-technical-tabs, .admin-technical-import-hint, .admin-technical-role-table > div:first-child) {
+  color: var(--muted);
+  background: var(--admin-soft-strong);
+  border-color: var(--admin-line);
+}
+html[data-vorqix-theme='dark'] .admin-command-center-shell .admin-desktop-rail > .admin-command-center-nav-group .admin-command-center-nav-items > .admin-command-center-nav-entry > button:is(.is-active,:hover) {
+  background: #21475f;
+  color: #f2f7fc;
+  border-color: #79b5e6;
+}
+
+@media (max-width: 900px) {
+  .admin-command-center-shell .admin-desktop-top-actions .theme-toggle__label { display: none; }
+}
