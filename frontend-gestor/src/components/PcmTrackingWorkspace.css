@@ -195,3 +195,32 @@ html body .pcm-tracking .pcm-tracking-pagination > span { margin-right: auto; co
   html body .pcm-tracking .pcm-tracking-filters > small { justify-self: start; padding: 0; }
   html body .pcm-tracking .pcm-tracking-list-heading { display: none; }
 }
+
+.pcm-tracking-empty { display:grid; gap:6px; margin:14px 0 4px; padding:20px; border:1px dashed var(--pcm-shell-line,#cedce7); border-radius:10px; color:var(--pcm-shell-ink,#183b56); background:color-mix(in srgb,var(--pcm-shell-panel,#fff) 82%,var(--pcm-shell-bg,#f4f7fa)); }
+.pcm-tracking-empty strong { font-size:14px; }
+.pcm-tracking-empty p { margin:0; color:var(--pcm-shell-muted,#526e83); line-height:1.5; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking { color:var(--pcm-shell-ink); }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(h1,h2,h3,strong,label,.pcm-tracking-kpis button,.pcm-tracking-order) { color:var(--pcm-shell-ink); }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(p,small,.pcm-tracking-list-heading,.pcm-tracking-pagination > span) { color:var(--pcm-shell-muted); }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(.pcm-tracking-tabs,.pcm-tracking-kpis button,.pcm-tracking-order,.pcm-tracking-empty) { border-color:var(--pcm-shell-line); }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(.pcm-tracking-tabs button,.pcm-tracking-kpis button,.pcm-tracking-order,.pcm-tracking-order-status,.pcm-tracking-empty) { background:var(--pcm-shell-panel)!important; color:var(--pcm-shell-ink)!important; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking .pcm-tracking-tabs button[aria-pressed="true"],
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking .pcm-tracking-kpis button[aria-pressed="true"] { border-color:#4d9bd0!important; background:#21465f!important; color:#f3f8fc!important; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(input,select,textarea) { border:1px solid var(--pcm-shell-line)!important; background:#102738!important; color:var(--pcm-shell-ink)!important; color-scheme:dark; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking :is(input,select,textarea)::placeholder { color:var(--pcm-shell-muted); opacity:1; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking .pcm-tracking-actions button { border-color:var(--pcm-shell-line)!important; background:var(--pcm-shell-panel)!important; color:var(--pcm-shell-ink)!important; }
+html body .app-shell[data-pcm-workspace="true"][data-pcm-theme="dark"] .pcm-tracking button:disabled { color:#86a0b2!important; background:#1b3444!important; border-color:#30495a!important; }
+
+/* Acompanhamento também é usado pelos perfis de Qualidade e Segurança, fora do shell PCM. */
+html[data-vorqix-theme='dark'] .pcm-tracking { color:#e8f1f7!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(h1,h2,h3,strong,label,.pcm-tracking-list-heading) { color:#e8f1f7!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(p,small,.pcm-tracking-pagination > span,.pcm-tracking-filters > small) { color:#b6c9d5!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(.pcm-tracking-tabs,.pcm-tracking-kpis button,.pcm-tracking-order,.pcm-tracking-empty) { border-color:#365365!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(.pcm-tracking-tabs button,.pcm-tracking-kpis button,.pcm-tracking-order,.pcm-tracking-order-status,.pcm-tracking-empty) { background:#102a3a!important; color:#e8f1f7!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking .pcm-tracking-tabs button[aria-pressed="true"],
+html[data-vorqix-theme='dark'] .pcm-tracking .pcm-tracking-kpis button[aria-pressed="true"] { border-color:#4d9bd0!important; background:#21465f!important; color:#f3f8fc!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(input,select,textarea) { border:1px solid #365365!important; background:#102738!important; color:#e8f1f7!important; color-scheme:dark; }
+html[data-vorqix-theme='dark'] .pcm-tracking :is(input,select,textarea)::placeholder { color:#aec5d6!important; opacity:1; }
+html[data-vorqix-theme='dark'] .pcm-tracking .pcm-tracking-actions button { border-color:#365365!important; background:#183344!important; color:#e8f1f7!important; }
+html[data-vorqix-theme='dark'] .pcm-tracking button:disabled { color:#91a9b8!important; background:#183344!important; border-color:#365365!important; opacity:1; }
+html[data-vorqix-theme='dark'] .pcm-tracking-empty p { color:#b6c9d5!important; }
