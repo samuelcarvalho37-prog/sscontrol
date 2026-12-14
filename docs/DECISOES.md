@@ -22,6 +22,18 @@ Registro redigido em 14/12/2026 a partir do código e de leituras do ambiente lo
 - Status de release, rota canônica e instalação do zero não têm fonte única atual.
 - Relatórios de homologação datados registram resultados históricos, não prova de estado do HEAD ou do tenant atual.
 
+## Mapa de implementação verificado
+
+| Classe | Itens | Evidência / limite |
+| --- | --- | --- |
+| Abre localmente | Health/ready da API, raiz TI em 5175 e login Plataforma em `/plataforma` | HTTP 200 e telas observadas no navegador. Não equivale a login ou fluxo autenticado. |
+| Parcial / bloqueado | Operador 5173 e Gestor/PCM/Qualidade/Segurança/Técnico/Produção 5174 | Os formulários renderizam após iniciar Vite temporariamente; API 3333 rejeita origem 5173 e 5174 com `CORS_ORIGIN_DENIED`. Sessões e dashboards não verificados. |
+| Não verificado | Fluxo autenticado de todos perfis, execução integral de OS, API após login, upload de evidência ponta a ponta, instalação limpa | Faltam credenciais de teste verificadas e/ou procedimento reproduzível; nenhum seed foi executado nesta auditoria. |
+| Código não confirmado como morto | Apps Script, transportes antigos, componentes e capabilities sem referência aparente | Permanecem para a limpeza posterior; presença no repositório não prova runtime e ausência de rota aparente não prova ausência de chamada dinâmica. |
+| Duplicidade de permissões | Nenhum ID duplicado nos dois catálogos de código inspecionados | Não foi feita auditoria completa da relação tela ↔ capacidade nem das concessões por tenant na base; classificá-las como mortas/duplicadas seria especulação. |
+
+A matriz de abertura e o defeito CORS estão detalhados em [Estado atual](ESTADO-ATUAL.md). A causa imediata observada é divergência entre as origens CORS declaradas no launcher `scripts/start-node-homologation.ps1` e as aceitas pelo processo API 3333. Não alterei configuração nem reiniciei a API.
+
 ## Documentos antigos relidos e consolidação
 
 Os 58 Markdown anteriores em `docs/` e o exemplo de ambiente de um handoff misturavam: blueprint inicial Apps Script/Sheets; catálogo/dicionário desse sistema; contratos de operador planejados; arquitetura-alvo de perfis; especificações do fluxo OS/checklist/plano; handoffs de branches e de UI; relatórios locais de teste, custo, tema, backup e migração; padrões de trabalho. Os itens úteis que ainda têm evidência foram condensados em `README.md`, `ESTADO-ATUAL.md`, `ARQUITETURA-E-OPERACAO.md`, `DADOS-E-MIGRACOES.md` e `API-ENDPOINTS.md`. Resultados de datas/branches antigos não foram reapresentados como atuais. Os textos originais ficam recuperáveis pela tag `docs/archive-before-redocumentation-2026-12-14`, apontada para o HEAD anterior às remoções; não será criada pasta de legado.

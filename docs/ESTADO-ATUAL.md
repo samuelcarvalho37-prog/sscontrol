@@ -9,7 +9,7 @@ Auditoria somente leitura em 14/12/2026 no checkout `codex/correcao-tema-escuro-
 | API Node | `http://127.0.0.1:3333` | `/health/ready` respondeu 200 com banco pronto. |
 | Gestor/TI/PCM | `http://127.0.0.1:5175` | Vite ativo; tela de login TI aberta no navegador. `/plataforma` é rota do mesmo frontend. |
 | PostgreSQL | porta `55432` | Banco de teste local conectado pela API; estado consultado sem escrita. |
-| Demais portas | 5173, 5174, 3334, 5183–5186 e 5275 não estavam escutando nesta auditoria | Observação pontual do host, não configuração universal. |
+| Demais portas | Inicialmente 5173, 5174, 3334, 5183–5186 e 5275 não estavam escutando | Observação pontual; 5173 e 5174 foram iniciadas temporariamente nesta auditoria para a matriz abaixo e encerradas ao final. |
 
 Health reportou `app=fab-control-api`, API `2.0.0`, `release_version=1.4.0`, `schema_version=postgres-0072`. Esses campos diferem entre si e do banco, cujo último registro aplicado é 0076. `CHANGELOG.md` antigo rotulava 1.4.0 como “Em desenvolvimento”; status de release é **A CONFIRMAR COM NMCS**.
 
@@ -52,3 +52,17 @@ Catálogos do código atual: 197 capacidades em `CAPABILITY_CATALOG`, 16 intents
 ## Limites desta evidência
 
 Não foram executadas migrações, seeds, testes de integração, build ou escrita na base. O readiness e metadado `schema_version` não substituem a tabela `platform.schema_migrations`. Estado de produção e sincronização com outros checkouts **NÃO VERIFICADOS**.
+
+## Verificação de abertura e conectividade — 14/12/2026
+
+| Tela/frente | Porta | Resultado observado |
+| --- | ---: | --- |
+| Plataforma (`/plataforma`) | 5175 | HTML 200 e formulário “Console VORQIX” renderizado. Login não tentado. |
+| TI (`/?tenant=vorqix-homologacao`) | 5175 | Tela “Seu espaço de administração” renderizada; aplicação injetou API `http://127.0.0.1:3333/v1`, transporte `node` e perfil `ADMIN`. |
+| Operador | 5173 | Vite iniciado temporariamente com API `3333`; portal e formulário de matrícula/senha renderizados. CORS da API rejeita essa origem (403 `CORS_ORIGIN_DENIED`), então autenticação não foi testada. |
+| Gestor / PCM / Qualidade / Segurança / Técnico / Produção | 5174 | Vite temporário `VITE_PORTAL_PROFILE=GESTOR`; a tela mostra “Não foi possível preparar o acesso”. CORS da API rejeita essa origem (403 `CORS_ORIGIN_DENIED`). Perfis pós-login não verificados. |
+| Launcher alternativo | 5183–5186 / API 3334 | Não havia processos ativos. Não foi iniciado: exige outro `EnvironmentRoot`/banco e sua rotina também pode criar backup local. |
+
+O launcher `scripts/start-node-homologation.ps1` declara CORS para `5173`, `5174` e `5175`, mas o processo ativo em `3333` aprovou o preflight apenas para `http://127.0.0.1:5175`; `5173` e `5174` retornaram 403 `CORS_ORIGIN_DENIED`. O código 5174 exibiu a falha de preparação do acesso, consistente com a divergência CORS. **Defeito bloqueante:** configurações de ambiente do launcher e API ativa não coincidem; a origem efetivamente permitida precisa ser alinhada em trabalho de runtime separado. Nenhum ajuste foi feito nesta tarefa de documentação.
+
+Para `/?tenant=vorqix-homologacao`, o código em `frontend-gestor/src/services/api/config.ts` prioriza o query param em desenvolvimento e reescreve hostname local para `<tenant>.localhost`; a variável injetada `VITE_DEV_TENANT_SLUG` ainda contém `fab-control-homologacao-000000000000` como fallback. O login dos perfis não foi submetido: não havia credenciais de teste verificadas disponíveis, e nenhum seed, redefinição de senha ou alteração de conta foi executado. Portanto, telas autenticadas e endereços de API efetivamente usados após login permanecem **NÃO VERIFICADOS**.
