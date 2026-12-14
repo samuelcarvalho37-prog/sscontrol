@@ -24,7 +24,7 @@ Registro redigido em 14/12/2026 a partir do código e de leituras do ambiente lo
 
 ## Documentos antigos relidos e consolidação
 
-Os 58 Markdown anteriores em `docs/` misturavam: blueprint inicial Apps Script/Sheets; catálogo/dicionário desse sistema; contratos de operador planejados; arquitetura-alvo de perfis; especificações do fluxo OS/checklist/plano; handoffs de branches e de UI; relatórios locais de teste, custo, tema, backup e migração; padrões de trabalho. Os itens úteis que ainda têm evidência foram condensados em `README.md`, `ESTADO-ATUAL.md`, `ARQUITETURA-E-OPERACAO.md`, `DADOS-E-MIGRACOES.md` e `API-ENDPOINTS.md`. Resultados de datas/branches antigos não foram reapresentados como atuais. Os textos originais ficam recuperáveis pela tag `docs/archive-before-redocumentation-2026-12-14`, apontada para o HEAD anterior às remoções; não será criada pasta de legado.
+Os 58 Markdown anteriores em `docs/` e o exemplo de ambiente de um handoff misturavam: blueprint inicial Apps Script/Sheets; catálogo/dicionário desse sistema; contratos de operador planejados; arquitetura-alvo de perfis; especificações do fluxo OS/checklist/plano; handoffs de branches e de UI; relatórios locais de teste, custo, tema, backup e migração; padrões de trabalho. Os itens úteis que ainda têm evidência foram condensados em `README.md`, `ESTADO-ATUAL.md`, `ARQUITETURA-E-OPERACAO.md`, `DADOS-E-MIGRACOES.md` e `API-ENDPOINTS.md`. Resultados de datas/branches antigos não foram reapresentados como atuais. Os textos originais ficam recuperáveis pela tag `docs/archive-before-redocumentation-2026-12-14`, apontada para o HEAD anterior às remoções; não será criada pasta de legado.
 
 ## Resíduos para uma limpeza de código posterior
 
