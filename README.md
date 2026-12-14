@@ -1,43 +1,21 @@
-# VORQIX — Unidade Industrial
+# VORQIX
 
-![VORQIX](assets/vorqix-logo.png)
+CMMS web para manutenção industrial. Neste checkout, a plataforma administra empresas e planos; o perfil TI administra a empresa; PCM coordena manutenção; Qualidade e Segurança acompanham e validam; Produção solicita serviços; Técnicos executam OS; Operador usa o portal de execução.
 
-Sistema CMMS industrial para operação, manutenção, PCM e gestão.
+## Documentação vigente
 
-> Este repositório é a base independente do VORQIX, derivada de um sistema
-> previamente desenvolvido sob o nome "FAB Control". A partir daqui, o
-> desenvolvimento segue de forma desvinculada, com histórico e identidade
-> próprios.
+- [Estado atual e evidências](docs/ESTADO-ATUAL.md)
+- [Arquitetura, fluxo e operação local](docs/ARQUITETURA-E-OPERACAO.md)
+- [Dados, permissões e migrações](docs/DADOS-E-MIGRACOES.md)
+- [Rotas da API](docs/API-ENDPOINTS.md)
+- [Decisões, divergências e resíduos](docs/DECISOES.md)
 
-## Ambientes
+O VORQIX Agro é uma direção futura; integração correspondente não foi encontrada neste código.
 
-- `main`: versão estável e aprovada.
-- `dev`: desenvolvimento e integração.
-- `feature/*`: funcionalidades isoladas.
-- `fix/*`: correções isoladas.
+## Requisitos observados
 
-## Estrutura
+- Node.js `>=24 <25`, npm `>=11` para a API Node.
+- PostgreSQL usado pelo runtime local. A instalação limpa, com banco e credenciais desde zero, não está documentada nem verificada neste checkout.
+- Aplicações React, TypeScript e Vite em `frontend` e `frontend-gestor`.
 
-```text
-frontend/         Aplicação web responsiva do operador
-frontend-gestor/  Aplicação web responsiva do gestor, supervisor técnico e administrador
-backend/          API, regras de negócio e integração com o banco
-docs/             Arquitetura, padrões e contratos
-mockups/          Referências visuais aprovadas
-scripts/          Scripts de apoio
-assets/           Identidade visual (logo, marca)
-```
-
-Referências visuais oficiais:
-
-- `mockups/FAB-Control-Mockup operador.html`
-- `mockups/FAB-Control-Mockup gestor.html`
-- `mockups/FAB-Control-Mockup admin.html`
-
-Não versionar tokens, credenciais, URLs privadas ou dados reais de produção.
-
-## Backend Node.js e PostgreSQL
-
-O estado validado da migração, os comandos de teste, os acessos locais dos três
-portais e o procedimento de corte/rollback estão em
-[`docs/migration/node-postgresql-completion.md`](docs/migration/node-postgresql-completion.md).
+Consulte os manifestos de cada pacote e os scripts locais antes de iniciar. Não reutilize credenciais ou bancos de outra instalação. Endereços e divergências observados estão em [Estado atual](docs/ESTADO-ATUAL.md).
