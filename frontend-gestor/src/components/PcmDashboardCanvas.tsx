@@ -445,7 +445,7 @@ function createExecutiveLayout(widgets: PcmCanvasWidget[], theme: 'light' | 'ice
   return source
 }
 const storageKey = 'vorqix.pcm.dashboard-canvas.v4'
-const dashboardThemeStorageKey = 'vorqix.pcm.dashboard-theme.v1'
+export type PcmDashboardTheme = 'light' | 'ice' | 'dark'
 const previousStorageKeys = ['vorqix.pcm.dashboard-canvas.v3', 'vorqix.pcm.dashboard-canvas.v2']
 const namedLayoutsStorageKey = 'vorqix.pcm.dashboard-canvas.presets.v1'
 const selectedLayoutStorageKey = 'vorqix.pcm.dashboard-canvas.selected-layout.v1'
@@ -869,7 +869,7 @@ function nextMode(mode: PcmCanvasMode, modes: PcmCanvasWidget['modes']) {
   return modes[(index + 1) % modes.length]
 }
 
-export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segmentFilters = [], helpContent, toolbarContent, onOpenHistory, onPrintCanvas }: { categories: PcmCanvasCategory[]; widgets: PcmCanvasWidget[]; segmentFilters?: PcmCanvasSegmentFilter[]; helpContent?: ReactNode; toolbarContent?: ReactNode; onOpenHistory?: () => void; onPrintCanvas?: (board: HTMLElement, filters: string[]) => void }) {
+export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segmentFilters = [], helpContent, toolbarContent, onOpenHistory, onPrintCanvas, dashboardTheme, onThemeChange }: { dashboardTheme: PcmDashboardTheme; onThemeChange: (theme: PcmDashboardTheme) => void; categories: PcmCanvasCategory[]; widgets: PcmCanvasWidget[]; segmentFilters?: PcmCanvasSegmentFilter[]; helpContent?: ReactNode; toolbarContent?: ReactNode; onOpenHistory?: () => void; onPrintCanvas?: (board: HTMLElement, filters: string[]) => void }) {
   const [duplicateIds, setDuplicateIds] = useState<string[]>(() => { try { const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? "null"); return Object.keys(saved?.placements ?? {}).filter(id => id.includes("::copy::")) } catch { return [] } })
   const widgets = useMemo(() => [...sourceWidgets, ...duplicateIds.flatMap(id => { const source = sourceWidgets.find(widget => widget.id === id.split("::copy::")[0]); return source ? [{ ...source, id }] : [] })], [sourceWidgets, duplicateIds])
   const [layout, setLayout] = useState(() => readInitialLayout(widgets))
@@ -903,14 +903,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renamingGroupLabel, setRenamingGroupLabel] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
-  const [dashboardTheme, setDashboardTheme] = useState<'light' | 'ice' | 'dark'>(() => {
-    try {
-      const saved = window.localStorage.getItem(dashboardThemeStorageKey)
-      return saved === 'light' || saved === 'ice' || saved === 'dark' ? saved : 'dark'
-    } catch {
-      return 'dark'
-    }
-  })
+
   const [paletteWidgetId, setPaletteWidgetId] = useState<string | null>(null)
   const [movingActionWidgetId, setMovingActionWidgetId] = useState<string | null>(null)
   const [actionGroupPrompt, setActionGroupPrompt] = useState<{ sourceId: string; targetId: string; left: number; top: number } | null>(null)
@@ -1024,15 +1017,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
     const dashboard = boardRef.current?.closest<HTMLElement>('.pcm-dashboard')
     if (!dashboard) return
     dashboard.dataset.pcmTheme = dashboardTheme
-    const appShell = dashboard.closest<HTMLElement>('.app-shell--manager')
-    if (appShell) appShell.dataset.pcmTheme = dashboardTheme
-    document.documentElement.dataset.pcmDashboardTheme = dashboardTheme
-    try {
-      window.localStorage.setItem(dashboardThemeStorageKey, dashboardTheme)
-      window.dispatchEvent(new CustomEvent('vorqix:pcm-theme', { detail: dashboardTheme }))
-    } catch {
-      // O tema continua ativo nesta sessão se o armazenamento local estiver indisponível.
-    }
+
     return () => {
       if (dashboard.dataset.pcmTheme === dashboardTheme) delete dashboard.dataset.pcmTheme
 
@@ -1848,7 +1833,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
     if (id in executiveThemes) {
       const theme = executiveThemes[id as keyof typeof executiveThemes]
       nextLayout = createExecutiveLayout(widgets, theme)
-      setDashboardTheme(theme)
+      onThemeChange(theme)
       setAreaBackground('')
       setPanelAppearance({ background: 'transparent', border: 'transparent', width: 0 })
     } else if (id === 'preset-blank') {
@@ -1866,7 +1851,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
       }
     } else if (id === professionalLayoutId) {
       nextLayout = createProfessionalLayout()
-      setDashboardTheme('dark')
+      onThemeChange('dark')
       setAreaBackground('')
       setPanelAppearance({ background: 'transparent', border: 'transparent', width: 0 })
       nextLayout.blankLayout = false
@@ -2035,7 +2020,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   function adaptThemeToSurface() {
     const reference = areaBackground || (panelAppearance.background === 'transparent' ? (dashboardTheme === 'dark' ? '#102234' : '#edf5fc') : panelAppearance.background)
     const nextTheme = isDarkColor(reference, dashboardTheme) ? 'dark' : 'ice'
-    setDashboardTheme(nextTheme)
+    onThemeChange(nextTheme)
     setLayout(current => ({
       ...current,
       placements: Object.fromEntries(Object.entries(current.placements).map(([id, placement]) => {
@@ -2531,7 +2516,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
         </details>
         <details className="pcm-canvas__property-section"><summary>Elementos visíveis</summary>{([{ key: 'showNotices', label: 'Avisos operacionais' }, { key: 'showUpdated', label: 'Data de atualização' }, { key: 'showGroupTitles', label: 'Títulos dos grupos' }] as const).map(field => <label key={field.key}>{field.label}<input type="checkbox" checked={panelOptions[field.key]} onChange={event => { const checked = event.currentTarget.checked; setPanelOptions(current => ({ ...current, [field.key]: checked })) }} /></label>)}</details>
         <div className="pcm-canvas__panel-row"><label>Fundo da área PCM<PcmColorInput type="color" value={areaBackground || (dashboardTheme === 'dark' ? '#102234' : '#f4f7fa')} onChange={event => setAreaBackground(event.currentTarget.value)} /></label><button type="button" aria-pressed={!areaBackground} onClick={() => setAreaBackground('')}>Usar tema</button></div>
-        <div className="pcm-canvas__theme-choice"><span>Tema do sistema</span><div><button type="button" aria-pressed={dashboardTheme !== 'dark'} onClick={() => setDashboardTheme(current => current === 'light' ? 'ice' : 'light')}><SunMoon size={15} />{dashboardTheme === 'ice' ? 'Azul claro' : 'Claro'}</button><button type="button" aria-pressed={dashboardTheme === 'dark'} onClick={() => setDashboardTheme('dark')}><span aria-hidden="true">☾</span>Escuro</button></div><button type="button" className="pcm-canvas__theme-adapt" onClick={adaptThemeToSurface}><Sparkles size={14} />Adaptar à superfície</button></div>
+        <div className="pcm-canvas__theme-choice"><span>Tema do sistema</span><div><button type="button" aria-pressed={dashboardTheme !== 'dark'} onClick={() => onThemeChange(dashboardTheme === 'light' ? 'ice' : 'light')}><SunMoon size={15} />{dashboardTheme === 'ice' ? 'Azul claro' : 'Claro'}</button><button type="button" aria-pressed={dashboardTheme === 'dark'} onClick={() => onThemeChange('dark')}><span aria-hidden="true">☾</span>Escuro</button></div><button type="button" className="pcm-canvas__theme-adapt" onClick={adaptThemeToSurface}><Sparkles size={14} />Adaptar à superfície</button></div>
 <div className="pcm-canvas__panel-row">
         <label>Fundo da lousa<PcmColorInput type="color" value={panelAppearance.background === 'transparent' ? '#edf5fc' : panelAppearance.background} onChange={event => { const background = event.currentTarget.value; setPanelAppearance(current => ({ ...current, background })) }} /></label>
         <button type="button" aria-pressed={panelAppearance.background === 'transparent'} onClick={() => setPanelAppearance(current => ({ ...current, background: 'transparent' }))}>Sem fundo</button>

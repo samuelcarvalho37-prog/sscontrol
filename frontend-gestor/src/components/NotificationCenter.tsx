@@ -594,7 +594,7 @@ export function NotificationCenter({
             <h2 id="manager-notification-title">{isPcm ? "Avisos" : audience === "admin" ? "Alertas e atividade do sistema" : "Central operacional"}</h2>
             {!isPcm ? <p>{audienceDescription}</p> : null}
           </div>
-          {!isPcm ? <div>
+          <div>
             <button
               type="button"
               onClick={onClose}
@@ -602,7 +602,7 @@ export function NotificationCenter({
             >
               ×
             </button>
-          </div> : null}
+          </div>
         </header>
 
         {["PCM", "GESTOR"].includes(profile.toUpperCase()) ? <div id="pcm-operational-alerts-slot" /> : null}

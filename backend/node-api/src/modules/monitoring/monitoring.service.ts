@@ -172,7 +172,8 @@ export class MonitoringService {
             const previousReport=await client.query(`SELECT payload FROM maintenance.history_events WHERE payload->>'occurrenceId'=$1 AND event_type='OCCURRENCE_REPORTED' ORDER BY occurred_at LIMIT 1`,[prior.id]);
             const report=previousReport.rows[0]?.payload??{};
             const assessmentKeys=['situacao_atual','equipamento_parado','risco_parada','risco_seguranca','impacto_producao','impacto_qualidade','existe_redundancia'] as const;
-            if(assessmentKeys.some(key=>((input.assessment?.[key])??null)!==((report.triagem?.[key])??null))||(input.photo??null)!==(report.foto??null))
+            if(assessmentKeys.some(key=>((input.assessment?.[key])??null)!==((report.triagem?.[key])??null))||(input.photo??null)!==(report.foto??null)
+              || (input.sharedRequest.scheduledFor ?? null) !== (report.programada_para ?? null))
               throw appError('REQUEST_KEY_CONFLICT','Este envio já foi registrado com outro relato. Consulte a solicitação antes de reenviar.',409);
             if(prior.asset_id!==input.assetId||prior.title!==input.title||prior.description!==input.description||prior.request_kind!==input.sharedRequest.kind||prior.requested_quality!==input.sharedRequest.quality||prior.requested_safety!==input.sharedRequest.safety)
               throw appError('REQUEST_KEY_CONFLICT','Este envio já foi registrado com outro conteúdo. Consulte a solicitação antes de abrir outro pedido.',409);
@@ -232,6 +233,7 @@ export class MonitoringService {
             severity: input.severity,
             ...(input.assessment ? { triagem: input.assessment, regra_prioridade: 'v1' } : {}),
             ...(input.photo ? { foto: input.photo } : {}),
+            ...(input.sharedRequest ? { programada_para: input.sharedRequest.scheduledFor ?? null } : {}),
           },
         );
         await this.repository.writeAudit(

@@ -1,5 +1,6 @@
 import './TechnicianWorkspace.css'
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
+import type { TechnicianArea } from './TechnicianSidebar'
 import { workLabels } from '../../../frontend/src/components/sharedWorkModel'
 import {
   completeOperatorAction,
@@ -7,6 +8,7 @@ import {
   transferPausedOperatorAction,
   consumeOperatorMaterial,
   createImprovementRequest,
+  getOperatorAction,
   listOperatorActions,
   listOperatorMaterials,
   inviteActionCollaborator,
@@ -23,6 +25,7 @@ import {
   validateOperatorActionCompletion,
 } from '../services/api/operatorActions'
 import { createOperatorActionDetailLoader } from './operatorActionDetailLoader'
+import { isClosedPlantOrder, isOpenCriticalPlantOrder } from './technicianPlantOrders'
 import { completionButtonLabel, completionErrorMessage, requiresPostInterventionRelease, submitTechnicalCompletion } from './technicianCompletion'
 import { getApiUrl, getGestorToken } from '../services/api/config'
 import { ApiRequestError } from '../services/api/client'
@@ -131,7 +134,7 @@ type PlantOrderFilter = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CRITICAL' | null
 type PlantOrderSummary = { id: string; code: string; title: string; asset: string; status: string; priority: string; responsible: string }
 type PlantOrderSnapshot = { total: number; open: number; progress: number; completed: number; critical: number; orders: PlantOrderSummary[] }
 
-const closedPlantStatuses = new Set(['COMPLETED', 'CONCLUIDA', 'CONCLUÍDA', 'CLOSED', 'CANCELLED', 'CANCELADA'])
+type InspectedOrder = { order: PlantOrderSummary; historyAction?: OperatorAction }
 
 function plantOrderSummary(order: Record<string, unknown>): PlantOrderSummary {
   const asset = [order.ativo_tag, order.ativo_nome].filter((value): value is string => typeof value === 'string' && Boolean(value.trim())).join(' · ')
@@ -146,8 +149,15 @@ function plantOrderSummary(order: Record<string, unknown>): PlantOrderSummary {
   }
 }
 
-export function TechnicianDashboard({ onSessionExpired, notificationFocus, onNotificationFocusHandled }: { onSessionExpired: () => void; notificationFocus?: TechnicianNotificationFocus; onNotificationFocusHandled?: () => void }) {
-  return <TechnicianDashboardBoundary><TechnicianDashboardContent onSessionExpired={onSessionExpired} notificationFocus={notificationFocus ?? null} onNotificationFocusHandled={onNotificationFocusHandled} /></TechnicianDashboardBoundary>
+type TechnicianDashboardProps = {
+  onSessionExpired: () => void
+  destination?: { area: TechnicianArea }
+  notificationFocus?: TechnicianNotificationFocus
+  onNotificationFocusHandled?: () => void
+}
+
+export function TechnicianDashboard(props: TechnicianDashboardProps) {
+  return <TechnicianDashboardBoundary><TechnicianDashboardContent {...props} /></TechnicianDashboardBoundary>
 }
 
 class TechnicianDashboardBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
@@ -167,12 +177,15 @@ class TechnicianDashboardBoundary extends Component<{ children: ReactNode }, { m
   }
 }
 
-function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNotificationFocusHandled }: { onSessionExpired: () => void; notificationFocus: TechnicianNotificationFocus; onNotificationFocusHandled?: () => void }) {
+function TechnicianDashboardContent({ onSessionExpired, destination, notificationFocus, onNotificationFocusHandled }: TechnicianDashboardProps) {
+  const dashboard = useRef<HTMLElement>(null)
+  const backToQueueFrame = useRef<number>(0)
   const [actions, setActions] = useState<OperatorAction[]>([])
   const [history, setHistory] = useState<OperatorAction[]>([])
   const [plantOrders, setPlantOrders] = useState<PlantOrderSnapshot>({ total: 0, open: 0, progress: 0, completed: 0, critical: 0, orders: [] })
   const [plantOrderFilter, setPlantOrderFilter] = useState<PlantOrderFilter>(null)
-  const [inspectedPlantOrder, setInspectedPlantOrder] = useState<PlantOrderSummary | null>(null)
+  const [inspectedPlantOrder, setInspectedPlantOrder] = useState<InspectedOrder | null>(null)
+  const inspectionTrigger = useRef<HTMLButtonElement>(null)
   const [unavailableActionId, setUnavailableActionId] = useState<string | null>(null)
   const [selected, setSelected] = useState<OperatorActionDetail | null>(null)
   const [execution, setExecution] = useState<Execution | null>(null)
@@ -217,6 +230,7 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   const [handoffHasPending,setHandoffHasPending]=useState(true)
   const lastNotificationFocus = useRef('')
   const lastOpenedAction = useRef('')
+  const detailTitle = useRef<HTMLHeadingElement>(null)
 
   const loadPlantSnapshot = useCallback(async (): Promise<PlantOrderSnapshot> => {
     const token = getGestorToken()
@@ -227,15 +241,14 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
     })
     const payload = await response.json() as { ok?: boolean; data?: { itens?: Array<Record<string, unknown>>; total?: number } }
     if (!response.ok || !payload.ok) throw new Error('Não foi possível consultar o acompanhamento da planta.')
-    const orders = payload.data?.itens ?? []
-    const statusOf = (order: Record<string, unknown>) => String(order.os_status ?? order.status ?? '').trim().toUpperCase()
+    const orders = (payload.data?.itens ?? []).map(plantOrderSummary)
     return {
       total: Number(payload.data?.total ?? orders.length),
-      open: orders.filter(order => !closedPlantStatuses.has(statusOf(order))).length,
-      progress: orders.filter(order => statusOf(order) === 'IN_PROGRESS').length,
-      completed: orders.filter(order => closedPlantStatuses.has(statusOf(order))).length,
-      critical: orders.filter(order => String(order.prioridade ?? '').trim().toUpperCase() === 'CRITICAL').length,
-      orders: orders.map(plantOrderSummary),
+      open: orders.filter(order => !isClosedPlantOrder(order.status)).length,
+      progress: orders.filter(order => order.status === 'IN_PROGRESS').length,
+      completed: orders.filter(order => isClosedPlantOrder(order.status)).length,
+      critical: orders.filter(isOpenCriticalPlantOrder).length,
+      orders,
     }
   }, [])
 
@@ -304,10 +317,10 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   const visibleActions = showAllActions || actionFilter ? prioritizedActions : prioritizedActions.slice(0, 8)
   const visibleHistory = showAllHistory ? history : history.slice(0, 5)
   const visiblePlantOrders = useMemo(() => plantOrders.orders.filter((order) => {
-    if (plantOrderFilter === 'OPEN') return !closedPlantStatuses.has(order.status)
+    if (plantOrderFilter === 'OPEN') return !isClosedPlantOrder(order.status)
     if (plantOrderFilter === 'IN_PROGRESS') return order.status === 'IN_PROGRESS'
-    if (plantOrderFilter === 'COMPLETED') return closedPlantStatuses.has(order.status)
-    if (plantOrderFilter === 'CRITICAL') return order.priority === 'CRITICAL'
+    if (plantOrderFilter === 'COMPLETED') return isClosedPlantOrder(order.status)
+    if (plantOrderFilter === 'CRITICAL') return isOpenCriticalPlantOrder(order)
     return true
   }), [plantOrders.orders, plantOrderFilter])
 
@@ -321,6 +334,50 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   }, setBusy, setError, setExecution), [])
 
   useEffect(() => () => detailLoader.clear(), [detailLoader])
+
+  useLayoutEffect(() => {
+    if (!destination) return
+    detailLoader.clear()
+    setBusy(false)
+    setError('')
+    setSelected(null)
+    setExecution(null)
+    setBlockers([])
+    setPlantOrderFilter(null)
+    setInspectedPlantOrder(null)
+    setActionFilter(null)
+    const frame = window.requestAnimationFrame(() => {
+      const root = dashboard.current
+      if (destination.area === 'panel') {
+        root?.closest('.app-content')?.scrollTo({ top: 0, behavior: 'instant' })
+      } else {
+        const id = destination.area === 'history' ? 'technician-history' : 'technician-actions'
+        root?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [destination, detailLoader])
+
+  useEffect(() => () => window.cancelAnimationFrame(backToQueueFrame.current), [])
+
+  function backToQueue() {
+    detailLoader.clear()
+    setBusy(false)
+    setSelected(null)
+    setExecution(null)
+    setBlockers([])
+    backToQueueFrame.current = window.requestAnimationFrame(() => {
+      dashboard.current?.querySelector('#technician-actions')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
+  }
+
+  const selectedActionId = selected?.id
+  useEffect(() => {
+    if (!selectedActionId) return
+    const title = detailTitle.current
+    title?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    title?.focus({ preventScroll: true })
+  }, [selectedActionId])
 
   async function open(actionId: string) {
     setUnavailableActionId(null)
@@ -603,7 +660,7 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
     }
     return [...groups.entries()]
   }, [items])
-  return <section className="technician-dashboard" aria-busy={loading || busy}>
+  return <section className="technician-dashboard" ref={dashboard} aria-busy={loading || busy}>
     <header className="technician-dashboard__heading"><div><span className="technician-dashboard__eyebrow">CENTRAL DE EXECUÇÃO</span><h1>Painel do técnico</h1><p>Prioridades, execução e histórico da manutenção.</p></div><div className="technician-dashboard__heading-actions"><span className="technician-dashboard__queue-count">{actions.length} disponível(is)</span><button type="button" onClick={() => void reload()} disabled={loading || busy}>{loading ? 'Atualizando…' : 'Atualizar'}</button></div></header>
     {error && <p className="technician-dashboard__error" role="alert">{error}</p>}
     <div className="technician-dashboard__metrics" aria-label="Indicadores da planta"><Metric label="OS abertas" value={plantOrders.open} active={plantOrderFilter === 'OPEN'} onClick={() => openPlantOrders('OPEN')} /><Metric label="Em execução" value={plantOrders.progress} active={plantOrderFilter === 'IN_PROGRESS'} onClick={() => openPlantOrders('IN_PROGRESS')} /><Metric label="Concluídas" value={plantOrders.completed} tone="success" active={plantOrderFilter === 'COMPLETED'} onClick={() => openPlantOrders('COMPLETED')} /><Metric label="Críticas" value={plantOrders.critical} tone="danger" active={plantOrderFilter === 'CRITICAL'} onClick={() => openPlantOrders('CRITICAL')} /></div>
@@ -619,7 +676,10 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
         <div className="technician-dashboard__list">
           {visiblePlantOrders.map(order => (
             <button type="button" className="technician-action technician-action--plant" key={order.id}
-              aria-haspopup="dialog" onClick={() => setInspectedPlantOrder(order)}>
+              aria-haspopup="dialog" onClick={event => {
+                inspectionTrigger.current = event.currentTarget
+                setInspectedPlantOrder({ order })
+              }}>
               <span className="technician-action__top"><strong>{order.code}</strong><em>{workLabels[order.status] ?? 'Situação não informada'}</em></span>
               <strong>{order.title}</strong>
               <span>{order.asset}</span>
@@ -629,7 +689,10 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
         </div>
       )}
     </section> : null}
-    {inspectedPlantOrder ? <PlantOrderDialog order={inspectedPlantOrder} onClose={() => setInspectedPlantOrder(null)} /> : null}
+    {inspectedPlantOrder ? <PlantOrderDialog {...inspectedPlantOrder} onClose={() => {
+      setInspectedPlantOrder(null)
+      inspectionTrigger.current?.focus({ preventScroll: true })
+    }} /> : null}
     {!selected ? <>
       <section className="technician-dashboard__panel technician-dashboard__next-action" aria-label="Próxima ação recomendada">
         <div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">PRÓXIMA AÇÃO</span><h2>{nextAction ? 'Comece por aqui' : 'Fila em dia'}</h2></div>{nextAction ? <span>{label(nextAction.prioridade)}</span> : null}</div>
@@ -637,14 +700,49 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
       </section>
 
       <section className="technician-dashboard__panel" id="technician-actions"><div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">FILA DE EXECUÇÃO</span><h2>{actionFilter ? 'Ordens filtradas' : 'Ordens disponíveis'}</h2></div><span>{filteredActions.length} disponível(is)</span></div>{actionFilter ? <button type="button" className="technician-dashboard__clear-filter" onClick={() => setActionFilter(null)}>Limpar filtro</button> : null}{loading ? <p>Carregando suas ações…</p> : actions.length === 0 ? <p>Não há ordens disponíveis para você.</p> : filteredActions.length === 0 ? <p>Nenhuma ordem corresponde a este filtro.</p> : <><div className="technician-dashboard__list">{visibleActions.map(action => { const schedule = scheduleIndicator(action.programada_para, null, action.status); return <button type="button" className="technician-action" onClick={() => void open(action.id)} key={action.id}><span className="technician-action__top"><strong>{action.ordem_codigo}</strong><em>{label(action.prioridade)}</em></span><strong>{action.titulo}</strong><span>{[action.ativo_tag, action.ativo_nome].filter(Boolean).join(' · ')}</span><small>{[action.setor_nome, action.linha_nome, label(action.tipo)].filter(Boolean).join(' · ')} · {date(action.programada_para)}</small><span className={`technician-schedule-indicator technician-schedule-indicator--${schedule.tone}`}>{schedule.label}</span></button> })}</div>{!actionFilter && prioritizedActions.length > visibleActions.length ? <button type="button" className="technician-dashboard__clear-filter" onClick={() => setShowAllActions(true)}>Mostrar as demais {prioritizedActions.length - visibleActions.length} OS</button> : null}</>}</section>
-      <section className="technician-dashboard__panel technician-dashboard__history" id="technician-history" aria-labelledby="technician-history-title"><div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">HISTÓRICO</span><h2 id="technician-history-title">Últimas execuções concluídas</h2></div><span>{history.length} recente(s)</span></div>{loading ? <p>Carregando histórico…</p> : history.length === 0 ? <p>Nenhuma execução concluída foi encontrada para este técnico.</p> : <><div className="technician-dashboard__list">{visibleHistory.map(action => <article className="technician-action technician-action--completed" key={action.id}><span className="technician-action__top"><strong>{action.ordem_codigo}</strong><em>Concluída</em></span><strong>{action.titulo}</strong><span>{[action.ativo_tag, action.ativo_nome].filter(Boolean).join(' · ')}</span><small>{[action.setor_nome, action.linha_nome, label(action.tipo)].filter(Boolean).join(' · ')} · Concluída em {date(action.concluida_em)}</small></article>)}</div>{history.length > visibleHistory.length ? <button type="button" className="technician-dashboard__clear-filter" onClick={() => setShowAllHistory(true)}>Ver histórico completo</button> : null}</>}</section>
+      <section className="technician-dashboard__panel technician-dashboard__history" id="technician-history" aria-labelledby="technician-history-title">
+        <div className="technician-dashboard__panel-heading">
+          <div><span className="pcm-section-kicker">HISTÓRICO</span><h2 id="technician-history-title">Últimas execuções concluídas</h2></div>
+          <span>{history.length} recente(s)</span>
+        </div>
+        {loading ? <p>Carregando histórico…</p> : history.length === 0 ? <p>Nenhuma execução concluída foi encontrada para este técnico.</p> : <>
+          <div className="technician-dashboard__list">
+            {visibleHistory.map(action => (
+              <button type="button" className="technician-action technician-action--completed technician-action--plant" key={action.id}
+                aria-haspopup="dialog" onClick={event => {
+                  inspectionTrigger.current = event.currentTarget
+                  setInspectedPlantOrder({
+                    order: {
+                      id: action.ordem_id,
+                      code: action.ordem_codigo,
+                      title: action.titulo,
+                      asset: [action.ativo_tag, action.ativo_nome].filter(Boolean).join(' · ') || 'Equipamento não informado',
+                      status: 'COMPLETED',
+                      priority: action.prioridade,
+                      responsible: '',
+                    },
+                    historyAction: action,
+                  })
+                }}>
+                <span className="technician-action__top"><strong>{action.ordem_codigo}</strong><em>Concluída</em></span>
+                <strong>{action.titulo}</strong>
+                <span>{[action.ativo_tag, action.ativo_nome].filter(Boolean).join(' · ')}</span>
+                <small>{[action.setor_nome, action.linha_nome, label(action.tipo)].filter(Boolean).join(' · ')} · Concluída em {date(action.concluida_em)}</small>
+              </button>
+            ))}
+          </div>
+          {history.length > visibleHistory.length ? <button type="button" className="technician-dashboard__clear-filter" onClick={() => setShowAllHistory(true)}>Ver histórico completo</button> : null}
+        </>}
+      </section>
     </> : <section className="technician-dashboard__detail">
-      {canClaimSelected ? <section className="technician-dashboard__panel"><span className="pcm-section-kicker">FILA DISPONÍVEL</span><h2>Assumir OS</h2><p>O primeiro técnico elegível que assumir será o principal. A execução começa em uma etapa separada.</p><button type="button" onClick={() => void claim()} disabled={busy}>{busy ? 'Assumindo…' : 'Assumir OS'}</button></section> : null}
+      <button type="button" className="technician-dashboard__back" onClick={backToQueue}>← Voltar para minhas ordens</button>
+      <div className="technician-dashboard__panel"><div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">{selected.ordem_codigo}</span><h2 ref={detailTitle} tabIndex={-1}>{selected.titulo}</h2></div><span>{label(selected.status)}</span></div>{canClaimSelected ? <div>
+        <button type="button" onClick={() => void claim()} disabled={busy}>{busy ? 'Assumindo…' : 'Assumir OS'}</button>
+        <p>O primeiro técnico elegível que assumir será o principal. A execução começa em uma etapa separada.</p>
+      </div> : null}<p>{selected.descricao}</p>{selectedSchedule ? <div className={`technician-schedule-summary technician-schedule-summary--${selectedSchedule.tone}`}><strong>{selectedSchedule.label}</strong><span>{selectedSchedule.description}</span></div> : null}<dl className="technician-dashboard__facts"><Fact label="Equipamento" value={[selected.ativo_tag, selected.ativo_nome].filter(Boolean).join(' · ')} /><Fact label="Setor" value={[selected.setor_tag, selected.setor_nome].filter(Boolean).join(' · ')} /><Fact label="Linha" value={[selected.linha_tag, selected.linha_nome].filter(Boolean).join(' · ')} /><Fact label="Componente" value={[selected.componente_tag, selected.componente_nome].filter(Boolean).join(' · ')} /><Fact label="Prioridade" value={label(selected.prioridade)} /><Fact label="Tipo" value={label(selected.tipo)} /><Fact label="Modo" value={label(selected.modo_execucao)} /><Fact label="Programação" value={date(selected.programada_para)} /><Fact label="Tempo em aberto" value={elapsed(selected.gerada_em)} /></dl></div>
       <section className="technician-dashboard__panel"><span className="pcm-section-kicker">EQUIPE DA OS</span><h2>Participantes</h2>{participants.length === 0 ? <p>Nenhum colaborador foi convidado.</p> : <ul>{participants.map(participant => <li key={participant.id}><strong>{participant.nome}</strong> · {participant.papel === 'PRIMARY' ? 'Principal' : 'Colaborador'} · {label(participant.status)} · trabalhado {duration(participant.worked_seconds)}{participant.sou_destinatario && participant.status === 'INVITED' ? <span> <button type="button" disabled={busy} onClick={() => void answerInvite(participant, true)}>Aceitar</button> <button type="button" disabled={busy} onClick={() => void answerInvite(participant, false)}>Recusar</button></span> : null}</li>)}</ul>}{selected.papel_na_equipe === 'PRINCIPAL' ? <div className="technician-dashboard__report"><p><strong>Antes de concluir:</strong> convide cada técnico que participou. O técnico convidado precisa aceitar o convite para constar oficialmente no histórico e nos tempos da OS.</p><label>Convidar técnico elegível<select value={inviteUserId} onChange={event => setInviteUserId(event.target.value)} disabled={busy}><option value="">Selecione um técnico</option>{eligibleSupportTechnicians.filter(technician => !participants.some(participant => participant.user_id === technician.id)).map(technician => <option value={technician.id} key={technician.id}>{technician.nome}{technician.matricula ? ` · ${technician.matricula}` : ''}</option>)}</select></label><button type="button" onClick={() => void invite()} disabled={busy || !inviteUserId}>Convidar colaborador</button></div> : null}{selected.papel_na_equipe === 'PRINCIPAL' && execution?.status === 'PAUSED' ? <div className="technician-dashboard__report"><h3>Transferir OS pausada</h3><p>A execução e seu histórico serão mantidos. O técnico escolhido passa a ser o responsável e recebe um aviso na caixa de entrada.</p><label>Novo técnico responsável<select value={transferUserId} onChange={event => setTransferUserId(event.target.value)} disabled={busy}><option value="">Selecione um técnico</option>{eligibleSupportTechnicians.filter(technician => technician.id !== execution.operador_id).map(technician => <option value={technician.id} key={technician.id}>{technician.nome}{technician.matricula ? ` · ${technician.matricula}` : ''}</option>)}</select></label><label>Motivo da transferência<textarea value={transferReason} onChange={event => setTransferReason(event.target.value)} maxLength={500} disabled={busy} /></label><button type="button" onClick={() => void transferPausedAction()} disabled={busy || !transferUserId || transferReason.trim().length < 3}>{busy ? 'Transferindo…' : 'Transferir para o técnico'}</button></div> : null}{execution && execution.status === 'IN_PROGRESS' && myParticipation?.status !== 'INVITED' ? <div className="technician-dashboard__report"><p>Minha sessão: {myParticipation?.session_status === 'WORKING' ? 'Trabalhando' : 'Pausada'} · {duration(myParticipation?.worked_seconds)}</p>{myParticipation?.session_status === 'WORKING' ? <><label>Motivo para pausar minha sessão<input value={pauseReason} onChange={event => setPauseReason(event.target.value)} maxLength={500} /></label><button type="button" disabled={busy || pauseReason.trim().length < 3} onClick={() => void updateParticipantSession('pause')}>Pausar meu trabalho</button><button type="button" disabled={busy} onClick={() => void updateParticipantSession('end')}>Encerrar meu trabalho</button></> : <button type="button" disabled={busy} onClick={() => void updateParticipantSession('start')}>Iniciar/retomar meu trabalho</button>}</div> : null}</section>
       {execution ? <section className="technician-dashboard__panel"><span className="pcm-section-kicker">PEÇAS PENDENTES</span><h2>Falta de peça</h2><p>Registrar uma pendência não pausa a OS nem movimenta estoque. Se ainda houver trabalho possível, a equipe pode continuar.</p>{execution.part_shortages?.length?<ul>{execution.part_shortages.map(shortage=><li key={shortage.id}><strong>{shortage.codigo_peca||'Peça sem código'}</strong> · {shortage.descricao} · {shortage.quantidade} {shortage.unidade} · {shortage.impeditiva?'Impeditiva':'Não impeditiva'} · {label(shortage.status)}{shortage.evidence_url?<a href={shortage.evidence_url} target="_blank" rel="noreferrer"> · Abrir foto</a>:null}{shortage.justificativa?` · ${shortage.justificativa}`:''}</li>)}</ul>:<p>Nenhuma falta de peça registrada nesta OS.</p>}{execution.status==='IN_PROGRESS' && myParticipation?.session_status==='WORKING'?<div className="technician-dashboard__report"><label>Código da peça (opcional)<input value={shortageCode} maxLength={120} onChange={event=>setShortageCode(event.target.value)} disabled={busy}/></label><label>Descrição<input value={shortageDescription} maxLength={500} onChange={event=>setShortageDescription(event.target.value)} disabled={busy}/></label><label>Quantidade necessária<input type="number" min="0.0001" step="0.0001" value={shortageQuantity} onChange={event=>setShortageQuantity(event.target.value)} disabled={busy}/></label><label>Unidade<input value={shortageUnit} maxLength={40} onChange={event=>setShortageUnit(event.target.value)} disabled={busy}/></label><label>Observação<input value={shortageObservation} maxLength={2000} onChange={event=>setShortageObservation(event.target.value)} disabled={busy}/></label><label><input type="checkbox" checked={shortageBlocking} onChange={event=>setShortageBlocking(event.target.checked)} disabled={busy}/> Impede concluir enquanto não tratada</label><label>Foto opcional<input type="file" accept="image/*" capture="environment" onChange={event=>setShortagePhoto(event.target.files?.[0]??null)} disabled={busy}/></label><button type="button" onClick={()=>void reportPartShortage()} disabled={busy}>{busy?'Registrando…':'Registrar falta de peça'}</button></div>:null}</section>:null}
       {execution?.status==='IN_PROGRESS' && myParticipation?.session_status==='WORKING'?<section className="technician-dashboard__panel"><span className="pcm-section-kicker">PASSAGEM DE TURNO</span><h2>Encerrar meu turno</h2><p>Somente sua sessão será encerrada. Se você for o último em atividade e houver trabalho pendente, a OS será pausada para continuidade no próximo turno.</p><label>Condição do equipamento<textarea value={handoffCondition} maxLength={2000} onChange={event=>setHandoffCondition(event.target.value)} disabled={busy}/></label><label>Atividades/trabalho pendente<textarea value={handoffPending} maxLength={4000} onChange={event=>setHandoffPending(event.target.value)} disabled={busy}/></label><label>Próximo passo recomendado<textarea value={handoffNextStep} maxLength={2000} onChange={event=>setHandoffNextStep(event.target.value)} disabled={busy}/></label><label><input type="checkbox" checked={handoffHasPending} onChange={event=>setHandoffHasPending(event.target.checked)} disabled={busy}/> Ainda há trabalho pendente</label><button type="button" onClick={()=>void submitShiftHandoff()} disabled={busy||handoffCondition.trim().length<3||!handoffPending.trim()||handoffNextStep.trim().length<3}>{busy?'Registrando…':'Encerrar meu turno'}</button>{execution.shift_handoffs?.length?<ul>{execution.shift_handoffs.map(handoff=><li key={handoff.id}>{handoff.tecnico} · {date(handoff.registrado_em)} · próximo passo: {handoff.proximo_passo}</li>)}</ul>:null}</section>:null}
-      <button type="button" className="technician-dashboard__back" onClick={() => { detailLoader.clear(); setBusy(false); setSelected(null); setExecution(null); setBlockers([]) }}>← Voltar para minhas ordens</button>
-      <div className="technician-dashboard__panel"><div className="technician-dashboard__panel-heading"><div><span className="pcm-section-kicker">{selected.ordem_codigo}</span><h2>{selected.titulo}</h2></div><span>{label(selected.status)}</span></div><p>{selected.descricao}</p>{selectedSchedule ? <div className={`technician-schedule-summary technician-schedule-summary--${selectedSchedule.tone}`}><strong>{selectedSchedule.label}</strong><span>{selectedSchedule.description}</span></div> : null}<dl className="technician-dashboard__facts"><Fact label="Equipamento" value={[selected.ativo_tag, selected.ativo_nome].filter(Boolean).join(' · ')} /><Fact label="Setor" value={[selected.setor_tag, selected.setor_nome].filter(Boolean).join(' · ')} /><Fact label="Linha" value={[selected.linha_tag, selected.linha_nome].filter(Boolean).join(' · ')} /><Fact label="Componente" value={[selected.componente_tag, selected.componente_nome].filter(Boolean).join(' · ')} /><Fact label="Prioridade" value={label(selected.prioridade)} /><Fact label="Tipo" value={label(selected.tipo)} /><Fact label="Modo" value={label(selected.modo_execucao)} /><Fact label="Programação" value={date(selected.programada_para)} /><Fact label="Tempo em aberto" value={elapsed(selected.gerada_em)} /></dl></div>
       <section className="technician-dashboard__panel"><span className="pcm-section-kicker">MELHORIA</span><h2>Sugerir melhoria ao PCM</h2><p>Registre a oportunidade sem criar uma OS diretamente. O PCM fará a avaliação.</p><div className="technician-dashboard__report"><label>Categoria<select value={improvementCategory} disabled={busy} onChange={event => setImprovementCategory(event.target.value as ImprovementCategory)}><option value="MODIFICATION">Modificação</option><option value="MANUFACTURE">Fabricação</option><option value="INSTALLATION">Instalação</option><option value="ADEQUACY">Adequação</option><option value="OTHER">Outra</option></select></label><label>Sugestão<textarea value={improvementSuggestion} maxLength={4000} onChange={event => setImprovementSuggestion(event.target.value)} /></label><label>Motivo<textarea value={improvementReason} maxLength={4000} onChange={event => setImprovementReason(event.target.value)} /></label></div><button type="button" disabled={busy || improvementSuggestion.trim().length < 3 || improvementReason.trim().length < 3} onClick={() => void requestImprovement()}>Enviar solicitação ao PCM</button>{improvementNotice ? <p role="status">{improvementNotice}</p> : null}</section>
       {isSupportTechnician ? <><section className="technician-dashboard__panel"><span className="pcm-section-kicker">EQUIPE DE APOIO</span><h2>OS acompanhada em equipe</h2><p>Você foi atribuído como apoio. Consulte o checklist e o andamento desta OS; o técnico líder registra a execução e realiza a conclusão.</p></section><section className="technician-dashboard__panel"><span className="pcm-section-kicker">CHECKLIST</span><h2>{selected.checklist_nome}</h2><p>{items.length} etapa(s) disponível(is) para acompanhamento.</p><ol>{items.map(item => <li key={item.id}><strong>{item.sequencia}. {item.titulo}</strong>{item.instrucao ? <span> — {item.instrucao}</span> : null}</li>)}</ol></section></> : selected.status === 'BLOCKED' && execution?.status !== 'PAUSED' ? <section className="technician-dashboard__panel"><h2>Ação bloqueada</h2><p>Esta ação não está disponível para início. Consulte o PCM para tratar o bloqueio.</p></section> : execution?.status === 'COMPLETED' ? <section className="technician-dashboard__panel"><span className="pcm-section-kicker">CONCLUÍDA</span><h2>Execução concluída</h2><p>A execução foi concluída e não aceita novas respostas, evidências ou finalização.</p><dl className="technician-dashboard__facts"><Fact label="Técnico principal" value={execution.operador_nome} /><Fact label="Técnicos auxiliares" value={execution.tecnicos_auxiliares?.map(technician => technician.nome).join(' · ') || 'Nenhum'} /><Fact label="Iniciada em" value={date(execution.iniciada_em)} /><Fact label="Finalizada em" value={date(execution.concluida_em)} /><Fact label="Tempo líquido" value={duration(execution.duracao_segundos)} /><Fact label="Pausas descontadas" value={duration(execution.segundos_pausados)} /></dl></section> : !execution || execution.status === 'OPEN' ? (canStartSelected ? <section className="technician-dashboard__panel"><h2>Iniciar execução</h2><p>Informe a condição da parada antes de iniciar.</p><div className="technician-dashboard__modes">{(Object.keys(stopModeLabels) as StopMode[]).map(value => <label key={value}><input type="radio" checked={mode === value} onChange={() => setMode(value)} name="stop-mode" /> {stopModeLabels[value]}</label>)}</div><button type="button" onClick={() => void start()} disabled={busy}>Iniciar execução</button></section> : null) : execution.status === 'PAUSED' ? <section className="technician-dashboard__panel"><span className="pcm-section-kicker">EXECUÇÃO PAUSADA</span><h2>O cronômetro está parado</h2><p>{execution.observacao || 'A execução está temporariamente pausada. Retome quando o trabalho puder continuar.'}</p><p>O período de pausa não será considerado no tempo de execução da OS.</p><button type="button" onClick={() => void resume()} disabled={busy}>{busy ? 'Retomando…' : 'Retomar execução'}</button></section> : <>
         <section className="technician-dashboard__panel"><span className="pcm-section-kicker">CONTROLE DE TEMPO</span><h2>Execução em andamento</h2><p>O tempo líquido da OS está sendo contabilizado. Se precisar interromper o trabalho, registre o motivo abaixo.</p><label>Motivo operacional<select value={pauseReasonCode} onChange={event => setPauseReasonCode(event.target.value)} disabled={busy}><option value="SUPER_URGENCIA">Super Urgência</option><option value="AGUARDANDO_PECA">Aguardando peça</option><option value="AGUARDANDO_PRODUCAO">Aguardando produção</option><option value="AGUARDANDO_TERCEIRO">Aguardando terceiro</option><option value="CONTINUIDADE_PROXIMO_TURNO">Continuidade no próximo turno</option><option value="DIAGNOSTICO_PENDENTE">Diagnóstico pendente</option><option value="OUTRO">Outro</option></select></label><label className="technician-dashboard__pause"><span>Detalhe da pausa</span><textarea value={pauseReason} onChange={event => setPauseReason(event.target.value)} placeholder="Descreva o motivo da interrupção" maxLength={500} /></label><button type="button" className="technician-dashboard__pause-button" onClick={() => void pause()} disabled={busy || pauseReason.trim().length < 3}>{busy ? 'Pausando…' : 'Pausar execução'}</button></section>
@@ -667,13 +765,26 @@ function TechnicianDashboardContent({ onSessionExpired, notificationFocus, onNot
   </section>
 }
 
-function PlantOrderDialog({ order, onClose }: { order: PlantOrderSummary; onClose: () => void }) {
+type SharedOrderDetail = {
+  descricao?: string
+  status?: string
+  execucoes?: Array<{ executor?: string; status: string }>
+  assinaturas?: Array<{ area?: string | null; perfil?: string | null; nome?: string; significado?: string; data?: string }>
+}
+
+function PlantOrderDialog({ order, historyAction, onClose }: InspectedOrder & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [detail, setDetail] = useState<{ descricao?: string; status?: string; execucoes?: { executor?: string; status: string }[] } | null>(null)
+  const [detail, setDetail] = useState<SharedOrderDetail | null>(null)
+  const [record, setRecord] = useState<Execution | null>(null)
+  const [recordLoading, setRecordLoading] = useState(Boolean(historyAction))
+  const [recordError, setRecordError] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
     dialog.current?.showModal()
+  }, [])
+
+  useEffect(() => {
     const request = new AbortController()
     const apiUrl = getApiUrl().replace(/\/+$/, '').replace(/\/v1$/, '')
     void fetch(`${apiUrl}/v1/shared/orders/${encodeURIComponent(order.id)}`, {
@@ -691,10 +802,30 @@ function PlantOrderDialog({ order, onClose }: { order: PlantOrderSummary; onClos
     return () => request.abort()
   }, [order.id])
 
+  useEffect(() => {
+    if (!historyAction) return
+    const request = new AbortController()
+    void getOperatorAction(historyAction.id, request.signal).then(({ acao, execucao }) => {
+      if (request.signal.aborted) return
+      if (acao.ordem_id === order.id && execucao &&
+          (!historyAction.execucao_id || execucao.id === historyAction.execucao_id)) {
+        setRecord(execucao)
+      }
+    }).catch(() => {
+      if (!request.signal.aborted) setRecordError('O registro da execução não está disponível na sua sessão.')
+    }).finally(() => {
+      if (!request.signal.aborted) setRecordLoading(false)
+    })
+    return () => request.abort()
+  }, [historyAction, order.id])
+
   const status = detail?.status ?? order.status
-  const responsible = detail?.execucoes?.find(execution =>
+  const responsible = record?.operador_nome || detail?.execucoes?.find(execution =>
     ['OPEN', 'IN_PROGRESS', 'PAUSED', 'BLOCKED'].includes(execution.status)
   )?.executor || order.responsible
+  const qualitySignatures = detail?.assinaturas?.filter(signature =>
+    ['QUALITY', 'QUALIDADE'].includes((signature.area || signature.perfil || '').trim().toUpperCase()),
+  ) ?? []
 
   return (
     <dialog ref={dialog} className="technician-dashboard__panel technician-plant-order-dialog"
@@ -714,6 +845,40 @@ function PlantOrderDialog({ order, onClose }: { order: PlantOrderSummary; onClos
       {error ? <p role="alert">{error}</p> : detail ? (
         <><h3>Descrição</h3><p>{detail.descricao || 'Descrição não informada.'}</p></>
       ) : <p role="status">Carregando detalhes…</p>}
+      {historyAction ? (
+        <section aria-label="Execução registrada">
+          <h3>Serviço executado</h3>
+          <p>Concluído em {date(record?.concluida_em ?? historyAction.concluida_em)}</p>
+          {recordLoading ? <p role="status">Carregando execução…</p> : null}
+          {recordError ? <p role="alert">{recordError}</p> : null}
+          {!recordLoading && !recordError && !record ? <p>Registro da execução indisponível.</p> : null}
+          {record?.resultado ? <p><strong>Resultado:</strong> {record.resultado}</p> : null}
+          {record?.observacao ? <p><strong>Observação:</strong> {record.observacao}</p> : null}
+          {record?.itens.length ? <>
+            <h3>Checklist</h3>
+            <ol>
+              {record.itens.map(item => (
+                <li key={item.id}>
+                  <strong>{item.titulo}</strong>
+                  <p>{item.resposta_numero != null
+                    ? [item.resposta_numero, item.unidade].filter(value => value != null).join(' ')
+                    : itemText(item) || 'Sem resposta registrada'}</p>
+                  {item.observacao ? <p>{item.observacao}</p> : null}
+                </li>
+              ))}
+            </ol>
+          </> : null}
+          {qualitySignatures.length ? <>
+            <h3>Validação da Qualidade</h3>
+            <ul>{qualitySignatures.map((signature, index) => (
+              <li key={`${signature.data ?? ''}-${signature.nome ?? ''}-${index}`}>
+                {[signature.nome, signature.data ? date(signature.data) : null].filter(Boolean).join(' · ')}
+                {signature.significado ? <p>{signature.significado}</p> : null}
+              </li>
+            ))}</ul>
+          </> : null}
+        </section>
+      ) : null}
     </dialog>
   )
 }

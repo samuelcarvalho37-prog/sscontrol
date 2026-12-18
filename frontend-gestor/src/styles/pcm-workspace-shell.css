@@ -385,6 +385,23 @@ html body .app-shell[data-pcm-workspace="true"] .pcm-loading__dot {
   html body .app-shell[data-pcm-workspace="true"] .pcm-loading__dot { animation: none; }
 }
 @media (max-width: 640px) {
+  html body .app-shell[data-pcm-workspace="true"] > .topbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'identity' 'actions' 'navigation' 'tools';
+  }
+
+  .app-shell[data-pcm-workspace="true"] .topbar__actions,
+  .app-shell[data-pcm-workspace="true"] .pcm-header-navigation {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    flex-wrap: wrap;
+    justify-self: start;
+  }
+
+  .app-shell[data-pcm-workspace="true"] .pcm-header-navigation {
+    gap: 4px;
+  }
+
   html body .app-shell[data-pcm-workspace="true"] .shared-work .shared-work__search { grid-template-columns: 1fr 1fr; }
   html body .app-shell[data-pcm-workspace="true"] .shared-work .shared-work__search label { grid-column: 1 / -1; }
 }

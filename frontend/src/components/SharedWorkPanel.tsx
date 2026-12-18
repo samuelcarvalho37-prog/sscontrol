@@ -8,7 +8,7 @@ import {
   type SharedApi,
   type SharedRow as Row,
 } from "./sharedWorkModel";
-import { QualitySafetyOverview, type QualitySafetyArea } from './QualitySafetyOverview';
+import { ordersForQualityMetric, QualitySafetyOverview, type QualityOrderMetric, type QualitySafetyArea } from './QualitySafetyOverview';
 import { describeOperationalFailure } from '../services/ui/operationalDiagnostic';
 import { permitsAction } from '../services/auth/permissionActions';
 import { ProductionOverview } from './ProductionOverview';
@@ -54,6 +54,7 @@ export function SharedWorkPanel({
     [status, setStatus] = useState<Status>(initialStatus),
     [completedTotal, setCompletedTotal] = useState(0),
     [browsingCompleted, setBrowsingCompleted] = useState(false),
+    [qualityMetric, setQualityMetric] = useState<QualityOrderMetric | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -90,13 +91,15 @@ export function SharedWorkPanel({
       ? 'safety'
       : null;
   const isProduction = profile === 'PRODUCAO';
-  const usesProfileOverview = Boolean(showProfileOverview && !browsingCompleted && (qualitySafetyArea || isProduction) && tab === 'orders');
+  const browsingQualityOrders = browsingCompleted || Boolean(qualityMetric);
+  const visibleItems = qualityMetric ? ordersForQualityMetric(items, qualityMetric) : items;
+  const usesProfileOverview = Boolean(showProfileOverview && !browsingQualityOrders && (qualitySafetyArea || isProduction) && tab === 'orders');
   useEffect(() => {
-    if (browsingCompleted) {
+    if (browsingQualityOrders) {
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: 'start' });
     }
-  }, [browsingCompleted]);
+  }, [browsingQualityOrders]);
   function browseQualityOrders(filter: "ALL" | "OPEN" | "CLOSED" = "ALL") {
     if (filter !== 'CLOSED') {
       onOpenOrders?.(filter);
@@ -309,7 +312,7 @@ export function SharedWorkPanel({
   }
   const row = detail?.row,
     report = row?.relato as
-      | { triagem?: Record<string, unknown>; foto?: string }
+      | { triagem?: Record<string, unknown>; foto?: string; programada_para?: string | null }
       | undefined;
   const observed = Array.isArray(row?.acompanhamentos)
     ? (row.acompanhamentos as Record<string, unknown>[])
@@ -322,17 +325,20 @@ export function SharedWorkPanel({
       {!usesProfileOverview ? <header>
         <div>
           <h1 ref={heading} tabIndex={-1}>
-            {browsingCompleted ? "OS concluídas" : embedded ? "Solicitações" : "Solicitações e manutenção"}
+            {browsingCompleted ? "OS concluídas" : qualityMetric === 'active' ? "OS em acompanhamento" : qualityMetric === 'highPriority' ? "OS de prioridade alta" : embedded ? "Solicitações" : "Solicitações e manutenção"}
           </h1>
           {!embedded ? <p>Consulte os trabalhos e pedidos da sua unidade.</p> : null}
         </div>
-        {browsingCompleted ? (
+        {browsingQualityOrders ? (
           <button type="button" onClick={() => {
-            setItems([]);
-            setLoading(true);
-            setPage(1);
-            setStatus(initialStatus);
-            setBrowsingCompleted(false);
+            if (browsingCompleted) {
+              setItems([]);
+              setLoading(true);
+              setPage(1);
+              setStatus(initialStatus);
+              setBrowsingCompleted(false);
+            }
+            setQualityMetric(null);
           }}>Voltar ao painel</button>
         ) : canRequest && !form ? (
           <button type="button" onClick={() => begin()}>
@@ -384,6 +390,7 @@ export function SharedWorkPanel({
             onOpenQr={onOpenQr}
             onOpenValidations={onOpenValidations}
             onBrowseOrders={qualitySafetyArea === 'quality' ? browseQualityOrders : onOpenOrders}
+            onBrowseMetric={qualitySafetyArea === 'quality' ? setQualityMetric : undefined}
           /> : null}
           {usesProfileOverview && isProduction ? <ProductionOverview
             items={items}
@@ -394,7 +401,7 @@ export function SharedWorkPanel({
             onOpen={(item) => void inspect(item, 'orders')}
             onOpenQr={onOpenQr}
           /> : null}
-          {!usesProfileOverview && !fixedTab && !browsingCompleted ? <nav aria-label="Visões do acompanhamento">
+          {!usesProfileOverview && !fixedTab && !browsingQualityOrders ? <nav aria-label="Visões do acompanhamento">
             {(
               [
                 ["orders", "Ordens de serviço"],
@@ -417,7 +424,7 @@ export function SharedWorkPanel({
               </button>
             ))}
           </nav> : null}
-          {!usesProfileOverview ? <form
+          {!usesProfileOverview && !qualityMetric ? <form
             className="shared-work__search"
             onSubmit={(event) => {
               event.preventDefault();
@@ -462,11 +469,11 @@ export function SharedWorkPanel({
             </p>
           ) : null}
           {!usesProfileOverview && loading ? <p role="status">Consultando…</p> : null}
-          {!usesProfileOverview && !loading && !items.length ? (
+          {!usesProfileOverview && !loading && !visibleItems.length ? (
             <p>Nenhum registro neste filtro ou no seu escopo autorizado.</p>
           ) : null}
           {!usesProfileOverview ? <div className="shared-work__list">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -493,7 +500,7 @@ export function SharedWorkPanel({
               </button>
             ))}
           </div> : null}
-          {!usesProfileOverview ? <footer>
+          {!usesProfileOverview && !qualityMetric ? <footer>
             <button
               type="button"
               disabled={loading || page <= 1}
@@ -572,6 +579,7 @@ export function SharedWorkPanel({
                   ["Responsável designado", row.responsavel],
                   ["Executor", row.executor],
                   ["Criada", date(row.criada_em)],
+                  ["Programação solicitada", date(report?.programada_para)],
                   ["Programada", date(row.programada_para)],
                   ["Liberada", date(row.liberada_em)],
                   ["Início real", date(row.iniciada_em)],
@@ -729,6 +737,7 @@ export function SharedWorkPanel({
                   ) : (
                     <p>Nenhuma execução registrada.</p>
                   )}
+                  {qualitySafetyArea === 'quality' ? <QualityOrderHistory row={row} showRecords={false} /> : null}
                   {(canQuality || canSafety) &&
                   Boolean(row.liberada_em) &&
                   row.status !== "CANCELLED" &&

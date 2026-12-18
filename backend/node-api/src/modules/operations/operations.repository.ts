@@ -639,8 +639,15 @@ export class OperationsRepository {
   ): Promise<OperationsRow | null> {
     const result = await client.query<OperationsRow>(
       `SELECT id,tenant_id,asset_id,component_id,status,treatment_status,request_kind,requested_quality,requested_safety,request_returned,
-              work_order_id,work_order_action_id
-       FROM maintenance.operational_occurrences
+              work_order_id,work_order_action_id,
+              CASE WHEN request_kind IS NOT NULL THEN (
+                SELECT h.payload->>'programada_para'
+                FROM maintenance.history_events h
+                WHERE h.tenant_id=o.tenant_id AND h.payload->>'occurrenceId'=o.id::text
+                  AND h.event_type IN ('OCCURRENCE_REPORTED','SHARED_REQUEST_CORRECTED')
+                ORDER BY h.occurred_at DESC,h.id DESC LIMIT 1
+              ) END AS requested_scheduled_for
+       FROM maintenance.operational_occurrences o
        WHERE id=$1
        FOR UPDATE`,
       [occurrenceId],

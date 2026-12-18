@@ -15,7 +15,7 @@ import { releaseMaintenanceWorkOrder } from '../services/api/maintenanceAssignme
 import { PcmPartShortagesPanel } from './PcmPartShortagesPanel'
 import { PcmDashboardCanvas } from './PcmDashboardCanvas'
 import { formatChartTime, resolveTimeUnit, getChartVolume, getHourlyChartScale, PcmChartColumnGrid, PcmChartDataLabel, PcmChartGridLine, PcmChartLegend, PcmChartPointLabel, usePcmChartPresentation } from './PcmChartPresentation'
-import type { PcmCanvasCategory, PcmCanvasMode, PcmCanvasPalette, PcmCanvasSegmentFilter, PcmCanvasSegments, PcmCanvasWidget } from './PcmDashboardCanvas'
+import type { PcmCanvasCategory, PcmCanvasMode, PcmCanvasPalette, PcmCanvasSegmentFilter, PcmCanvasSegments, PcmCanvasWidget, PcmDashboardTheme } from './PcmDashboardCanvas'
 import type { AdminIntervention } from '../types/interventions'
 import { listAdminEntity } from '../services/api/catalog'
 import type { AdminEntityRecord } from '../types/catalog'
@@ -808,7 +808,7 @@ interface ExecutablePlan {
   recurrenceDays: number | null
 }
 
-export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void }) {
+export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock, dashboardTheme, onThemeChange }: { dashboardTheme: PcmDashboardTheme; onThemeChange: (theme: PcmDashboardTheme) => void; onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void }) {
   const [timeMetric, setTimeMetric] = useState<'MTTR' | 'MTBF'>('MTTR')
   const [days, setDays] = useState('30')
   const [overview, setOverview] = useState(true)
@@ -2119,7 +2119,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>
       {!demoMode && report?.gestao ? <details className="pcm-management-access"><summary>Gestão de custos, metas e recorrência — abrir detalhes e custo-hora</summary><PcmManagementPanel report={report.gestao} onOpenOrder={id=>{void openWorkOrderById(id)}} /></details> : null}
-      <PcmDashboardCanvas categories={pcmCanvasCategories} widgets={pcmCanvasWidgets} segmentFilters={pcmCanvasSegmentFilters} onOpenHistory={onOpenHistory} onPrintCanvas={printPcmCanvas} toolbarContent={<label className="pcm-canvas__period" title="Filtrar indicadores por período"><span>Período</span><select value={days} onChange={event => setDays(event.target.value)} aria-label="Período dos indicadores"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">6 meses</option><option value="365">12 meses</option></select></label>} helpContent={<div className="pcm-canvas__help-content">
+      <PcmDashboardCanvas dashboardTheme={dashboardTheme} onThemeChange={onThemeChange} categories={pcmCanvasCategories} widgets={pcmCanvasWidgets} segmentFilters={pcmCanvasSegmentFilters} onOpenHistory={onOpenHistory} onPrintCanvas={printPcmCanvas} toolbarContent={<label className="pcm-canvas__period" title="Filtrar indicadores por período"><span>Período</span><select value={days} onChange={event => setDays(event.target.value)} aria-label="Período dos indicadores"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">6 meses</option><option value="365">12 meses</option></select></label>} helpContent={<div className="pcm-canvas__help-content">
             <p>Adicione indicadores pelo botão “+”, organize-os arrastando os cartões e use o botão direito em cada cartão para personalizar a aparência e os filtros próprios. Salve o layout para reutilizar sua organização.</p>
             <p>
               Os totais atuais incluem todos os registros abertos dos ativos ativos. O período selecionado

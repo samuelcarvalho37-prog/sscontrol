@@ -2,6 +2,7 @@ import { workLabels as labels, workText as text, type SharedRow as Row } from '.
 import './QualitySafetyOverview.css'
 
 export type QualitySafetyArea = 'quality' | 'safety'
+export type QualityOrderMetric = 'active' | 'highPriority'
 
 type Props = {
   area: QualitySafetyArea
@@ -15,6 +16,7 @@ type Props = {
   onOpenValidations?: () => void
   onOpenQr?: () => void
   onBrowseOrders?: (status?: 'ALL' | 'OPEN' | 'CLOSED') => void
+  onBrowseMetric?: (metric: QualityOrderMetric) => void
 }
 
 const CLOSED = new Set(['COMPLETED', 'RESOLVED', 'CLOSED'])
@@ -29,6 +31,12 @@ function metricLabel(state: string): string {
   return labels[state] ?? text(state)
 }
 
+export function ordersForQualityMetric(items: Row[], metric: QualityOrderMetric) {
+  return items.filter(item => metric === 'active'
+    ? ACTIVE.has(stateOf(item))
+    : !CLOSED.has(stateOf(item)) && ['CRITICAL', 'HIGH'].includes(String(item.prioridade)))
+}
+
 export function QualitySafetyOverview({
   area,
   items,
@@ -41,6 +49,7 @@ export function QualitySafetyOverview({
   onOpenValidations,
   onOpenQr,
   onBrowseOrders,
+  onBrowseMetric,
 }: Props) {
   const isQuality = area === 'quality'
   const noun = isQuality ? 'Qualidade' : 'Segurança'
@@ -49,10 +58,9 @@ export function QualitySafetyOverview({
     ? 'Centralize inspeções, liberações e acompanhamento de processos.'
     : 'Acompanhe riscos, liberações e controles críticos da operação.'
   const review = items.filter(item => REVIEW.has(stateOf(item))).length
-  const active = items.filter(item => ACTIVE.has(stateOf(item))).length
+  const active = ordersForQualityMetric(items, 'active').length
   const completed = completedTotal ?? items.filter(item => CLOSED.has(stateOf(item))).length
-  // Alertas operacionais não incluem itens já finalizados.
-  const alerts = items.filter(item => !CLOSED.has(stateOf(item)) && ['CRITICAL', 'HIGH'].includes(String(item.prioridade))).length
+  const alerts = ordersForQualityMetric(items, 'highPriority').length
   const queue = items.filter(item => !CLOSED.has(stateOf(item))).slice(0, 3)
 
   return (
@@ -74,9 +82,9 @@ export function QualitySafetyOverview({
 
       <div className="quality-safety-overview__metrics" aria-label="Indicadores do escopo consultado">
         <button type="button" className="quality-safety-overview__metric" onClick={onOpenValidations ?? (() => onBrowseOrders?.('OPEN'))} aria-label="Abrir validações pendentes"><span>VALIDAÇÕES PENDENTES</span><strong>{review}</strong><small>no escopo atual</small></button>
-        <button type="button" className="quality-safety-overview__metric" onClick={() => onBrowseOrders?.('OPEN')} aria-label="Abrir ordens em acompanhamento"><span>EM ACOMPANHAMENTO</span><strong>{active}</strong><small>ordens ativas</small></button>
+        <button type="button" className="quality-safety-overview__metric" onClick={() => onBrowseMetric ? onBrowseMetric('active') : onBrowseOrders?.('OPEN')} aria-label="Abrir ordens em acompanhamento"><span>EM ACOMPANHAMENTO</span><strong>{active}</strong><small>ordens ativas</small></button>
         <button type="button" className="quality-safety-overview__metric" onClick={() => onBrowseOrders?.('CLOSED')} aria-label="Abrir ordens concluídas"><span>CONCLUÍDAS</span><strong>{completed}</strong><small>na consulta atual</small></button>
-        <button type="button" className="quality-safety-overview__metric" onClick={() => onBrowseOrders?.('OPEN')} aria-label="Abrir ordens de prioridade alta"><span>PRIORIDADE ALTA</span><strong>{alerts}</strong><small>itens para atenção</small></button>
+        <button type="button" className="quality-safety-overview__metric" onClick={() => onBrowseMetric ? onBrowseMetric('highPriority') : onBrowseOrders?.('OPEN')} aria-label="Abrir ordens de prioridade alta"><span>PRIORIDADE ALTA</span><strong>{alerts}</strong><small>itens para atenção</small></button>
       </div>
 
       <div className="quality-safety-overview__content">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { awaitsPostInterventionCompletion } from '../components/postInterventionPolicy'
 import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 import { ActionReviewDialog } from '../components/ActionReviewDialog'
@@ -203,6 +203,15 @@ export function GestorDecisionWorkspace({
   const [priority, setPriority] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showReports, setShowReports] = useState(false)
+  const [reportSearch, setReportSearch] = useState('')
+  const workspaceRef = useRef<HTMLElement>(null)
+  const revealWorkspaceOnToggle = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!revealWorkspaceOnToggle.current) return
+    revealWorkspaceOnToggle.current = false
+    workspaceRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [showReports])
   const [reportPeriod, setReportPeriod] = useState('ALL')
   const [reportSigner, setReportSigner] = useState('')
   const [reportStatus, setReportStatus] = useState('')
@@ -433,11 +442,11 @@ export function GestorDecisionWorkspace({
       if (reportSigner && report.assinante !== reportSigner) return false
       if (reportStatus && upper(report.status) !== reportStatus) return false
       if (!isInReportPeriod(report.aprovada_em, reportPeriod)) return false
-      const normalized = search.trim().toLocaleLowerCase('pt-BR')
+      const normalized = reportSearch.trim().toLocaleLowerCase('pt-BR')
       return !normalized || [report.codigo, report.os_codigo, report.os_titulo, report.assinante]
         .some((value) => String(value ?? '').toLocaleLowerCase('pt-BR').includes(normalized))
     }),
-    [reportPeriod, reportSigner, reportStatus, reports, search],
+    [reportPeriod, reportSearch, reportSigner, reportStatus, reports],
   )
 
   if (technicalContext && !technicalContext.pode_validar) {
@@ -475,7 +484,7 @@ export function GestorDecisionWorkspace({
 
   return (
     <>
-      <main className="content manager-decision-workspace">
+      <main className="content manager-decision-workspace" ref={workspaceRef}>
         <section className="manager-workspace-heading manager-decision-heading">
           <div>
             <h1>{showReports ? 'Relatórios Técnicos' : 'Validar'}</h1>
@@ -486,12 +495,15 @@ export function GestorDecisionWorkspace({
                 className={showReports ? 'is-active' : ''}
                 type="button"
                 aria-pressed={showReports}
-                onClick={() => setShowReports((current) => !current)}
+                onClick={() => {
+                  revealWorkspaceOnToggle.current = true
+                  setShowReports((current) => !current)
+                }}
               >
                 {showReports ? 'Voltar às validações' : `Relatórios técnicos (${reports.length})`}
               </button>
             ) : null}
-            <div className="manager-workspace-heading__status">
+            {!showReports ? <div className="manager-workspace-heading__status">
             <button
               type="button"
               className={!priority && activeView === 'all' ? 'is-active' : ''}
@@ -522,9 +534,9 @@ export function GestorDecisionWorkspace({
             >
               <strong>{criticalCount}</strong> críticos
             </button>
-            </div>
+            </div> : null}
 
-            <section className="manager-simple-search">
+            {!showReports ? <section className="manager-simple-search">
               <div className="manager-decision-search">
                 <label>
                   <SearchIcon />
@@ -587,7 +599,7 @@ export function GestorDecisionWorkspace({
                   </div>
                 ) : null}
               </div>
-            </section>
+            </section> : null}
           </div>
         </section>
 
@@ -607,7 +619,7 @@ export function GestorDecisionWorkspace({
         {showReports ? (
           <section className="technical-reports-workspace" aria-label="Relatórios técnicos arquivados">
             <section className="technical-reports-workspace__filters" aria-label="Filtros dos relatórios técnicos">
-              <label><span>OS ou relatório</span><input value={search} placeholder="Buscar código, OS ou título" onChange={(event) => setSearch(event.target.value)} /></label>
+              <label><span>OS ou relatório</span><input value={reportSearch} placeholder="Buscar código, OS ou título" onChange={(event) => setReportSearch(event.target.value)} /></label>
               <label><span>Período</span><select value={reportPeriod} onChange={(event) => setReportPeriod(event.target.value)}><option value="ALL">Todo o período</option><option value="TODAY">Hoje</option><option value="7D">Últimos 7 dias</option><option value="30D">Últimos 30 dias</option></select></label>
               <label><span>Responsável</span><select value={reportSigner} onChange={(event) => setReportSigner(event.target.value)}><option value="">Todos</option>{reportSigners.map((signer) => <option key={signer} value={signer}>{signer}</option>)}</select></label>
               <label><span>Status</span><select value={reportStatus} onChange={(event) => setReportStatus(event.target.value)}><option value="">Todos</option><option value="ASSINADO">Assinado</option></select></label>
@@ -616,7 +628,10 @@ export function GestorDecisionWorkspace({
             {!loading && filteredReports.length === 0 ? <div className="manager-decision-empty"><CheckIcon /><strong>Nenhum relatório técnico encontrado</strong><span>Relatórios assinados pela sua área aparecerão aqui com a rastreabilidade da assinatura.</span></div> : null}
             <div className="technical-reports-workspace__grid">
               {filteredReports.map((report) => <article className="technical-report-card" key={report.id}>
-                <header><span>{report.codigo}</span><b>{humanize(report.status)}</b></header>
+                <header>
+                  {report.codigo?.trim() ? <span>{report.codigo}</span> : null}
+                  <b>{humanize(report.status)}</b>
+                </header>
                 <h2>{report.os_codigo} · {report.os_titulo}</h2>
                 <dl><div><dt>Assinante</dt><dd>{report.assinante}</dd></div><div><dt>Data e hora</dt><dd>{formatDate(report.assinado_em)}</dd></div><div><dt>Área</dt><dd>{humanize(report.tipo)}</dd></div></dl>
                 <section><strong>Parecer técnico</strong><p>{report.parecer || 'Sem parecer registrado.'}</p></section>

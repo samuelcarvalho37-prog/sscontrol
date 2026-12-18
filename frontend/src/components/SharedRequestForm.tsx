@@ -5,6 +5,7 @@ import {
   assessmentQuestions,
   blankAnswers,
   locationChoices,
+  workDate,
   workLabels,
   workPriority,
   type Answers,
@@ -27,8 +28,15 @@ export function SharedRequestForm({
   onInspect: (row: SharedRow, tab: "requests" | "orders") => void;
 }) {
   const report = initial?.relato as
-    | { triagem?: Answers & { situacao_atual?: string }; foto?: string }
+    | { triagem?: Answers & { situacao_atual?: string }; foto?: string; programada_para?: string | null }
     | undefined;
+  const [scheduledFor, setScheduledFor] = useState(() => {
+    if (!report?.programada_para) return "";
+    const date = new Date(report.programada_para);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 16);
+  });
   const [step, setStep] = useState(0),
     [assets, setAssets] = useState<SharedAsset[]>([]),
     [loading, setLoading] = useState(true),
@@ -177,6 +185,7 @@ export function SharedRequestForm({
           qualidade: quality,
           seguranca: safety,
           chave_envio: submission.current,
+          programada_para: scheduledFor ? new Date(scheduledFor).toISOString() : null,
           triagem: { ...answers, situacao_atual: situation.trim() },
           ...(photo ? { foto: photo } : {}),
         },
@@ -401,6 +410,14 @@ export function SharedRequestForm({
               placeholder="Como o equipamento está funcionando agora?"
             />
           </label>
+          <label>
+            Data e hora planejadas (opcional)
+            <input
+              type="datetime-local"
+              value={scheduledFor}
+              onChange={(event) => setScheduledFor(event.target.value)}
+            />
+          </label>
         </>
       ) : null}
       {step === 2 ? (
@@ -521,6 +538,7 @@ export function SharedRequestForm({
             {workLabels[workPriority(answers)]}
           </p>
           <p>{situation}</p>
+          <p>Programação solicitada: {scheduledFor ? workDate(scheduledFor) : "Não informada"}</p>
           <ul>
             {assessmentQuestions.map(([key, label]) => (
               <li key={key}>

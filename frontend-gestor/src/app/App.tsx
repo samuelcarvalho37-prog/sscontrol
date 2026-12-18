@@ -18,7 +18,7 @@ import {
 } from '../components/AppNavigation'
 import { BellIcon } from '../components/Icons'
 import { QualitySafetySidebar } from '../components/QualitySafetySidebar'
-import { TechnicianSidebar } from '../components/TechnicianSidebar'
+import { TechnicianSidebar, type TechnicianArea } from '../components/TechnicianSidebar'
 import { ProductionSidebar } from '../components/ProductionSidebar'
 import { NotificationCenter } from '../components/NotificationCenter'
 import { notificationNavigation, validationDemandFromSearch } from '../components/notificationPolicy'
@@ -129,6 +129,7 @@ function TenantApp() {
     () => new URLSearchParams(window.location.search).get('maintenance') === '1',
   )
   const [section, setSection] = useState<GestorSection>('home')
+  const [technicianDestination, setTechnicianDestination] = useState<{ area: TechnicianArea }>()
   const [openMaterialsDirectly, setOpenMaterialsDirectly] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -192,27 +193,27 @@ function TenantApp() {
     if (isPcmWorkspace) setSection(current => current === 'home' ? (canReadAnalytics ? 'validations' : 'more') : current)
   }, [isPcmWorkspace, canReadAnalytics])
   const [pcmSurface, setPcmSurface] = useState<{ cardBackground?: string; contentColor?: string; titleColor?: string; cardEffect?: string }>(() => { try { const saved = JSON.parse(localStorage.getItem('vorqix.pcm.workspace-style.v1') ?? '{}'); return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {} } catch { return {} } })
-  const [pcmTheme, setPcmTheme] = useState<'light' | 'dark' | 'ice'>(() => {
-    try { const saved = window.localStorage.getItem('vorqix.pcm.dashboard-theme.v1'); return saved === 'light' || saved === 'ice' ? saved : 'dark' } catch { return 'dark' }
+  const [pcmLightTheme, setPcmLightTheme] = useState<'light' | 'ice'>(() => {
+    try { return window.localStorage.getItem('vorqix.pcm.dashboard-theme.v1') === 'ice' ? 'ice' : 'light' } catch { return 'light' }
   })
+  const pcmTheme = theme === 'dark' ? 'dark' : pcmLightTheme
+  function changePcmTheme(value: 'light' | 'dark' | 'ice') {
+    if (value !== 'dark') setPcmLightTheme(value)
+    setTheme(value === 'dark' ? 'dark' : 'light')
+  }
+
   useEffect(() => {
     if (!isPcmWorkspace) return
-    const synchronizedTheme = theme === 'dark' ? 'dark' : 'light'
-    setPcmTheme(synchronizedTheme)
-    try { window.localStorage.setItem('vorqix.pcm.dashboard-theme.v1', synchronizedTheme) } catch { /* preferência permanece apenas nesta sessão */ }
-  }, [isPcmWorkspace, theme])
-  useEffect(() => {
-    if (!isPcmWorkspace) return
-    const update = (event: Event) => {
-      const value = (event as CustomEvent).detail
-      if (value === 'light' || value === 'dark' || value === 'ice') setPcmTheme(value)
-    }
     const updateStyle = (event: Event) => { const style = (event as CustomEvent).detail; if (style && typeof style === 'object') setPcmSurface(style) }
     window.addEventListener('vorqix:pcm-style', updateStyle)
-    window.addEventListener('vorqix:pcm-theme', update)
+    return () => window.removeEventListener('vorqix:pcm-style', updateStyle)
+  }, [isPcmWorkspace])
+  useEffect(() => {
+    if (!isPcmWorkspace) return
     document.documentElement.dataset.pcmDashboardTheme = pcmTheme
-    return () => { window.removeEventListener('vorqix:pcm-theme', update); window.removeEventListener('vorqix:pcm-style', updateStyle); delete document.documentElement.dataset.pcmDashboardTheme }
-  }, [isPcmWorkspace, pcmTheme])
+    try { window.localStorage.setItem('vorqix.pcm.dashboard-theme.v1', pcmLightTheme) } catch { /* preferência permanece apenas nesta sessão */ }
+    return () => { delete document.documentElement.dataset.pcmDashboardTheme }
+  }, [isPcmWorkspace, pcmLightTheme, pcmTheme])
 
   const pcmSurfaceAppearance = adaptPcmAppearance({ ...pcmSurface, themeAdaptive: true }, pcmTheme)
   const pcmControlPanel = pcmSurfaceAppearance.cardBackground && pcmSurfaceAppearance.cardBackground !== 'transparent'
@@ -354,6 +355,7 @@ function TenantApp() {
     setTrackingRequestFocus(null)
     setOpenMaterialsDirectly(false)
     if (nextSection === 'home') setDecisionFocus(null)
+    if (isTechnician && nextSection === 'home') setTechnicianDestination({ area: 'panel' })
     setSection(nextSection)
     window.scrollTo({ top: 0, behavior: 'auto' })
   }
@@ -595,15 +597,7 @@ function TenantApp() {
               <span>{notificationCount > 99 ? '99+' : notificationCount}</span>
             ) : null}
           </button> : null}
-          <button className="theme-toggle" type="button" onClick={() => {
-            const nextTheme = nextVorqixTheme(theme)
-            setTheme(nextTheme)
-            if (isPcmWorkspace) {
-              const nextPcmTheme = nextTheme === 'dark' ? 'dark' : 'light'
-              setPcmTheme(nextPcmTheme)
-              window.localStorage.setItem('vorqix.pcm.dashboard-theme.v1', nextPcmTheme)
-            }
-          }} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
+          <button className="theme-toggle" type="button" onClick={() => setTheme(current => nextVorqixTheme(current))} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
             <span className="theme-toggle__icon" aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span className="theme-toggle__label">Tema</span>
           </button>
           <button
@@ -631,9 +625,14 @@ function TenantApp() {
         /> : null}
         {isTechnician ? <TechnicianSidebar
           active={section}
+          area={technicianDestination?.area ?? 'panel'}
           canRequest={session.user.capacidades?.includes('maintenance.shared.request') ?? false}
           canScan={canScan}
           onNavigate={handleNavigate}
+          onOpenArea={area => {
+            handleNavigate('home')
+            setTechnicianDestination({ area })
+          }}
         /> : null}
         {isProductionProfile ? <ProductionSidebar
           active={section}
@@ -680,7 +679,7 @@ function TenantApp() {
           ) : null}
           {section === 'home' && isQualitySafetyProfile && session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} profile={normalizedProfile} onOpenQr={canScan ? () => handleNavigate('scan') : undefined} onOpenValidations={canAccessDecisionWorkspace ? openQualitySafetyValidations : undefined} /> : null}
           {section === 'home' && !isQualitySafetyProfile && (canUseSharedHome || (canReportOccurrence && !canReadWork)) && (session.user.capacidades?.includes('maintenance.shared.read') ? <SharedWorkPanel apiUrl={getApiUrl()} token={session.token} capabilities={session.user.capacidades} profile={normalizedProfile} onOpenQr={canScan ? () => handleNavigate('scan') : undefined} onOpenValidations={canAccessDecisionWorkspace ? () => handleNavigate('validations') : undefined} /> : <OccurrenceWizard apiUrl={getApiUrl()} token={session.token} />)}
-          {section === 'home' && isTechnician ? <TechnicianDashboard onSessionExpired={expireSession} notificationFocus={technicianActionFocus} onNotificationFocusHandled={() => setTechnicianActionFocus(null)} /> : null}
+          {section === 'home' && isTechnician ? <TechnicianDashboard onSessionExpired={expireSession} destination={technicianDestination} notificationFocus={technicianActionFocus} onNotificationFocusHandled={() => setTechnicianActionFocus(null)} /> : null}
           {section === 'home' && !isPcmWorkspace && canAccessDecisionWorkspace && !isTechnician && (!canUseSharedHome || isQualitySafetyProfile) ? (
             <GestorDecisionWorkspace
               capabilities={session.user.capacidades}
@@ -696,7 +695,7 @@ function TenantApp() {
             {usesNodeApi() && isPcmWorkspace && detailedAnalytics ? <nav className="pcm-view-switch pcm-view-switch--return" aria-label="Área do PCM">
               <button type="button" aria-pressed="false" onClick={() => setDetailedAnalytics(false)}>Voltar ao painel do PCM</button>
             </nav> : null}
-            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onOpenStock={canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
+            {usesNodeApi() && !detailedAnalytics && isPcmWorkspace ? <PcmDashboard dashboardTheme={pcmTheme} onThemeChange={changePcmTheme} onOpenPlanning={canManageMaintenance ? () => handleNavigate('maintenance') : undefined} onOpenStock={canManageMaintenance && permitsAction(session.user.capacidades, 'GET', '/v1/cmms/materials', 'cmms.materials.read') ? () => { handleNavigate('maintenance'); setOpenMaterialsDirectly(true) } : undefined} onSessionExpired={expireSession} partShortageFocusId={partShortageFocusId} onOpenHistory={() => setDetailedAnalytics(true)} /> :
             <GestorAnalyticsWorkspace
               focusAssetId={analyticsFocusAsset}
               focusOccurrenceId={analyticsFocusOccurrence}

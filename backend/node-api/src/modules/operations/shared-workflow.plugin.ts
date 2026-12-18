@@ -43,6 +43,7 @@ const requestSchema = Type.Object(
     qualidade: Type.Boolean(),
     seguranca: Type.Boolean(),
     chave_envio: uuid,
+    programada_para: Type.Optional(Type.Union([Type.Null(), Type.String({ format: 'date-time' })])),
     triagem: createOccurrenceBodySchema.properties.triagem,
     foto: createOccurrenceBodySchema.properties.foto,
   },
@@ -56,6 +57,7 @@ interface RequestBody {
   qualidade: boolean;
   seguranca: boolean;
   chave_envio: string;
+  programada_para?: string | null;
   triagem?: OccurrenceAssessment;
   foto?: string;
 }
@@ -167,6 +169,7 @@ export const sharedWorkflowPlugin = fastifyPlugin(
                 quality: b.qualidade,
                 safety: b.seguranca,
                 submissionKey: b.chave_envio,
+                scheduledFor: b.programada_para ?? null,
               },
             },
             {
@@ -340,7 +343,12 @@ export const sharedWorkflowPlugin = fastifyPlugin(
                 user.roleCodes.join(','),
                 'SHARED_REQUEST_CORRECTED',
                 'Solicitação corrigida pelo solicitante.',
-                { occurrenceId: row.id, triagem: b.triagem ?? null, foto: b.foto ?? null },
+                {
+                  occurrenceId: row.id,
+                  triagem: b.triagem ?? null,
+                  foto: b.foto ?? null,
+                  programada_para: b.programada_para ?? null,
+                },
               );
               const notifications = new MonitoringRepository();
               const notificationId = await notifications.createNotification(client, user.tenantId, {
@@ -462,12 +470,29 @@ export const sharedWorkflowPlugin = fastifyPlugin(
               const history = await client.query(
                 `SELECT e.started_at AS inicio,e.completed_at AS conclusao,e.status,e.result AS resultado,u.name AS executor,
                 CASE WHEN $2 THEN e.observation END AS observacao,
+                CASE WHEN $2 THEN (
+                  SELECT jsonb_agg(jsonb_build_object(
+                    'titulo', item.title_snapshot, 'instrucao', item.instruction_snapshot,
+                    'resposta', COALESCE(to_jsonb(item.response_boolean),to_jsonb(item.response_number),
+                                         to_jsonb(item.response_option),to_jsonb(item.response_text)),
+                    'unidade', item.unit_snapshot, 'observacao', item.observation
+                  ) ORDER BY item.sequence)
+                  FROM maintenance.execution_checklist_items item
+                  WHERE item.tenant_id=e.tenant_id AND item.execution_id=e.id
+                ) END AS checklist,
                 ${executionAuxiliariesSql('e')} AS tecnicos_auxiliares
         FROM maintenance.executions e JOIN iam.users u ON u.id=e.operator_id AND u.tenant_id=e.tenant_id
         WHERE e.work_order_id=$1 ORDER BY e.created_at`,
                 [request.params.id, isQuality],
               );
               const validation = detail?.validacao as Record<string, unknown> | null;
+              const company = isQuality ? await client.query(
+                `SELECT tenant.display_name AS nome, tenant.slug, profile.metadata->>'logo_data_url' AS logo_data_url,
+                        profile.metadata->>'cor_primaria' AS cor
+                 FROM platform.tenants tenant
+                 LEFT JOIN platform.company_profiles profile ON profile.tenant_id=tenant.id
+                 WHERE tenant.id=platform.current_tenant_id()`,
+              ) : null;
               const quality = isQuality ? await client.query(
                 `SELECT (w.technical_analysis->'validacao_qualidade' = 'true'::jsonb) OR EXISTS (
                      SELECT 1 FROM workflow.demand_validator_requirements req
@@ -516,6 +541,8 @@ export const sharedWorkflowPlugin = fastifyPlugin(
                 execucoes: history.rows,
                 relato: report.rows[0]?.payload ?? null,
                 ...(isQuality ? {
+                  identidade_documento: company?.rows[0] ?? null,
+                  checklist_planejado: detail?.checklist_itens,
                   ocorrencia_original: source?.rows[0] ?? null,
                   validacao_qualidade_exigida: quality?.rows[0]?.exigida === true ||
                     (quality?.rows[0]?.requisitos_definidos === false &&

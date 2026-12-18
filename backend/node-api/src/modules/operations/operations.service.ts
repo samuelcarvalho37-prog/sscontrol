@@ -625,6 +625,7 @@ export class OperationsService {
             ...input,
             originType: 'OCCURRENCE',
             assetId: text(occurrence, 'asset_id'),
+            scheduledFor: input.scheduledFor ?? nullableRowText(occurrence, 'requested_scheduled_for'),
           };
         }
         if (decision === 'VERIFY') {
