@@ -435,7 +435,7 @@ export function AdminTechnicalStructure({
           <div className="admin-technical-list">
             {visibleAreas.map((area) => (
               <article className={selectedAreaId === area.id ? 'is-active' : ''} key={area.id}>
-                <button className="admin-technical-select" title={`${area.codigo} · ${area.descricao || 'Sem descrição'}`} type="button" aria-pressed={selectedAreaId === area.id} onClick={() => setSelectedAreaId(area.id)}><span><strong>{area.nome}</strong></span></button>
+                <button className="admin-technical-select" title={`${area.nome}${area.descricao ? ` · ${area.descricao}` : ''}`} type="button" aria-pressed={selectedAreaId === area.id} onClick={() => setSelectedAreaId(area.id)}><span><strong>{area.nome}</strong></span></button>
                 <button className={`admin-user-status-control is-${area.status.toLocaleLowerCase('pt-BR')}${statusPreviewIds.includes(area.id) ? ' is-preview' : ''}`} type="button" data-technical-status-kind="area" data-technical-status-id={area.id} aria-pressed={area.status === 'ATIVO'} aria-label={`${area.status === 'ATIVO' ? 'Desativar' : 'Ativar'} área ${area.nome}`} title="Clique para alterar. Arraste para aplicar a outras áreas." disabled={savingStatuses || Boolean(pendingStatusBatch)} onPointerDown={(event) => beginStatusDrag(event, 'area', area.id, area.status)} onClick={() => toggleStatusClick('area', area.id, area.status)}>{area.status === 'ATIVO' ? 'ON' : 'OFF'}</button>
                 <button className="admin-technical-edit" type="button" aria-label={`Editar área ${area.nome}`} onClick={() => setEditor({ kind: 'area', value: areaInput(area) })}>Editar</button>
               </article>

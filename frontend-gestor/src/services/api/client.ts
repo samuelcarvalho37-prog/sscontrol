@@ -622,7 +622,7 @@ function createCatalogBody(entity: string, data: JsonRecord): JsonRecord {
   return body;
 }
 
-function catalogStatusBody(entity: string, status: string): JsonRecord {
+function catalogStatusBody(entity: string, status: string, reason?: string): JsonRecord {
   const requested = upperText(status);
   if (["plantas", "setores", "linhas", "materiais"].includes(entity)) {
     return { status: recordStatusToNode[requested] ?? requested };
@@ -638,6 +638,7 @@ function catalogStatusBody(entity: string, status: string): JsonRecord {
           ? "OPERATING"
           : operationalStatusToNode[requested] ?? requested,
       status_ciclo_vida: archived ? "ARCHIVED" : inactive ? "INACTIVE" : "ACTIVE",
+      ...(reason ? { motivo: reason } : {}),
     };
   }
   return {};
@@ -1174,6 +1175,8 @@ export function nodeActionRequest(
       };
     case "maintenance.technicians.list":
       return { method: "GET", path: "/v1/maintenance/technicians", token };
+    case "maintenance.work-order-specialties.list":
+      return { method: "GET", path: "/v1/maintenance/technical-specialties", token };
     case "maintenance.actions.assign":
       return {
         method: "PUT",
@@ -1190,6 +1193,13 @@ export function nodeActionRequest(
         // A rota não exige parâmetros, mas o corpo JSON explícito evita que
         // intermediários interpretem o POST vazio como mídia não suportada.
         body: {},
+        token,
+      };
+    case "maintenance.work-orders.promote-to-plan":
+      return {
+        method: "POST",
+        path: `/v1/maintenance/work-orders/${encodeURIComponent(String(payload.work_order_id))}/promote-to-plan`,
+        body: record(payload.dados),
         token,
       };
     case "work-orders.cancel":
@@ -1347,6 +1357,7 @@ export function nodeActionRequest(
           categoria: payload.categoria,
           sugestao: payload.sugestao,
           motivo: payload.motivo,
+          ganho: payload.ganho,
           objeto_evidencia_id: payload.objeto_evidencia_id ?? null,
         },
         token,
@@ -1440,7 +1451,9 @@ export function nodeActionRequest(
         transform: (data) => {
           const occurrences = records(data.itens).map((item) => ({
             ...item,
-            status: item.status === "OPEN" ? "AGUARDANDO_ANALISE" : item.status,
+            status: item.status === "OPEN"
+              ? (item.tipo_solicitado ? "AGUARDANDO_PCM" : "AGUARDANDO_ANALISE")
+              : item.status,
             criado_em: item.criada_em,
           }));
           return { total: occurrences.length, ocorrencias: occurrences };
@@ -1847,7 +1860,7 @@ export function nodeActionRequest(
         return {
           method: "PATCH",
           path: `/v1/cmms/${resource}/${encodeURIComponent(identifier)}`,
-          body: catalogStatusBody(entity, requestedStatus),
+          body: catalogStatusBody(entity, requestedStatus, typeof payload.motivo === 'string' ? payload.motivo : undefined),
           token,
           transform: (data) => ({
             acted: true,
@@ -1893,6 +1906,7 @@ export function nodeActionRequest(
             ? data.especialidades
             : [],
           escopo_ids: Array.isArray(data.escopo_ids) ? data.escopo_ids : [],
+          ...(typeof data.motivo === 'string' ? { motivo: data.motivo } : {}),
         },
         token,
       };
@@ -2057,6 +2071,17 @@ export function nodeActionRequest(
         body: {
           configuracao: payload.configuracao,
           base_versao_id: payload.base_versao_id ?? "",
+        },
+        token,
+      };
+    case "admin.workflow-policy.immediate":
+      return {
+        method: "PATCH",
+        path: "/v1/admin/configuration/workflow-policy",
+        body: {
+          politica_validacao: payload.politica_validacao,
+          exige_segregacao: payload.exige_segregacao,
+          assinaturas_exigidas: payload.assinaturas_exigidas,
         },
         token,
       };

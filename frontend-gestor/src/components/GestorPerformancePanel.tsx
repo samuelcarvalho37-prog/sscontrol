@@ -13,6 +13,7 @@ import {
   isGestorAuthenticationError,
 } from '../services/api/gestor'
 import type { GestorAsset, GestorTechnicalKpis } from '../types/gestor'
+import { plural } from '../../../frontend/src/services/ui/plural'
 
 interface GestorPerformancePanelProps {
   onSessionExpired: () => void
@@ -175,7 +176,7 @@ export function GestorPerformancePanel({
         format: 'percent',
         direction: 'higher',
         target: current.metas?.disponibilidade_pct ?? 90,
-        sample: `${current.ativos_considerados} ativo(s) observado(s)`,
+        sample: `${current.ativos_considerados} ${plural(current.ativos_considerados, 'ativo observado', 'ativos observados')}`,
       },
       {
         key: 'mtbf',
@@ -185,7 +186,7 @@ export function GestorPerformancePanel({
         previous: previous?.mtbf_segundos ?? null,
         format: 'duration',
         direction: 'higher',
-        sample: `${current.falhas_nao_planejadas} falha(s) no período`,
+        sample: `${current.falhas_nao_planejadas} ${plural(current.falhas_nao_planejadas, 'falha no período', 'falhas no período')}`,
       },
       {
         key: 'mttr',
@@ -195,7 +196,7 @@ export function GestorPerformancePanel({
         previous: previous?.mttr_segundos ?? null,
         format: 'duration',
         direction: 'lower',
-        sample: `${current.falhas_nao_planejadas} reparo(s) considerado(s)`,
+        sample: `${current.falhas_nao_planejadas} ${plural(current.falhas_nao_planejadas, 'reparo considerado', 'reparos considerados')}`,
       },
       {
         key: 'sla',
@@ -206,7 +207,7 @@ export function GestorPerformancePanel({
         format: 'percent',
         direction: 'higher',
         target: 90,
-        sample: `${current.sla_resolucao_amostra} demanda(s) elegível(is)`,
+        sample: `${current.sla_resolucao_amostra} ${plural(current.sla_resolucao_amostra, 'demanda elegível', 'demandas elegíveis')}`,
       },
       {
         key: 'lead-time',
@@ -228,7 +229,7 @@ export function GestorPerformancePanel({
         previous: previous?.falhas_nao_planejadas ?? null,
         format: 'integer',
         direction: 'lower',
-        sample: `${current.ativos_considerados} ativo(s) observado(s)`,
+        sample: `${current.ativos_considerados} ${plural(current.ativos_considerados, 'ativo observado', 'ativos observados')}`,
       },
     ]
   }, [current, previous])
@@ -249,7 +250,7 @@ export function GestorPerformancePanel({
       messages.push({
         tone: 'attention',
         title: 'Disponibilidade abaixo da meta',
-        detail: `Priorize as ${current.falhas_nao_planejadas} falha(s) não planejada(s) e as paradas com maior duração.`,
+        detail: `Priorize ${current.falhas_nao_planejadas} ${plural(current.falhas_nao_planejadas, 'falha não planejada', 'falhas não planejadas')} e as paradas com maior duração.`,
       })
     } else if (current.disponibilidade_pct != null) {
       messages.push({
@@ -456,7 +457,7 @@ export function GestorPerformancePanel({
               <div>
                 <dt>SLA de primeira resposta</dt>
                 <dd>{formatPercent(current.sla_resposta_pct)}</dd>
-                <small>{current.sla_resposta_amostra} demanda(s) elegível(is)</small>
+                <small>{current.sla_resposta_amostra} {plural(current.sla_resposta_amostra, 'demanda elegível', 'demandas elegíveis')}</small>
               </div>
               <div>
                 <dt>Lead time técnico</dt>

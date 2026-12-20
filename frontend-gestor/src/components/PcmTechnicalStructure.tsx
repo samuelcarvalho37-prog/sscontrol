@@ -18,6 +18,7 @@ import type {
   TechnicalRoleInput,
 } from '../types/admin'
 import { CheckIcon, SearchIcon } from './Icons'
+import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 
 interface PcmTechnicalStructureProps {
   onSessionExpired: () => void
@@ -46,6 +47,14 @@ type PendingStatusBatch = {
   kind: 'area' | 'role'
   ids: string[]
   status: AdminUserStatus
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+}
+
+function isGeneratedAreaCode(value: string): boolean {
+  return /^AREA-[0-9a-f-]{36}$/i.test(value)
 }
 
 const YES_NO = [{ value: 'SIM', label: 'Sim' }, { value: 'NAO', label: 'Não' }]
@@ -438,8 +447,8 @@ export function PcmTechnicalStructure({
           <div className="pcm-resource-technical-list">
             {visibleAreas.map((area) => (
               <article className={selectedAreaId === area.id ? 'is-active' : ''} key={area.id}>
-                <button className="pcm-resource-technical-select" title={`${area.codigo} · ${area.descricao || 'Sem descrição'}`} type="button" aria-pressed={selectedAreaId === area.id} onClick={() => { setSelectedAreaId(area.id); setAreaPage(true); setRoleSearch('') }}><span><strong>{area.nome}</strong>{area.codigo.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase() !== area.nome.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase() ? <b>{area.codigo}</b> : null}</span></button>
-                {canEditArea ? <button className={`pcm-resource-user-status-control is-${area.status.toLocaleLowerCase('pt-BR')}${statusPreviewIds.includes(area.id) ? ' is-preview' : ''}`} type="button" data-technical-status-kind="area" data-technical-status-id={area.id} aria-pressed={area.status === 'ATIVO'} aria-label={`${area.status === 'ATIVO' ? 'Desativar' : 'Ativar'} área ${area.nome}`} title="Clique para alterar. Arraste para aplicar a outras áreas." disabled={savingStatuses || Boolean(pendingStatusBatch)} onPointerDown={(event) => beginStatusDrag(event, 'area', area.id, area.status)} onClick={() => toggleStatusClick('area', area.id, area.status)}>{area.status === 'ATIVO' ? 'ON' : 'OFF'}</button> : <span>{area.status === 'ATIVO' ? 'ON' : 'OFF'}</span>}
+                <button className="pcm-resource-technical-select" title={`${operationalLabel(area.nome) ?? area.nome}${area.descricao ? ` · ${area.descricao}` : ''}`} type="button" aria-pressed={selectedAreaId === area.id} onClick={() => { setSelectedAreaId(area.id); setAreaPage(true); setRoleSearch('') }}><span><strong>{operationalLabel(area.nome) ?? area.nome}</strong>{area.codigo && !isUuid(area.codigo) && !isGeneratedAreaCode(area.codigo) && area.codigo.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase() !== area.nome.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toLowerCase() ? <b>{operationalLabel(area.codigo) ?? area.codigo}</b> : null}</span></button>
+                {canEditArea ? <button className={`pcm-resource-user-status-control is-${area.status.toLocaleLowerCase('pt-BR')}${statusPreviewIds.includes(area.id) ? ' is-preview' : ''}`} type="button" data-technical-status-kind="area" data-technical-status-id={area.id} aria-pressed={area.status === 'ATIVO'} aria-label={`${area.status === 'ATIVO' ? 'Desativar' : 'Ativar'} área ${area.nome}`} title="Clique para alterar. Arraste para aplicar a outras áreas." disabled={savingStatuses || Boolean(pendingStatusBatch)} onPointerDown={(event) => beginStatusDrag(event, 'area', area.id, area.status)} onClick={() => toggleStatusClick('area', area.id, area.status)}>{area.status === 'ATIVO' ? 'Ativa' : 'Inativa'}</button> : <span>{area.status === 'ATIVO' ? 'Ativa' : 'Inativa'}</span>}
                 {canEditArea ? <button className="pcm-resource-technical-edit" type="button" aria-label={`Editar área ${area.nome}`} onClick={() => setEditor({ kind: 'area', value: areaInput(area) })}><Pencil size={15} aria-hidden="true" /></button> : null}
               </article>
             ))}
@@ -465,11 +474,11 @@ export function PcmTechnicalStructure({
         /> : null}
 
         {showRolesPanel ? <section className="pcm-resource-technical-panel" onContextMenu={(event) => showDetachMenu(event, 'roles')}>
-          <header title={onDetachPanel && !detachedPanel ? 'Clique com o botão direito para desprender este grupo em uma janela.' : undefined}><h2>{selectedArea ? `Cargos · ${selectedArea.nome}` : 'Cargos'}</h2>{canCreateRole ? <button className="primary-button" title="Cadastrar cargo na área selecionada" type="button" disabled={!selectedAreaId || selectedArea?.status !== 'ATIVO'} onClick={() => setEditor({ kind: 'role', value: roleInput(selectedAreaId) })}>+ Novo</button> : null}</header>
+          <header title={onDetachPanel && !detachedPanel ? 'Clique com o botão direito para desprender este grupo em uma janela.' : undefined}><h2>{selectedArea ? `Cargos · ${operationalLabel(selectedArea.nome) ?? selectedArea.nome}` : 'Cargos'}</h2>{canCreateRole ? <button className="primary-button" title="Cadastrar cargo na área selecionada" type="button" disabled={!selectedAreaId || selectedArea?.status !== 'ATIVO'} onClick={() => setEditor({ kind: 'role', value: roleInput(selectedAreaId) })}>+ Novo</button> : null}</header>
           {roles.length > 8 || roleSearch ? <label className="pcm-resource-technical-search"><SearchIcon /><input value={roleSearch} onChange={(event) => setRoleSearch(event.target.value)} placeholder="Buscar cargo" aria-label="Buscar cargo" /></label> : null}
           <div className="pcm-resource-technical-role-table">
             <div><span>Código e cargo</span><span>Assinatura</span><span>Status</span><span /></div>
-            {visibleRoles.map((role) => <article key={role.id}><span title={`${role.codigo} · ${role.descricao || 'Sem descrição'}`}><b>{role.codigo}</b><strong>{role.nome}</strong></span><span className={String(role.pode_assinar).toUpperCase() === 'SIM' ? 'is-signature' : ''} title="Permissão para assinar documentos">{String(role.pode_assinar).toUpperCase() === 'SIM' ? <><CheckIcon />Assina</> : 'Não assina'}</span>{canEditRole ? <button className={`pcm-resource-user-status-control is-${role.status.toLocaleLowerCase('pt-BR')}${statusPreviewIds.includes(role.id) ? ' is-preview' : ''}`} type="button" data-technical-status-kind="role" data-technical-status-id={role.id} aria-pressed={role.status === 'ATIVO'} aria-label={`${role.status === 'ATIVO' ? 'Desativar' : 'Ativar'} cargo ${role.nome}`} title="Clique para alterar. Arraste para aplicar a outros cargos." disabled={savingStatuses || Boolean(pendingStatusBatch)} onPointerDown={(event) => beginStatusDrag(event, 'role', role.id, role.status)} onClick={() => toggleStatusClick('role', role.id, role.status)}>{role.status === 'ATIVO' ? 'ON' : 'OFF'}</button> : <span>{role.status === 'ATIVO' ? 'ON' : 'OFF'}</span>}{canEditRole ? <button title={`Editar ${role.nome}`} aria-label={`Editar cargo ${role.nome}`} type="button" onClick={() => setEditor({ kind: 'role', value: roleInput(role.area_id, role) })}><Pencil size={15} aria-hidden="true" /></button> : null}</article>)}
+            {visibleRoles.map((role) => <article key={role.id}><span title={`${operationalLabel(role.codigo) ?? role.codigo} · ${role.descricao || 'Sem descrição'}`}><b>{operationalLabel(role.codigo) ?? role.codigo}</b><strong>{operationalLabel(role.nome) ?? role.nome}</strong></span><span className={String(role.pode_assinar).toUpperCase() === 'SIM' ? 'is-signature' : ''} title="Permissão para assinar documentos">{String(role.pode_assinar).toUpperCase() === 'SIM' ? <><CheckIcon />Assina</> : 'Não assina'}</span>{canEditRole ? <button className={`pcm-resource-user-status-control is-${role.status.toLocaleLowerCase('pt-BR')}${statusPreviewIds.includes(role.id) ? ' is-preview' : ''}`} type="button" data-technical-status-kind="role" data-technical-status-id={role.id} aria-pressed={role.status === 'ATIVO'} aria-label={`${role.status === 'ATIVO' ? 'Desativar' : 'Ativar'} cargo ${role.nome}`} title="Clique para alterar. Arraste para aplicar a outros cargos." disabled={savingStatuses || Boolean(pendingStatusBatch)} onPointerDown={(event) => beginStatusDrag(event, 'role', role.id, role.status)} onClick={() => toggleStatusClick('role', role.id, role.status)}>{role.status === 'ATIVO' ? 'Ativo' : 'Inativo'}</button> : <span>{role.status === 'ATIVO' ? 'Ativo' : 'Inativo'}</span>}{canEditRole ? <button title={`Editar ${role.nome}`} aria-label={`Editar cargo ${role.nome}`} type="button" onClick={() => setEditor({ kind: 'role', value: roleInput(role.area_id, role) })}><Pencil size={15} aria-hidden="true" /></button> : null}</article>)}
             {!visibleRoles.length ? <div className="pcm-resource-technical-empty">{!selectedArea ? 'Cadastre ou selecione uma área para ver os cargos.' : roleSearch ? 'Nenhum cargo corresponde à busca.' : 'Nenhum cargo nesta área. Adicione um cargo quando precisar.'}</div> : null}
           </div>
         </section> : null}

@@ -27,6 +27,7 @@ import { QrPage } from '../pages/QrPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { ApiRequestError, callApi, usesNodeApiTransport } from '../services/api/client'
 import { describeOperationalFailure } from '../services/ui/operationalDiagnostic'
+import { operationalLabel } from '../components/operationalLabels'
 import { hasApiConfiguration } from '../services/api/config'
 import {
   finalizeOperatorAction,
@@ -59,7 +60,7 @@ import type {
   StartActionData,
 } from '../types/api'
 import type { OperatorAction } from '../types/operator'
-import { applyVorqixTheme, nextVorqixTheme, readVorqixTheme, type VorqixTheme } from '../services/ui/themePreference'
+import { applyVorqixTheme, readVorqixTheme } from '../services/ui/themePreference'
 
 type AppView = 'navigation' | 'action-detail' | 'checklist'
 
@@ -241,8 +242,8 @@ const loadPreventiveCatalog = (token: string, busca: string, pagina: number, sig
 
 export function App() {
   const [operatorSession, setOperatorSession] = useState(readOperatorSession)
-  const [theme, setTheme] = useState<VorqixTheme>(readVorqixTheme)
-  useEffect(() => { applyVorqixTheme(theme) }, [theme])
+  const themeAccountId = operatorSession?.user.id ?? null
+  useEffect(() => { applyVorqixTheme(readVorqixTheme(themeAccountId), themeAccountId) }, [themeAccountId])
   useEffect(() => {
     if (!operatorSession || getApiTransport() === 'apps-script') return
     return watchCompanyAccess(
@@ -269,6 +270,7 @@ export function App() {
   const canReadSharedWork = operatorSession?.user.capacidades?.includes('maintenance.shared.read') ?? false
   const canReportOccurrence = operatorSession?.user.capacidades?.includes('maintenance.occurrences.report') ?? false
   const isPcmProfile = operatorSession?.user.perfil.trim().toUpperCase() === 'PCM'
+  const isProductionProfile = ['PRODUCAO', 'OPERADOR'].includes(operatorSession?.user.perfil.trim().toUpperCase() ?? '')
   const initialExecutionContextRef = useRef<StoredExecutionContext | null>(
     readActiveExecutionContext(),
   )
@@ -948,15 +950,13 @@ export function App() {
             }
 
   return (
-    <div className="app-stage">
-      <section className="app-frame">
+    <div className={`app-stage${isProductionProfile ? ' app-stage--production' : ''}`}>
+      <section className={`app-frame${isProductionProfile ? ' app-frame--production' : ''}`}>
         <AppHeader
           operatorName={operatorSession.user.nome || 'Operador'}
-          roleLabel={operatorSession.user.perfil || 'Perfil operacional'}
+          roleLabel={operationalLabel(operatorSession.user.perfil) ?? operatorSession.user.perfil ?? 'Perfil operacional'}
           shift={`Matrícula ${operatorSession.user.matricula}`}
           connectionState={connectionState}
-          theme={theme}
-          onToggleTheme={() => setTheme(current => nextVorqixTheme(current))}
         />
 
         <main className="app-content">
@@ -1065,7 +1065,7 @@ export function App() {
                   onOpenQr={() => {if(canScan)setSection('qr')}}
                 />
               )}
-              {section === 'shared' && canReadSharedWork && <SharedWorkPanel apiUrl={getApiUrl()} token={operatorSession.token} capabilities={operatorSession.user.capacidades} profile={operatorSession.user.perfil} showProfileOverview={false} initialStatus={sharedStatus} />}
+              {section === 'shared' && canReadSharedWork && <SharedWorkPanel apiUrl={getApiUrl()} token={operatorSession.token} capabilities={operatorSession.user.capacidades} profile={operatorSession.user.perfil} showProfileOverview={false} initialStatus={sharedStatus} onRequestCancel={operatorSession.user.perfil === 'QUALIDADE' ? () => setSection('home') : undefined} />}
               {section === 'qr' && canScan && <QrPage onNotify={notify} onOpenAction={openActionById} />}
               {section === 'tools' && canTools && !isPcmProfile && <PermissionTools apiUrl={getApiUrl()} token={operatorSession.token} capabilities={operatorSession.user.capacidades ?? []} onSessionExpired={expireOperatorSession} />}
               {section === 'settings' && (
@@ -1087,7 +1087,7 @@ export function App() {
           )}
         </main>
 
-        {view === 'navigation' && <BottomNavigation canTools={canTools && !isPcmProfile} canScan={canScan} canShared={canReadSharedWork} active={section} onChange={changeSection} />}
+        {view === 'navigation' && <BottomNavigation canTools={canTools && !isPcmProfile && !isProductionProfile} canScan={canScan} canShared={canReadSharedWork} active={section} onChange={changeSection} />}
 
         {detailRefreshing && actionDetail && (
           <div className="background-refresh" role="status">Atualizando dados…</div>

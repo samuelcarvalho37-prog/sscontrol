@@ -32,7 +32,8 @@ type NotificationCategory = "all" | "technical" | "operation" | "system";
 const NOTIFICATION_ACCESS_MESSAGE = 'A consulta de avisos está desativada neste perfil. Solicite ao TI a permissão “Consultar avisos”, na categoria Avisos.';
 
 interface NotificationCenterProps {
-  moduleUpdates?: readonly { id: string; label: string }[];
+  moduleUpdates?: readonly { id: string; label: string; area?: string }[];
+  onOpenModule?: (id: string) => void;
   onOpenModules?: () => void;
   pcmWorkspace?: boolean;
   open: boolean;
@@ -329,6 +330,7 @@ function operationalNotifications(
 
 export function NotificationCenter({
   moduleUpdates = [],
+  onOpenModule,
   onOpenModules,
   pcmWorkspace = false,
   open,
@@ -383,7 +385,7 @@ export function NotificationCenter({
           return;
         }
         setError(
-          cause instanceof ApiRequestError && cause.code === 'AUTH_CAPABILITY_REQUIRED'
+          cause instanceof ApiRequestError && ['AUTH_CAPABILITY_REQUIRED', 'CAPABILITY_REQUIRED'].includes(cause.code)
             ? NOTIFICATION_ACCESS_MESSAGE
             : cause instanceof Error
             ? cause.message
@@ -624,7 +626,7 @@ export function NotificationCenter({
           </div> : null}
         </header>
 
-        {moduleUpdates.length > 0 && <section className="pcm-module-updates" aria-label="Novos módulos habilitados"><h3>Novos acessos disponíveis</h3><p>Novas funções estão disponíveis no seu perfil. Confira os módulos habilitados.</p><ul>{moduleUpdates.map(item => <li key={item.id}>{item.label}</li>)}</ul><button type="button" onClick={onOpenModules}>Conferir módulos adicionais</button></section>}
+        {moduleUpdates.length > 0 && <section className="pcm-module-updates" aria-label="Novos módulos habilitados"><h3>Novos acessos disponíveis</h3><p>Novas funções estão disponíveis no seu perfil. Confira os módulos habilitados.</p><ul>{moduleUpdates.map(item => <li key={item.id}>{onOpenModule ? <button type="button" onClick={() => onOpenModule(item.id)}>Abrir {item.label}</button> : item.label}{item.area && <small>{({ maintenance: "Manutenção", tracking: "Acompanhamento", management: "Gestão", settings: "Configurações", additional: "Módulos adicionais" } as Record<string,string>)[item.area]}</small>}</li>)}</ul>{!onOpenModule && <button type="button" onClick={onOpenModules}>Conferir módulos adicionais</button>}</section>}
         {["PCM", "GESTOR"].includes(profile.toUpperCase()) ? <div id="pcm-operational-alerts-slot" /> : null}
 
         {!isPcm ? <section
@@ -683,8 +685,8 @@ export function NotificationCenter({
             {systemState?.auditoria.ultimo_evento ? (
               <article>
                 <strong>Última alteração registrada</strong>
-                <span>{systemState.auditoria.ultimo_evento.acao.replaceAll("_", " ")} · {systemState.auditoria.ultimo_evento.entidade}</span>
-                <small>{systemState.auditoria.ultimo_evento.perfil} · {formatDate(systemState.auditoria.ultimo_evento.criado_em)}</small>
+                <span>{workLabels[systemState.auditoria.ultimo_evento.acao] ?? systemState.auditoria.ultimo_evento.acao.replaceAll("_", " ")} · {workLabels[systemState.auditoria.ultimo_evento.entidade] ?? systemState.auditoria.ultimo_evento.entidade}</span>
+                <small>{workLabels[systemState.auditoria.ultimo_evento.perfil] ?? systemState.auditoria.ultimo_evento.perfil} · {formatDate(systemState.auditoria.ultimo_evento.criado_em)}</small>
               </article>
             ) : null}
             <p className="manager-system-alerts__scope">A trilha mostra alterações gravadas pela auditoria; não representa todos os acessos ou mudanças externas.</p>

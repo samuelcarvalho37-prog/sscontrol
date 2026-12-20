@@ -9,6 +9,7 @@ export interface AuthenticatedGestor {
   perfil: string
   primaryRoleCode?: string | null
   roleCodes?: string[]
+  especialidade_tecnica?: string | null
   roleType?: 'ADMIN' | 'MANAGER' | 'OPERATOR' | 'CUSTOM' | null
   capacidades?: string[]
 }

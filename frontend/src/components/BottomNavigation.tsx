@@ -1,4 +1,4 @@
-import { HomeIcon, QrIcon, SettingsIcon } from './Icons'
+import { HomeIcon, QrIcon, SettingsIcon, WrenchIcon } from './Icons'
 
 export type AppSection = 'shared' | 'home' | 'qr' | 'settings' | 'tools'
 
@@ -11,15 +11,19 @@ export interface BottomNavigationProps {
 }
 
 const items = [
-  { id: 'shared' as const, label: 'OS', Icon: HomeIcon },
   { id: 'home' as const, label: 'Início', Icon: HomeIcon },
+  { id: 'shared' as const, label: 'Ordens', Icon: WrenchIcon },
   { id: 'tools' as const, label: 'Ferramentas', Icon: SettingsIcon },
   { id: 'qr' as const, label: 'QR Code', Icon: QrIcon },
   { id: 'settings' as const, label: 'Ajustes', Icon: SettingsIcon },
 ]
 
 export function BottomNavigation({ active, onChange, canShared = false, canTools = false, canScan = true }: BottomNavigationProps) {
-  const visibleItems = items.filter(item => (item.id !== 'shared' || canShared) && (item.id !== 'tools' || canTools) && (item.id !== 'qr' || canScan))
+  const visibleItems = items.filter(item =>
+    (item.id !== 'shared' || canShared)
+    && (item.id !== 'tools' || canTools)
+    && (item.id !== 'qr' || (canScan && !canShared)),
+  )
   return (
     <nav className={`bottom-navigation bottom-navigation--${visibleItems.length}`} aria-label="Navegação principal">
       {visibleItems.map(({ id, label, Icon }) => (

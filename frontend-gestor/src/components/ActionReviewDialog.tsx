@@ -243,7 +243,7 @@ export function ActionReviewDialog({
         action.id,
         decision,
         normalizedComment ||
-          'Validação registrada pelo painel do gestor.',
+          'Validação registrada pelo painel de Gestão.',
       )
 
       setResult(response)
@@ -479,7 +479,7 @@ export function ActionReviewDialog({
 
               <dl className="review-facts">
                 <div>
-                  <dt>Operador</dt>
+                  <dt>Técnico executor</dt>
                   <dd>{executionUser || 'Não informado'}</dd>
                 </div>
                 <div>
@@ -725,7 +725,7 @@ export function ActionReviewDialog({
                   <p className="review-warning">
                     A aprovação permanece bloqueada até a API confirmar
                     checklist completo e auditoria íntegra. A reprovação continua
-                    disponível para devolver a ação ao operador.
+                    disponível para devolver a execução ao Técnico.
                   </p>
                 ) : null}
 

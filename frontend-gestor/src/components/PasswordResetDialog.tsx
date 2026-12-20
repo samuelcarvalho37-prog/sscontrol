@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { resetAdminUserPassword } from '../services/api/admin'
 import type { AdminUser } from '../types/admin'
 
@@ -18,6 +18,25 @@ export function PasswordResetDialog({ user, onClose, onReset }: PasswordResetDia
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!showPassword) return
+    const timeout = window.setTimeout(() => setShowPassword(false), 15_000)
+    return () => window.clearTimeout(timeout)
+  }, [showPassword])
+
+  async function copyPassword() {
+    setError('')
+    setCopied(false)
+    try {
+      await navigator.clipboard.writeText(password)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2_500)
+    } catch {
+      setError('Não foi possível copiar a senha. Verifique a permissão da área de transferência.')
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,8 +87,9 @@ export function PasswordResetDialog({ user, onClose, onReset }: PasswordResetDia
           </label>
           <label className="show-password-control">
             <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
-            Exibir senha
+            {showPassword ? 'Ocultar senha (ocultação automática em 15 s)' : 'Mostrar senha por até 15 s'}
           </label>
+          <button className="secondary-button" type="button" disabled={!password} onClick={() => void copyPassword()}>{copied ? 'Senha copiada' : 'Copiar senha'}</button>
           <footer className="identity-dialog__footer">
             <button className="secondary-button" type="button" onClick={onClose}>Cancelar</button>
             <button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Redefinindo…' : 'Redefinir senha'}</button>

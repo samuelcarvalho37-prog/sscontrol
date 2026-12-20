@@ -72,6 +72,24 @@ export function AlertIcon(props: IconProps) {
   )
 }
 
+export function CheckIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m5 12 4 4L19 6" />
+      <circle cx="12" cy="12" r="9" />
+    </BaseIcon>
+  )
+}
+
+export function ShieldIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+      <path d="m9 12 2 2 4-4" />
+    </BaseIcon>
+  )
+}
+
 export function WrenchIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>

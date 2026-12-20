@@ -298,7 +298,7 @@ const ENTITY_DEFINITIONS: Record<AdminEntity, EntityDefinition> = {
     defaults: { id: '', sku: '', nome: '', nome_facil: '', unidade: 'un', valor_unitario: 0, estoque_atual: 0, estoque_minimo: 0, status: 'ATIVO' },
   },
   planos: {
-    entity: 'planos', singular: 'plano', label: 'Planos programados', description: 'Programações que seguem para validação técnica antes de chegar ao Operador.',
+    entity: 'planos', singular: 'plano', label: 'Planos programados', description: 'Planos derivados de ordens encerradas. Promova uma OS encerrada em Acompanhamento.',
     columns: [{ key: 'nome', label: 'Plano' }, { key: 'ativo_id', label: 'Ativo' }, { key: 'tipo', label: 'Tipo' }, { key: 'gatilho_tipo', label: 'Gatilho' }, { key: 'gatilho_valor', label: 'Intervalo' }, { key: 'workflow_status', label: 'Fluxo' }],
     fields: [
       { key: 'planta_contexto', label: 'Planta', type: 'reference', reference: 'plantas', referenceLabel: 'nome', required: true },
@@ -306,7 +306,7 @@ const ENTITY_DEFINITIONS: Record<AdminEntity, EntityDefinition> = {
       { key: 'linha_contexto', label: 'Linha / sistema', type: 'reference', reference: 'linhas', referenceLabel: 'nome', dependsOn: { field: 'setor_contexto', targetField: 'setor_id' }, required: true },
       { key: 'ativo_id', label: 'Ativo', type: 'reference', reference: 'ativos', referenceLabel: 'nome', dependsOn: { field: 'linha_contexto', targetField: 'linha_id' }, required: true },
       { key: 'componente_id', label: 'Componente (opcional)', type: 'reference', reference: 'componentes', referenceLabel: 'nome', dependsOn: { field: 'ativo_id', targetField: 'ativo_id' } },
-      { key: 'checklist_versao_id', label: 'Checklist validado', type: 'checklist', required: true, help: 'Somente modelos publicados, com etapas e compatíveis com o ativo selecionado.' },
+      { key: 'checklist_versao_id', label: 'Roteiro de execução (opcional)', type: 'checklist', help: 'Opcional. O roteiro fica congelado em cada OS quando ela for liberada.' },
       { key: 'nome', label: 'Nome do plano', required: true },
       { key: 'tipo', label: 'Tipo', type: 'select', options: [{ value: 'CORRETIVA', label: 'Corretiva' }, { value: 'PREVENTIVA', label: 'Preventiva' }, { value: 'LUBRIFICACAO', label: 'Lubrificação' }, { value: 'INSPECAO', label: 'Inspeção' }], required: true },
       { key: 'criticidade', label: 'Criticidade', type: 'select', options: CRITICALITY_OPTIONS, required: true },
@@ -756,14 +756,14 @@ export function AdminCatalogWorkspace({
       <section className="admin-catalog-panel">
         <header>
           <div><span className="eyebrow">CADASTRO MESTRE</span><h2>{definition.label}</h2><p>{definition.description}</p></div>
-          <div><span className="manager-live-sync manager-live-sync--compact"><i aria-hidden="true" />Sincronização automática</span>{!approvalOnly ? <button className="primary-button" type="button" onClick={() => openEditor()}>Novo {definition.singular}</button> : null}</div>
+          <div><span className="manager-live-sync manager-live-sync--compact"><i aria-hidden="true" />Sincronização automática</span>{!approvalOnly && selectedEntity !== 'planos' ? <button className="primary-button" type="button" onClick={() => openEditor()}>Novo {definition.singular}</button> : null}</div>
         </header>
         {selectedEntity === 'planos' ? <div className="admin-plan-rule"><CheckIcon /><span><strong>Plano vinculado ao checklist</strong><small>O plano nasce em rascunho e só pode ser publicado com um checklist técnico já validado. A OS criada a partir dele seguirá para as assinaturas configuradas.</small></span></div> : null}
         <label className="admin-catalog-search"><SearchIcon /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Buscar em ${definition.label.toLowerCase()}`} /></label>
         <div className="admin-catalog-table">
           <table>
             <thead><tr>{definition.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>Ações</th></tr></thead>
-            <tbody>{visibleRecords.length ? visibleRecords.map((record) => <tr key={record.id}>{definition.columns.map((column) => <td key={column.key} title={displayCell(column.key, record[column.key])}><span className={column.key === 'status' || column.key === 'workflow_status' ? `admin-catalog-chip admin-catalog-chip--${String(record[column.key] || '').toLowerCase()}` : ''}>{displayCell(column.key, record[column.key])}</span></td>)}<td><button className="admin-catalog-manage" type="button" onClick={() => openActions(record)}><MoreIcon />{approvalOnly ? 'Revisar' : 'Gerenciar'}</button></td></tr>) : <tr><td colSpan={definition.columns.length + 1}><div className="admin-empty-state admin-catalog-empty"><AssetIcon /><strong>{EMPTY_STATE_CONTENT[selectedEntity].title}</strong><span>{approvalOnly ? 'Não há planos disponíveis para homologação.' : EMPTY_STATE_CONTENT[selectedEntity].description}</span>{!approvalOnly ? <button type="button" onClick={() => openEditor()}>Criar {definition.singular}</button> : null}</div></td></tr>}</tbody>
+            <tbody>{visibleRecords.length ? visibleRecords.map((record) => <tr key={record.id}>{definition.columns.map((column) => <td key={column.key} title={displayCell(column.key, record[column.key])}><span className={column.key === 'status' || column.key === 'workflow_status' ? `admin-catalog-chip admin-catalog-chip--${String(record[column.key] || '').toLowerCase()}` : ''}>{displayCell(column.key, record[column.key])}</span></td>)}<td><button className="admin-catalog-manage" type="button" onClick={() => openActions(record)}><MoreIcon />{approvalOnly ? 'Revisar' : 'Gerenciar'}</button></td></tr>) : <tr><td colSpan={definition.columns.length + 1}><div className="admin-empty-state admin-catalog-empty"><AssetIcon /><strong>{EMPTY_STATE_CONTENT[selectedEntity].title}</strong><span>{approvalOnly ? 'Não há planos disponíveis para homologação.' : EMPTY_STATE_CONTENT[selectedEntity].description}</span>{!approvalOnly && selectedEntity !== 'planos' ? <button type="button" onClick={() => openEditor()}>Criar {definition.singular}</button> : null}</div></td></tr>}</tbody>
           </table>
         </div>
       </section>

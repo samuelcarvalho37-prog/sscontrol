@@ -40,9 +40,9 @@ export function getPortalPresentation(): PortalPresentation {
     return {
       profile: 'GESTOR',
       eyebrow: 'VORQIX · GESTÃO',
-      title: 'Acesso do Gestor',
-      intro: 'Entre para acompanhar a manutenção e as decisões da sua equipe.',
-      exclusiveProfileLabel: 'Gestor',
+      title: 'Acesso de Gestão',
+      intro: 'Entre para acompanhar a manutenção e as decisões do PCM.',
+      exclusiveProfileLabel: 'PCM',
     }
   }
 

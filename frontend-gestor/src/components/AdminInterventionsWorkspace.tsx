@@ -20,6 +20,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { AssetIcon, CheckIcon, SearchIcon, ShieldIcon, WrenchIcon } from './Icons'
 import { AdminCatalogWorkspace } from './AdminCatalogWorkspace'
 import { ValidationPolicySelector } from './ValidationPolicySelector'
+import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 
 interface AdminInterventionsWorkspaceProps {
   onSessionExpired: () => void
@@ -48,7 +49,7 @@ function requiresRelease(intervention: AdminIntervention): boolean {
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
     RASCUNHO: 'Rascunho', AGUARDANDO_VALIDACAO: 'Aguardando validação', DEVOLVIDA_ADMIN: 'Devolvida ao Admin',
-    AGUARDANDO_LIBERACAO: 'Aprovada tecnicamente', ABERTA: 'Liberada ao Operador',
+    AGUARDANDO_LIBERACAO: 'Aprovada tecnicamente', ABERTA: 'Liberada ao Técnico',
     EM_EXECUCAO: 'Em execução', BLOQUEADA: 'Bloqueada', FINALIZADA: 'Finalizada',
     CONCLUIDA: 'Concluída', CANCELADA: 'Cancelada', QUARENTENA: 'Em quarentena',
   }
@@ -360,7 +361,7 @@ export function AdminInterventionsWorkspace({
         ? current.map((item) => item.id === saved.id ? { ...item, ...saved } : item)
         : [saved, ...current])
       setEditor(null)
-      setNotice('Intervenção salva em rascunho. Nenhuma ação foi enviada ao Operador.')
+      setNotice('Intervenção salva em rascunho. Nenhuma ordem foi enviada ao Técnico.')
     } catch (cause) {
       handleFailure(cause, 'Não foi possível salvar a intervenção.')
     } finally {
@@ -460,7 +461,7 @@ export function AdminInterventionsWorkspace({
           }}
         >
           <ShieldIcon />
-          <span><strong>Análises recebidas</strong><small>Diagnósticos enviados pelo Gestor</small></span>
+              <span><strong>Análises recebidas</strong><small>Diagnósticos enviados pelo PCM</small></span>
           <b>{metrics.analyses}</b>
         </button>
       </nav>
@@ -476,7 +477,7 @@ export function AdminInterventionsWorkspace({
         <div className="admin-intervention-filters"><label><SearchIcon /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar código, título ou equipamento" /></label><select value={scheduleFilter} onChange={(event) => setScheduleFilter(event.target.value)}><option value="">Planejadas e não planejadas</option><option value="PLANEJADA">Somente planejadas</option><option value="NAO_PLANEJADA">Somente não planejadas</option></select><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">Todos os status</option><option value="RASCUNHO">Rascunhos</option><option value="DEVOLVIDA_ADMIN">Devolvidas</option><option value="AGUARDANDO_VALIDACAO">Em validação</option><option value="ABERTA">Liberadas</option><option value="EM_EXECUCAO">Em execução</option><option value="FINALIZADA">Finalizadas</option><option value="CONCLUIDA">Concluídas</option></select></div>
         <div className="admin-intervention-table">
           <div><span>Intervenção</span><span>Equipamento</span><span>Prioridade</span><span>Filtro técnico</span><span>Status</span><span>Ações</span></div>
-          {visibleInterventions.map((item) => <article key={item.id}><span><b>{item.codigo}</b><strong>{item.titulo}</strong><small>{item.tipo} · {item.plano_nome ? `${item.plano_nome} · ${item.plano_itens_count || 0} etapas` : 'Checklist pendente'}</small></span><span><strong>{item.ativo_tag || item.ativo_nome || item.ativo_id}</strong><small>{item.componente_nome || 'Ativo completo'}</small></span><i className={`is-${item.prioridade.toLowerCase()}`}>{item.prioridade}</i><span><strong>{item.demanda?.area_atual_nome || '—'}</strong><small>{item.demanda?.cargo_atual_nome || 'Sem cargo específico'}</small></span><em className={`is-${item.status.toLowerCase()}`}>{statusLabel(item.status)}</em><span className="admin-intervention-actions">{editable(item) ? (item.plano_id ? <><button type="button" onClick={() => openEditor(item)}>Editar</button><button className="primary-button" type="button" onClick={() => openRouting(item)}>{item.status === 'DEVOLVIDA_ADMIN' ? 'Reenviar' : 'Enviar'}</button></> : <button className="primary-button" type="button" onClick={() => openEditor(item)}>Vincular checklist</button>) : <button type="button" onClick={() => setViewing(item)}>Acompanhar</button>}</span></article>)}
+          {visibleInterventions.map((item) => <article key={item.id}><span><b>{item.codigo}</b><strong>{item.titulo}</strong><small>{operationalLabel(item.tipo) ?? item.tipo} · {item.plano_nome ? `${item.plano_nome} · ${item.plano_itens_count || 0} etapas` : 'Checklist pendente'}</small></span><span><strong>{item.ativo_tag || item.ativo_nome || item.ativo_id}</strong><small>{item.componente_nome || 'Ativo completo'}</small></span><i className={`is-${item.prioridade.toLowerCase()}`}>{operationalLabel(item.prioridade) ?? item.prioridade}</i><span><strong>{item.demanda?.area_atual_nome || '—'}</strong><small>{operationalLabel(item.demanda?.cargo_atual_nome) ?? item.demanda?.cargo_atual_nome ?? 'Sem cargo específico'}</small></span><em className={`is-${item.status.toLowerCase()}`}>{statusLabel(item.status)}</em><span className="admin-intervention-actions">{editable(item) ? (item.plano_id ? <><button type="button" onClick={() => openEditor(item)}>Editar</button><button className="primary-button" type="button" onClick={() => openRouting(item)}>{item.status === 'DEVOLVIDA_ADMIN' ? 'Reenviar' : 'Enviar'}</button></> : <button className="primary-button" type="button" onClick={() => openEditor(item)}>Vincular checklist</button>) : <button type="button" onClick={() => setViewing(item)}>Acompanhar</button>}</span></article>)}
           {!visibleInterventions.length ? <div className="admin-empty-state admin-intervention-empty"><WrenchIcon /><strong>Nenhuma intervenção encontrada</strong><span>Depois do primeiro rascunho, a área Ações exibirá Editar e Enviar. Após a validação, exibirá Acompanhar sem permitir alterações no documento liberado.</span></div> : null}
         </div>
       </section>
@@ -484,7 +485,7 @@ export function AdminInterventionsWorkspace({
         <header>
           <div>
             <span className="eyebrow">ENTRADA TÉCNICA</span>
-            <h2>Análises recebidas do Gestor</h2>
+            <h2>Análises recebidas do PCM</h2>
             <p>Abra o diagnóstico exato, confira a recomendação e transforme-o em uma intervenção ou checklist.</p>
           </div>
           <div><span className="manager-live-sync manager-live-sync--compact" title={lastSyncedAt ? `Sincronizado às ${lastSyncedAt.toLocaleTimeString('pt-BR')}` : 'Aguardando sincronização'}><i aria-hidden="true" />Ao vivo</span></div>
@@ -505,7 +506,7 @@ export function AdminInterventionsWorkspace({
             <article key={analysis.id}>
               <header>
                 <span className={`is-${String(analysis.prioridade || 'media').toLowerCase()}`}>
-                  {String(analysis.prioridade || 'MÉDIA').replaceAll('_', ' ')}
+                  {operationalLabel(analysis.prioridade || 'MEDIA') ?? String(analysis.prioridade || 'MÉDIA').replaceAll('_', ' ')}
                 </span>
                 <em>{analysisStatusLabel(analysis.status)}</em>
               </header>
@@ -523,7 +524,7 @@ export function AdminInterventionsWorkspace({
             <div className="admin-empty-state admin-intervention-empty">
               <ShieldIcon />
               <strong>Nenhuma análise encontrada</strong>
-              <span>As análises enviadas pelo Gestor aparecerão aqui com diagnóstico, risco e recomendação.</span>
+              <span>As análises enviadas pelo PCM aparecerão aqui com diagnóstico, risco e recomendação.</span>
             </div>
           ) : null}
         </div>
@@ -554,7 +555,7 @@ export function AdminInterventionsWorkspace({
           allowCustom={false}
         />}
         {requiresRelease(routing) && <label><span>Segregar criador e aprovador</span><select value={routeDraft.exige_segregacao} onChange={(event) => setRouteDraft((current) => ({ ...current, exige_segregacao: event.target.value }))}><option value="SIM">Sim</option><option value="NAO">Não</option></select></label>}
-        <label style={{ gridColumn: '1 / -1' }}><span>Orientação ao Gestor *</span><textarea rows={4} value={routeDraft.comentario} onChange={(event) => setRouteDraft((current) => ({ ...current, comentario: event.target.value }))} /></label>
+        <label style={{ gridColumn: '1 / -1' }}><span>Orientação ao PCM *</span><textarea rows={4} value={routeDraft.comentario} onChange={(event) => setRouteDraft((current) => ({ ...current, comentario: event.target.value }))} /></label>
       </div><footer><span>{requiresRelease(routing) ? 'A assinatura de liberação será exigida após a execução.' : 'Esta intervenção não exige assinatura de Qualidade/Segurança.'}</span><div><button type="button" disabled={sending} onClick={() => setRouting(null)}>Cancelar</button><button className="primary-button" type="button" disabled={sending} onClick={() => void send()}>{sending ? 'Enviando…' : 'Liberar execução'}</button></div></footer></section></div> : null}
 
       {viewingAnalysis ? (
@@ -572,7 +573,7 @@ export function AdminInterventionsWorkspace({
             <div className="admin-analysis-detail">
               <section className="admin-analysis-detail__summary">
                 <article><small>Status</small><strong>{analysisStatusLabel(viewingAnalysis.status)}</strong></article>
-                <article><small>Prioridade</small><strong>{viewingAnalysis.prioridade || 'MÉDIA'}</strong></article>
+                <article><small>Prioridade</small><strong>{operationalLabel(viewingAnalysis.prioridade || 'MEDIA') ?? viewingAnalysis.prioridade ?? 'MÉDIA'}</strong></article>
                 <article><small>Ativo</small><strong>{viewingAnalysis.ativo_id || 'Escopo geral'}</strong></article>
                 <article><small>Ocorrência de origem</small><strong>{viewingAnalysis.ocorrencia_id}</strong></article>
               </section>
@@ -591,7 +592,7 @@ export function AdminInterventionsWorkspace({
                 </section>
               </div>
               <section className="is-recommendation">
-                <span>RECOMENDAÇÃO DO GESTOR</span>
+                <span>RECOMENDAÇÃO DO PCM</span>
                 <p>{viewingAnalysis.recomendacao || 'Avaliação administrativa necessária.'}</p>
                 <div>
                   {viewingAnalysis.recomenda_checklist === 'SIM' ? <b>Recomenda criar checklist</b> : null}
@@ -622,7 +623,7 @@ export function AdminInterventionsWorkspace({
           <article><small>Equipamento</small><strong>{viewing.ativo_tag || viewing.ativo_nome || viewing.ativo_id}</strong></article>
           <article><small>Componente</small><strong>{viewing.componente_nome || 'Ativo completo'}</strong></article>
           <article><small>Checklist de execução</small><strong>{viewing.plano_nome ? `${viewing.plano_nome} · R${viewing.plano_revisao || 1} · ${viewing.plano_itens_count || 0} etapas` : 'Vínculo pendente'}</strong></article>
-          <article><small>Prioridade</small><strong>{viewing.prioridade}</strong></article>
+          <article><small>Prioridade</small><strong>{operationalLabel(viewing.prioridade) ?? viewing.prioridade}</strong></article>
           <article><small>Área atual</small><strong>{viewing.demanda?.area_atual_nome || 'Fluxo operacional'}</strong></article>
           <article><small>Responsável técnico</small><strong>{viewing.demanda?.cargo_atual_nome || 'Sem cargo específico'}</strong></article>
           <article className="is-wide"><small>Descrição</small><strong>{viewing.descricao}</strong></article>

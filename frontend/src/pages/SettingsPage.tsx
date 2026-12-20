@@ -249,7 +249,7 @@ export function SettingsPage({
 
   function requestLogout() {
     const confirmed = window.confirm(
-      'Sair da conta deste operador? A interface será reiniciada e voltará para a identificação.',
+      'Sair da conta da Produção? A interface será reiniciada e voltará para a identificação.',
     )
     if (confirmed) onLogout()
   }
@@ -260,7 +260,7 @@ export function SettingsPage({
     <section className="screen settings-page">
       <header className="screen-heading">
         <span>Configurações</span>
-        <h1>Aplicativo do operador</h1>
+        <h1>Portal de Produção</h1>
         <p>
           Conta, versão, sincronização e diagnóstico. Credenciais técnicas não são exibidas nesta tela.
         </p>
@@ -332,7 +332,7 @@ export function SettingsPage({
           <div className="settings-panel__heading">
             <div>
               <span className="settings-kicker">Aplicativo</span>
-              <h2>VORQIX Operador</h2>
+              <h2>VORQIX Produção</h2>
             </div>
             <span className="status-chip status-chip--online">8.5</span>
           </div>
@@ -501,7 +501,7 @@ export function SettingsPage({
               <strong>Separado das credenciais</strong>
             </div>
             <div className="settings-detail-row">
-              <span>Alteração pelo operador</span>
+              <span>Alteração pelo usuário da Produção</span>
               <strong>Bloqueada</strong>
             </div>
           </div>
@@ -509,7 +509,7 @@ export function SettingsPage({
           <div className="settings-security-note">
             <strong>Credenciais protegidas</strong>
             <p>
-              Endereço do serviço, token e demais credenciais não podem ser visualizados ou alterados pelo operador.
+              Endereço do serviço, token e demais credenciais não podem ser visualizados ou alterados pelo usuário da Produção.
             </p>
           </div>
         </article>

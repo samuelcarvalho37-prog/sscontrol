@@ -192,7 +192,7 @@ export function DashboardPage({
         setError(
           cause instanceof Error
             ? cause.message
-            : 'Não foi possível carregar o painel do gestor.',
+            : 'Não foi possível carregar o painel do PCM.',
         )
       } finally {
         if (!signal?.aborted) {
@@ -331,7 +331,7 @@ export function DashboardPage({
     <main className="content manager-dashboard">
       <section className="page-heading manager-dashboard__heading">
         <div>
-          <span className="eyebrow">PAINEL DO GESTOR</span>
+          <span className="eyebrow">PAINEL DO PCM</span>
           <h1>Decisões e desempenho</h1>
           <p>Comece pelo item mais urgente, conclua o filtro técnico e acompanhe o efeito na operação.</p>
         </div>

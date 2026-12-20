@@ -117,7 +117,10 @@ export function TechnicalDemandDialog({
     return () => controller.abort()
   }, [demand, onSessionExpired])
 
-  const required = Math.max(1, Number(demand.assinaturas_necessarias ?? 1))
+  const requiredAreaSignatures = Array.isArray(demand.areas_validadoras)
+    ? demand.areas_validadoras.filter(area => area.necessaria !== false).length
+    : 0
+  const required = requiredAreaSignatures || Math.max(1, Number(demand.assinaturas_necessarias ?? 1))
   const completed = Math.max(0, Number(demand.assinaturas_realizadas ?? 0))
   const pending = Math.max(0, required - completed)
   const visibleItems = showAllItems ? detail?.itens : detail?.itens.slice(0, 4)

@@ -45,6 +45,13 @@
 :is([data-pcm-workspace], .admin-command-center-shell) .manager-qr-workspace :is(h1, h2, h3, strong, input) { color: var(--qr-ink); }
 :is([data-pcm-workspace], .admin-command-center-shell) .manager-qr-workspace input::placeholder { color: var(--qr-ink); opacity: .7; }
 .manager-qr-workspace.is-embedded { container-type: inline-size; container-name: qr-workspace; }
+html .manager-qr-workspace .manager-qr-camera { border:1px solid var(--qr-border, #c8d8e4); outline:1px solid transparent; background:var(--surface-variant, #e9eff4); }
+html .manager-qr-workspace .manager-qr-camera--idle { background:var(--surface-variant, #e9eff4); color:var(--qr-ink, #183b56); }
+.manager-qr-camera-warning { position:absolute; z-index:5; right:12px; bottom:12px; left:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 11px; border:1px solid #a35b00; border-radius:10px; background:#fff3d7; color:#553000; text-align:left; }
+.manager-qr-camera-warning p { margin:0; color:inherit!important; }
+.manager-qr-camera-warning button { flex:0 0 auto; min-height:40px; border:1px solid currentColor!important; border-radius:8px!important; background:transparent!important; color:inherit!important; font-weight:800; }
+html[data-vorqix-theme='dark'] .manager-qr-camera-warning { border-color:#c28b37; background:#382c17; color:#ffe6b2; }
+.manager-qr-workspace :is(button,input,select,textarea):disabled { opacity:.45!important; cursor:not-allowed!important; }
 @container qr-workspace (max-width: 480px) {
   .manager-qr-search { grid-template-columns: minmax(0, 1fr); }
   .manager-qr-facts { grid-template-columns: minmax(0, 1fr); }

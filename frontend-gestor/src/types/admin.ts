@@ -40,6 +40,7 @@ export interface AdminUserInput {
   cargo_id?: string
   especialidades?: string[]
   escopo_ids?: string[]
+  motivo?: string
 }
 
 export interface TechnicalArea {
@@ -49,6 +50,7 @@ export interface TechnicalArea {
   descricao?: string
   status: AdminUserStatus
   exige_assinatura_padrao?: string
+  area_validacao?: boolean
 }
 
 export interface TechnicalRole {

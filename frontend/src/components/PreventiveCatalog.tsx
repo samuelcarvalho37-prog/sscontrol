@@ -138,7 +138,7 @@ export function PreventiveCatalog({ token, load }: Props) {
             </div>}
             {!result && !error && <p role="status">Carregando planos preventivos…</p>}
             {result && (result.itens.length === 0
-              ? <p role="status">Nenhum plano preventivo encontrado.</p>
+              ? <p role="status">Nenhum plano preventivo publicado está visível para este perfil e escopo. Se o PCM já cadastrou um plano, peça ao TI para conferir o acesso do perfil ao catálogo.</p>
               : <div className="preventive-catalog__results">{result.itens.map(plan => <PlanCard key={plan.id} plan={plan} />)}</div>)}
             {result && (result.possui_mais || query.page > 1) && <nav className="preventive-catalog__pagination" aria-label="Páginas dos planos preventivos">
               <button type="button" disabled={query.page === 1} onClick={() => setQuery({ ...query, page: query.page - 1 })}>Anterior</button>

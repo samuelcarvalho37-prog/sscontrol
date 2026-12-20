@@ -1,24 +1,24 @@
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #172234;
-  background: #dfe7f1;
+  color: var(--vqx-text);
+  background: var(--vqx-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --background: #f4f7fb;
-  --surface: #ffffff;
-  --surface-soft: #f8fafc;
-  --text: #172234;
-  --muted: #6d7b8d;
-  --line: #dbe3ec;
-  --blue: #2563eb;
-  --blue-soft: #eaf1ff;
-  --red: #c93636;
-  --red-soft: #fff0f0;
-  --orange: #a96514;
-  --orange-soft: #fff6e8;
-  --green: #177148;
-  --green-soft: #eaf8f0;
-  --shadow: 0 14px 36px rgba(27, 47, 79, 0.1);
+  --background: var(--vqx-background);
+  --surface: var(--vqx-surface);
+  --surface-soft: var(--vqx-surface-variant);
+  --text: var(--vqx-text);
+  --muted: var(--vqx-text-secondary);
+  --line: var(--vqx-border);
+  --blue: var(--vqx-accent);
+  --blue-soft: var(--vqx-selected);
+  --red: var(--vqx-error);
+  --red-soft: var(--vqx-error-surface);
+  --orange: var(--vqx-warning);
+  --orange-soft: var(--vqx-warning-surface);
+  --green: var(--vqx-success);
+  --green-soft: var(--vqx-success-surface);
+  --shadow: var(--vqx-shadow);
   --safe-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
@@ -35,7 +35,7 @@ body,
 
 body {
   min-width: 320px;
-  background: #dfe7f1;
+  background: var(--vqx-background);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -837,6 +837,14 @@ p {
   gap: 7px;
 }
 
+/* Navegação compacta de quatro destinos, também adequada ao portal de Produção. */
+.bottom-navigation { grid-template-columns: repeat(4, minmax(0, 1fr)); gap:6px; }
+.bottom-navigation--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.nav-item { min-width:0; min-height:64px; padding:6px 2px; }
+.nav-item span { max-width:100%; overflow:hidden; text-overflow:clip; white-space:nowrap; font-size:12px; }
+.nav-item--active { color:var(--green,#008f78); background:var(--green-soft,#e4f5ef); }
+@media (max-width:420px) { .bottom-navigation { padding-inline:6px; gap:3px; } .nav-item { min-height:64px; } .nav-item span { font-size:12px; letter-spacing:-.02em; } }
+
 .nav-item {
   min-height: 52px;
   padding: 6px 3px;
@@ -863,6 +871,11 @@ p {
   color: var(--blue);
   background: var(--blue-soft);
 }
+
+.nav-item { min-width:0; min-height:64px; padding:6px 2px; }
+.nav-item span { max-width:100%; overflow:hidden; text-overflow:clip; white-space:nowrap; font-size:12px; }
+.nav-item--active { color:var(--green,#008f78); background:var(--green-soft,#e4f5ef); }
+@media (max-width:420px) { .bottom-navigation { padding-inline:6px; gap:3px; } .nav-item { min-height:64px; } .nav-item span { font-size:12px; letter-spacing:-.02em; } }
 
 .toast {
   position: absolute;
@@ -5645,7 +5658,7 @@ p {
 }
 
 /* Marca visual VORQIX; os identificadores de sessão permanecem compatíveis. */
-.vorqix-logo { display: block; width: min(100%, 280px); height: auto; object-fit: contain; background: #fff; border-radius: 10px; }
+.vorqix-logo { display: block; width: min(100%, 280px); height: auto; object-fit: contain; background: transparent; border-radius: 0; mix-blend-mode: multiply; }
 .vorqix-logo--compact { width: 124px; }
 .auth-brand:has(.vorqix-logo) { flex-direction: column; align-items: flex-start; }
 .auth-startup > .vorqix-logo { margin-inline: auto; }

@@ -6,6 +6,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import type { AdminUser } from '../types/admin'
 import type { AdminAuditEvent } from '../types/governance'
 import { SearchIcon } from './Icons'
+import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 
 interface AdminGovernanceWorkspaceProps {
   onSessionExpired: () => void
@@ -71,7 +72,7 @@ function auditChanges(event: AdminAuditEvent): { kind: 'created' | 'updated' | '
 }
 
 function actionLabel(action: string): string {
-  return action.replaceAll('_', ' ')
+  return operationalLabel(action) ?? action.replaceAll('_', ' ')
 }
 
 export function AdminGovernanceWorkspace({ onSessionExpired }: AdminGovernanceWorkspaceProps) {
@@ -135,7 +136,7 @@ export function AdminGovernanceWorkspace({ onSessionExpired }: AdminGovernanceWo
       <section className="admin-governance-toolbar" aria-label="Filtros de auditoria">
         <label className="search-field"><SearchIcon /><input value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0) }} placeholder="Buscar ação, pessoa, registro ou rastreamento" /></label>
         <label><span>Categoria</span><select value={action} onChange={(event) => { setAction(event.target.value); setOffset(0) }}><option value="">Todas as ações</option><option value="ADMIN_">Administração e acessos</option><option value="AUTH_">Autenticação</option><option value="ADMIN_BACKUP_">Backups</option><option value="ADMIN_IMPORT_">Importações</option><option value="ADMIN_DOCUMENT_">Documentos</option></select></label>
-        <label><span>Responsável</span><select value={userId} onChange={(event) => { setUserId(event.target.value); setOffset(0) }}><option value="">Todos</option>{users.map((user) => <option value={user.id} key={user.id}>{user.nome} · {user.perfil}</option>)}</select></label>
+        <label><span>Responsável</span><select value={userId} onChange={(event) => { setUserId(event.target.value); setOffset(0) }}><option value="">Todos</option>{users.map((user) => <option value={user.id} key={user.id}>{user.nome} · {operationalLabel(user.perfil) ?? user.perfil}</option>)}</select></label>
       </section>
 
       <section className="admin-governance-table-card">

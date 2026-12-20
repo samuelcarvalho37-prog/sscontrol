@@ -69,6 +69,7 @@ export function UserEditorDialog({
   const [profile, setProfile] = useState<AdminUserProfile>(user?.perfil ?? '')
   const [profiles, setProfiles] = useState<AdminPermissionProfile[]>([])
   const [status, setStatus] = useState<AdminUserStatus>(user?.status ?? 'ATIVO')
+  const [statusReason, setStatusReason] = useState('')
   const [areaId, setAreaId] = useState(user?.area_id ?? '')
   const [roleId, setRoleId] = useState(user?.cargo_id ?? '')
   const [specialties, setSpecialties] = useState<string[]>(() => {
@@ -79,7 +80,6 @@ export function UserEditorDialog({
       return (user?.especialidades_json ?? '').split(',').map((value) => value.trim()).filter(Boolean)
     }
   })
-  const [specialtyDraft, setSpecialtyDraft] = useState('')
   const [scopeIds, setScopeIds] = useState<string[]>(() => {
     try {
       const parsed = JSON.parse(user?.escopo_ids_json ?? '[]')
@@ -106,6 +106,13 @@ export function UserEditorDialog({
   const [savingArea, setSavingArea] = useState(false)
   const [creationReceipt, setCreationReceipt] = useState<AccountCredentialReceipt | null>(credentialReceipt ?? null)
   const [receiptCopied, setReceiptCopied] = useState(false)
+  const [showTemporaryPassword, setShowTemporaryPassword] = useState(false)
+  useEffect(() => { setShowTemporaryPassword(false) }, [creationReceipt?.password])
+  useEffect(() => {
+    if (!showTemporaryPassword) return
+    const timeout = window.setTimeout(() => setShowTemporaryPassword(false), 15_000)
+    return () => window.clearTimeout(timeout)
+  }, [showTemporaryPassword])
 
   const title = useMemo(
     () => (editing ? 'Editar' : 'Novo usuário'),
@@ -159,6 +166,21 @@ export function UserEditorDialog({
   }, [initialSection])
 
   const availableRoles = roles.filter((role) => !areaId || role.area_id === areaId)
+  const assignableSpecialtyRoles = roles.filter((role) => {
+    const area = areas.find((item) => item.id === role.area_id)
+    return role.status === 'ATIVO' && area?.status === 'ATIVO' && area.area_validacao !== true
+  })
+  const matrixSpecialties = [...new Set([
+    ...specialties,
+    roles.find((role) => role.id === roleId)?.nome ?? '',
+  ].map((value) => value.trim()).filter(Boolean))]
+  const specialtySectorMatrix = sectors
+    .filter((sector) => String(sector.status ?? '').toUpperCase() !== 'INATIVO')
+    .map((sector) => {
+      const sectorLines = lines.filter((line) => String(line.setor_id ?? '') === sector.id)
+      const sectorInScope = scopeIds.includes(sector.id) || sectorLines.some((line) => scopeIds.includes(line.id))
+      return { sector, sectorInScope }
+    })
 
   function technicalAreaCode(nameValue: string): string {
     return nameValue.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleUpperCase('pt-BR')
@@ -240,6 +262,10 @@ export function UserEditorDialog({
       setError('A senha temporária precisa ter 12 caracteres, letra maiúscula, minúscula e número.')
       return
     }
+    if (editing && status !== user?.status && statusReason.trim().length < 8) {
+      setError('Informe um motivo de pelo menos 8 caracteres para alterar o status da conta.')
+      return
+    }
 
     const input: AdminUserInput = {
       id: user?.id,
@@ -253,6 +279,7 @@ export function UserEditorDialog({
       cargo_id: roleId,
       especialidades: specialties,
       escopo_ids: scopeIds,
+      ...(editing && status !== user?.status ? { motivo: statusReason.trim() } : {}),
     }
 
     setSubmitting(true)
@@ -304,11 +331,11 @@ export function UserEditorDialog({
     }
   }
 
-  function addSpecialty() {
-    const value = specialtyDraft.trim()
+  function addSpecialty(roleIdValue: string) {
+    const role = assignableSpecialtyRoles.find((item) => item.id === roleIdValue)
+    const value = role?.nome.trim()
     if (!value || specialties.some((specialty) => specialty.toLocaleLowerCase('pt-BR') === value.toLocaleLowerCase('pt-BR'))) return
     setSpecialties((current) => [...current, value])
-    setSpecialtyDraft('')
   }
 
   function toggleScope(id: string, checked: boolean) {
@@ -389,7 +416,7 @@ export function UserEditorDialog({
             <p>{creationReceipt.passwordReset ? 'A senha temporária foi redefinida.' : 'Confira os dados de acesso.'} Prepare a mensagem para <strong>{creationReceipt.name}</strong> ({creationReceipt.email}). O rascunho abre no aplicativo de e-mail configurado; revise e envie por lá.</p>
             <dl>
               <div><dt>Matrícula</dt><dd>{creationReceipt.registration}</dd></div>
-              <div><dt>Senha temporária</dt><dd><code>{creationReceipt.password}</code></dd></div>
+              <div><dt>Senha temporária</dt><dd><code>{showTemporaryPassword ? creationReceipt.password : '••••••••••••'}</code><button type="button" className="secondary-button" onClick={() => setShowTemporaryPassword(value => !value)}>{showTemporaryPassword ? 'Ocultar' : 'Mostrar por 15 s'}</button><button type="button" className="secondary-button" onClick={() => void navigator.clipboard?.writeText(creationReceipt.password)}>Copiar senha</button></dd></div>
               <div><dt>Perfil</dt><dd>{creationReceipt.profile}</dd></div>
               {creationReceipt.area ? <div><dt>Área</dt><dd>{creationReceipt.area}</dd></div> : null}
               {creationReceipt.role ? <div><dt>Cargo</dt><dd>{creationReceipt.role}</dd></div> : null}
@@ -497,6 +524,10 @@ export function UserEditorDialog({
                 <option value="INATIVO">Inativo</option>
               </select>
             </label>
+            {editing && status !== user?.status ? <label>
+              <span>Motivo da alteração *</span>
+              <textarea rows={3} maxLength={500} value={statusReason} onChange={(event) => setStatusReason(event.target.value)} placeholder="Explique por que a conta será ativada ou desativada" />
+            </label> : null}
             {editing && profile ? (
               <>
                 <label>
@@ -532,18 +563,26 @@ export function UserEditorDialog({
               {activeSection === 'specialties' ? <section className="identity-assignment" id="identity-specialties" aria-labelledby="identity-specialties-title">
                 <header><div><h3 id="identity-specialties-title">Especialidades</h3><p>Adicione as competências associadas a este usuário.</p></div><span>{specialties.length}</span></header>
                 <div className="identity-specialty-entry">
-                  <input
-                    value={specialtyDraft}
+                  <select
+                    value=""
                     autoFocus={initialSection === 'specialties'}
-                    onChange={(event) => setSpecialtyDraft(event.target.value)}
-                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSpecialty() } }}
-                    placeholder="Digite uma especialidade e pressione Enter"
-                  />
-                  <button type="button" onClick={addSpecialty}>Adicionar</button>
+                    onChange={(event) => addSpecialty(event.target.value)}
+                    disabled={!assignableSpecialtyRoles.some((role) => !specialties.some((specialty) => specialty.toLocaleLowerCase('pt-BR') === role.nome.toLocaleLowerCase('pt-BR')))}
+                    aria-label="Selecionar especialidade do catálogo técnico"
+                  >
+                    <option value="">{assignableSpecialtyRoles.length ? 'Selecionar especialidade do catálogo' : 'Cadastre um cargo técnico ativo no TI'}</option>
+                    {assignableSpecialtyRoles
+                      .filter((role) => !specialties.some((specialty) => specialty.toLocaleLowerCase('pt-BR') === role.nome.toLocaleLowerCase('pt-BR')))
+                      .map((role) => <option key={role.id} value={role.id}>{areas.find((area) => area.id === role.area_id)?.nome} · {role.nome}</option>)}
+                  </select>
                 </div>
                 <div className="identity-specialty-list">
                   {specialties.length ? specialties.map((specialty) => <span key={specialty}>{specialty}<button type="button" aria-label={`Remover especialidade ${specialty}`} onClick={() => setSpecialties((current) => current.filter((value) => value !== specialty))}>×</button></span>) : <small>Nenhuma especialidade configurada.</small>}
                 </div>
+                <section className="identity-specialty-matrix" aria-label="Matriz de elegibilidade por especialidade e setor">
+                  <header><div><h4>Elegibilidade por setor</h4><p>Prévia calculada pelas especialidades e pelo escopo selecionado abaixo. Para alterar, edite essas duas listas.</p></div></header>
+                  {matrixSpecialties.length && specialtySectorMatrix.length ? <div className="identity-specialty-matrix__table-wrap"><table><thead><tr><th>Especialidade</th><th>Setor</th><th>Elegibilidade</th></tr></thead><tbody>{matrixSpecialties.flatMap((specialty) => specialtySectorMatrix.map(({ sector, sectorInScope }) => <tr key={`${specialty}:${sector.id}`}><td>{specialty}</td><td>{rowLabel(sector)}</td><td><span className={sectorInScope ? 'is-eligible' : 'is-ineligible'}>{sectorInScope ? 'Elegível' : 'Fora do escopo'}</span></td></tr>))}</tbody></table></div> : <p className="identity-specialty-matrix__empty">Adicione especialidades e defina setores ou linhas na seção Escopo de atuação para visualizar as combinações.</p>}
+                </section>
               </section> : null}
 
               {activeSection === 'scope' ? <section className="identity-assignment" id="identity-scope" aria-labelledby="identity-scope-title">

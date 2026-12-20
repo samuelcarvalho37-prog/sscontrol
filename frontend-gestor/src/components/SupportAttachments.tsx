@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchSupportAttachment } from "../services/api/platform";
+import "../styles/tenant-support.css";
 
 export interface SupportAttachment {
   object_id: string;
@@ -50,3 +51,4 @@ export function SupportAttachments({ token, items, audience = "platform" }: { to
     {error ? <small role="alert">{error}</small> : null}
   </div>;
 }
+import "../styles/tenant-support.css";

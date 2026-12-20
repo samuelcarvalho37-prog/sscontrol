@@ -161,11 +161,11 @@ function demandNextStep(demand: GestorTechnicalDemand) {
   return upper(demand.entidade_tipo) === 'ORDEM_SERVICO_RASCUNHO'
     ? {
       label: 'Revisar e liberar',
-      detail: 'O resumo do Operador já está preparado para sua confirmação.',
+      detail: 'O resumo da execução técnica já está preparado para sua confirmação.',
     }
     : {
       label: 'Registrar decisão',
-      detail: 'Aprove o conteúdo ou peça um ajuste ao Administrador.',
+      detail: 'Aprove o conteúdo ou encaminhe um ajuste ao PCM.',
     }
 }
 
@@ -304,7 +304,7 @@ export function GestorDecisionWorkspace({
         ].filter(Boolean).join(' · '),
         description:
           demand.descricao || 'Solicitação enviada para validação técnica.',
-        priority: upper(demand.prioridade || 'MEDIA'),
+        priority: upper((demand as GestorTechnicalDemand & { severidade?: string; criticidade?: string }).severidade || (demand as GestorTechnicalDemand & { criticidade?: string }).criticidade || demand.prioridade || 'MEDIA'),
         status: demand.status,
         nextAction: next.label,
         nextDetail: next.detail,
@@ -346,7 +346,7 @@ export function GestorDecisionWorkspace({
         model.ativo_tag || model.ativo_nome || model.ativo_id,
         `${model.itens_count ?? 0} item(ns)`,
       ].filter(Boolean).join(' · '),
-      description: 'Modelo enviado pelo Administrador para validação.',
+      description: 'Modelo encaminhado pelo PCM para validação.',
       priority: upper(model.criticidade || 'NORMAL'),
       status: model.workflow_status || model.status || 'EM_VALIDACAO_GESTAO',
       nextAction: 'Validar checklist',
@@ -635,7 +635,7 @@ export function GestorDecisionWorkspace({
             <div className="manager-decision-empty">
               <CheckIcon />
               <strong>Nenhum documento pendente</strong>
-              <span>Quando o Administrador solicitar uma assinatura, aparecerá aqui.</span>
+              <span>Quando o PCM solicitar uma assinatura, ela aparecerá aqui.</span>
             </div>
           ) : null}
 
@@ -744,7 +744,7 @@ export function GestorDecisionWorkspace({
           onDecisionComplete={(result: GestorChecklistModelDecisionResult) => changed(
             result.decisao === 'APROVAR'
               ? 'Checklist técnico aprovado.'
-              : 'Checklist devolvido ao Administrador.',
+              : 'Checklist devolvido ao PCM.',
           )}
           onSessionExpired={onSessionExpired}
         />

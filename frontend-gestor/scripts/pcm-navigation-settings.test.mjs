@@ -6,6 +6,8 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 const vite = await createServer({ configFile: false, resolve: { dedupe: ['react','react-dom'] }, root: fileURLToPath(new URL('..', import.meta.url)), optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false } })
 const { additionalPcmModules, reconcileModuleUpdates } = await vite.ssrLoadModule('/src/components/PcmAdditionalModules.ts')
+const { pcmModuleCatalog } = await vite.ssrLoadModule('/src/components/PcmModuleCatalog.ts')
+const { canReadSharedDetail } = await vite.ssrLoadModule(fileURLToPath(new URL('../../frontend/src/components/SharedWorkPanel.tsx', import.meta.url)))
 const { PermissionTools } = await vite.ssrLoadModule(fileURLToPath(new URL('../../frontend/src/components/PermissionTools.tsx', import.meta.url)))
 const { saveGestorSession } = await vite.ssrLoadModule('/src/services/auth/session.ts')
 const { MorePage } = await vite.ssrLoadModule('/src/pages/MorePage.tsx')
@@ -25,6 +27,22 @@ test('solicitações usam a rota autorizada e não duplicam acompanhamento', () 
   assert.deepEqual(additionalPcmModules(permissions, false).map(item => item.id), ['shared'])
   assert.deepEqual(additionalPcmModules(permissions, true), [])
 })
+test('catálogo só anuncia módulos cujas áreas de destino estão abertas', () => {
+  const permissions = ['permissions.catalog.v2','access.get.cmms.assets','access.get.maintenance.work_orders','access.get.shared.requests']
+  assert.deepEqual(pcmModuleCatalog(permissions).map(item => item.id), ['shared'])
+  assert.equal(pcmModuleCatalog(['permissions.catalog.v2','access.get.maintenance.work_orders','workspace.tracking.open']).some(item => item.id === 'orders'), false)
+  assert.equal(pcmModuleCatalog(['permissions.catalog.v2','access.get.pcm.tracking','workspace.tracking.open']).some(item => item.id === 'orders'), true)
+  const reachable = pcmModuleCatalog([...permissions,'access.get.pcm.tracking','workspace.maintenance.open','workspace.tracking.open'])
+  assert.deepEqual(reachable.map(item => item.id), ['assets','orders','shared'])
+  assert.equal(reachable.find(item => item.id === 'shared')?.area, 'tracking')
+})
+test('lista de solicitações não implica autorização para abrir detalhes', () => {
+  assert.equal(canReadSharedDetail(['permissions.catalog.v2','access.get.shared.requests'], 'requests'), false)
+  assert.equal(canReadSharedDetail(['permissions.catalog.v2','access.get.shared.requests','access.get.shared.requests.id'], 'requests'), true)
+  assert.equal(canReadSharedDetail(['permissions.catalog.v2','access.get.shared.orders'], 'orders'), false)
+  assert.equal(canReadSharedDetail(['permissions.catalog.v2','access.get.shared.orders','access.get.shared.orders.id'], 'orders'), true)
+  assert.equal(canReadSharedDetail(['maintenance.shared.read'], 'requests'), true)
+})
 test('primeira observação estabelece referência sem inventar uma liberação do TI', () => {
   assert.deepEqual(reconcileModuleUpdates(null, ['scan']), { known: ['scan'], pending: [] })
   assert.deepEqual(reconcileModuleUpdates({ known: [], pending: [] }, ['parameter']), { known: ['parameter'], pending: ['parameter'] })
@@ -40,10 +58,12 @@ test('conta não exibe informações técnicas ou vencimento do token', () => {
   assert.match(html, /Matrícula/)
   assert.doesNotMatch(html, /Expiração|Contrato da API|Versão|APP_RELEASE/)
 })
-test('temas ficam em configurações e não mudam durante a apresentação', () => {
+test('temas ficam em configurações com prévia e seleção acessível', () => {
   const html = renderToStaticMarkup(React.createElement(MorePage, {session,view:'settings',theme:'dark',onThemeChange:noop}))
   assert.match(html, /Personalização/)
-  assert.match(html, /<option value="dark" selected="">Escuro/)
+  assert.match(html, /name="pcm-theme" checked="" value="dark"/)
+  assert.match(html, /pcm-theme-choice__preview--light/)
+  assert.match(html, /Preferência deste navegador/)
   assert.doesNotMatch(html, /Tempo nesta sessão/)
 })
 test('aviso de novo módulo é apresentado mesmo sem consulta de avisos operacionais', () => {
@@ -92,7 +112,7 @@ test('atalho da revisão abre a revisão em vez do cadastro de parâmetros', () 
 
 test('indicadores adicionais abrem somente com acesso às análises técnicas', () => {
   assert.deepEqual(additionalPcmModules(['permissions.catalog.v2','access.get.analytics.technical_summary']), [])
-  const modules = additionalPcmModules(['permissions.catalog.v2','access.get.analytics.technical_summary','access.get.maintenance.actions','access.get.maintenance.stops','access.get.maintenance.occurrences','access.get.cmms.assets','access.get.cmms.components','access.get.cmms.qr_context.code'])
+  const modules = additionalPcmModules(['permissions.catalog.v2','access.get.analytics.technical_summary','access.get.maintenance.actions','access.get.maintenance.stops','access.get.maintenance.occurrences','access.get.cmms.assets','access.get.cmms.components'])
   assert.ok(modules.some(item => item.id === 'indicators' && item.group === 'Indicadores'))
 })
 

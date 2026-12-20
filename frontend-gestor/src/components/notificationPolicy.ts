@@ -6,6 +6,7 @@ function upper(value: unknown): string {
 
 export type NotificationNavigation =
   | { kind: 'occurrence'; id: string }
+  | { kind: 'shared-request'; id: string }
   | { kind: 'technical-demand'; id: string }
   | { kind: 'part-shortage'; id: string }
   | { kind: 'work-order-action'; id: string }
@@ -28,11 +29,6 @@ export function isNotificationActionableForProfile(
   notification: Pick<GestorNotification, 'tipo' | 'entidade_tipo' | 'entidade_id' | 'ordem_servico_id' | 'acao_ordem_servico_id'>,
   profile: string,
 ): boolean {
-  if (
-    isQualitySafetyProfile(profile) &&
-    isOperationalOccurrenceNotification(notification)
-  ) return false
-
   if (upper(profile) === 'TECNICO') {
     const entity = upper(notification.entidade_tipo)
     const hasAction = Boolean(notification.acao_ordem_servico_id)
@@ -77,7 +73,7 @@ export function filterNotificationsForProfile(
 }
 
 export function notificationNavigation(
-  notification: Pick<GestorNotification, 'tipo' | 'entidade_tipo' | 'entidade_id' | 'ordem_servico_id' | 'acao_ordem_servico_id'>,
+  notification: Pick<GestorNotification, 'tipo' | 'entidade_tipo' | 'entidade_id' | 'ordem_servico_id' | 'acao_ordem_servico_id' | 'solicitacao_pcm'>,
   profile: string,
 ): NotificationNavigation {
   const entityType = upper(notification.entidade_tipo)
@@ -112,9 +108,11 @@ export function notificationNavigation(
   }
 
   if (isOperationalOccurrenceNotification(notification)) {
-    return isNotificationActionableForProfile(notification, profile)
-      ? { kind: 'occurrence', id }
-      : null
+    if (!isNotificationActionableForProfile(notification, profile)) return null
+    if (isQualitySafetyProfile(profile) && notification.solicitacao_pcm === true) {
+      return { kind: 'shared-request', id }
+    }
+    return { kind: 'occurrence', id }
   }
   if (entityType === 'DEMANDAS_TECNICAS') {
     return { kind: 'technical-demand', id }

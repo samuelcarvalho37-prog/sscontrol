@@ -1,0 +1,1903 @@
+:root {
+  color-scheme: light;
+  --vqx-background: #f3f5f7;
+  --vqx-surface: #ffffff;
+  --vqx-surface-raised: #ffffff;
+  --vqx-surface-variant: #e9edf1;
+  --vqx-text: #19232c;
+  --vqx-text-secondary: #53616d;
+  --vqx-border: #cbd3da;
+  --vqx-accent: #155f9f;
+  --vqx-on-accent: #ffffff;
+  --vqx-selected: #d2e2ef;
+  --vqx-hover: #e8edf1;
+  --vqx-focus: #145f9c;
+  --vqx-disabled: #e3e7ea;
+  --vqx-disabled-text: #626d75;
+  --vqx-success: #17633e;
+  --vqx-success-surface: #e6f2eb;
+  --vqx-warning: #724600;
+  --vqx-warning-surface: #fff0d2;
+  --vqx-error: #a32232;
+  --vqx-error-surface: #fae9eb;
+  --vqx-info: #14577a;
+  --vqx-info-surface: #e7f1f7;
+  --vqx-navigation: #0c2340;
+  --vqx-navigation-raised: #132d4d;
+  --vqx-navigation-text: #f4f8fc;
+  --vqx-navigation-muted: #b8c9dc;
+  --vqx-navigation-hover: #1b3a5e;
+  --vqx-navigation-selected: #25466c;
+  --vqx-chart-1: #155f9f;
+  --vqx-chart-2: #1c7750;
+  --vqx-chart-3: #9a5e05;
+  --vqx-chart-4: #6a4ea1;
+  --vqx-chart-5: #a3445a;
+  --vqx-shadow: 0 12px 32px rgb(19 36 50 / 10%);
+  --vqx-radius-sm: 8px;
+  --vqx-radius-md: 12px;
+  --vqx-radius-lg: 18px;
+  --vqx-motion-fast: 120ms ease;
+
+  /* Compatibilidade para componentes ainda em migração: todos apontam aos tokens. */
+  --background: var(--vqx-background);
+  --surface: var(--vqx-surface);
+  --surface-soft: var(--vqx-surface-variant);
+  --surface-variant: var(--vqx-surface-variant);
+  --text: var(--vqx-text);
+  --muted: var(--vqx-text-secondary);
+  --line: var(--vqx-border);
+  --blue: var(--vqx-accent);
+  --blue-dark: var(--vqx-accent);
+  --blue-soft: var(--vqx-selected);
+  --green: var(--vqx-success);
+  --green-soft: var(--vqx-success-surface);
+  --orange: var(--vqx-warning);
+  --orange-soft: var(--vqx-warning-surface);
+  --red: var(--vqx-error);
+  --red-soft: var(--vqx-error-surface);
+  --shadow: var(--vqx-shadow);
+}
+
+html[data-vorqix-theme='dark'] { color-scheme: light; }
+
+html,
+html body,
+html body #root {
+  min-height: 100%;
+  color: var(--vqx-text);
+  background: var(--vqx-background);
+}
+
+html body {
+  min-width: 320px;
+  color-scheme: inherit;
+}
+
+html body #root :where(.app-stage, .manager-app-stage, .platform-screen, .platform-console,
+  .app-content, .app-shell--manager, .app-shell--manager > .app-content,
+  .admin-command-center-shell, .admin-desktop-shell, .admin-desktop-command,
+  .profile-shell--producao, .production-overview) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-background) !important;
+  background-image: none !important;
+}
+
+html body #root .manager-app-stage {
+  display: block !important;
+  min-height: 100dvh;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+html body #root .app-shell--manager {
+  position: relative;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 100dvh !important;
+  padding: 0;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+html body #root :where(.app-header, .topbar, .platform-header, .platform-nav,
+  .admin-desktop-topbar, .bottom-navigation) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.app-navigation, .admin-desktop-rail, .production-sidebar,
+  .quality-safety-sidebar) {
+  color: var(--vqx-navigation-text) !important;
+  background-color: var(--vqx-navigation) !important;
+  background-image: none !important;
+  border-color: #294461 !important;
+}
+
+/* Navegação única: azul-marinho, estados distintos e texto de alto contraste. */
+html body #root :where(.app-navigation, .production-sidebar, .quality-safety-sidebar,
+  .admin-desktop-rail, .platform-v7__sidebar) :where(a, button, [role='button']) {
+  color: var(--vqx-navigation-text) !important;
+}
+
+html body #root :where(.app-navigation, .production-sidebar, .quality-safety-sidebar,
+  .admin-desktop-rail, .platform-v7__sidebar) :where(a, button, [role='button']):not([aria-current='page']):not([aria-pressed='true']):not(.is-active):hover {
+  color: var(--vqx-navigation-text) !important;
+  background-color: var(--vqx-navigation-hover) !important;
+}
+
+html body #root :where(.app-navigation, .production-sidebar, .quality-safety-sidebar,
+  .admin-desktop-rail, .platform-v7__sidebar) :where([aria-current='page'], [aria-pressed='true'], .is-active) {
+  color: var(--vqx-navigation-text) !important;
+  background-color: var(--vqx-navigation-selected) !important;
+  box-shadow: inset 3px 0 0 #5ba7ff !important;
+}
+
+html body #root :where(.app-frame, .app-shell--manager > .app-content, .platform-section,
+  .platform-card, .platform-company-card, .platform-summary article, .platform-plan-card,
+  .platform-support-card, .platform-module-health, .platform-selected-contract, .platform-schedule,
+  .platform-login, .admin-app-window, .admin-app-window__body, .admin-command-center-shell,
+  .pcm-fixed-dashboard__card, .pcm-dashboard, .pcm-executive, .pcm-maintenance-workspace,
+  .pcm-tracking-workspace, .production-overview__card, .technician-dashboard__panel,
+  .technician-dashboard__metric, .technician-dashboard__heading, .quality-safety-home,
+  .validation-card, .shared-work__row,
+  .queue-empty-card, .empty-state, .notification-empty) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.admin-desktop-shell, .admin-desktop-command, .admin-command-center-shell,
+  .admin-app-window__body)::before,
+html body #root :where(.admin-desktop-shell, .admin-desktop-command, .admin-command-center-shell,
+  .admin-app-window__body)::after,
+html body #root :where(.technician-dashboard__heading, .production-overview__hero)::before,
+html body #root :where(.technician-dashboard__heading, .production-overview__hero)::after {
+  content: none !important;
+  background-image: none !important;
+}
+
+html body #root :where(h1, h2, h3, h4, h5, th, td, legend, summary, strong, b) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(p, label, small, dt, dd, caption, .muted, [data-muted='true']) {
+  color: var(--vqx-text-secondary) !important;
+}
+
+html body #root :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  border: 1px solid var(--vqx-border) !important;
+  border-radius: var(--vqx-radius-sm);
+  accent-color: var(--vqx-accent);
+  color-scheme: inherit;
+}
+
+html body #root :where(input, textarea)::placeholder {
+  color: var(--vqx-text-secondary) !important;
+  opacity: 1;
+}
+
+html body #root input[type='file'] {
+  max-width: 100%;
+  min-height: 0;
+  padding: 6px;
+  color: var(--vqx-text-secondary) !important;
+  background: transparent !important;
+  border: 1px solid var(--vqx-border) !important;
+}
+
+html body #root input[type='file']::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 8px 12px;
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-variant) !important;
+  border: 1px solid var(--vqx-border) !important;
+  border-radius: var(--vqx-radius-sm);
+  cursor: pointer;
+}
+
+html body #root :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--vqx-focus) !important;
+  outline-offset: 2px;
+}
+
+html body #root :where(button, a, [role='button'], summary) {
+  transition: color var(--vqx-motion-fast), background-color var(--vqx-motion-fast),
+    border-color var(--vqx-motion-fast), box-shadow var(--vqx-motion-fast);
+}
+
+html body #root :where(button, a, [role='button']):not(:disabled):not([aria-disabled='true']):not([aria-current='page']):not([aria-pressed='true']):not([aria-selected='true']):not([data-selected='true']):not(.is-active):hover {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-hover) !important;
+  border-color: var(--vqx-accent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vqx-accent) 18%, transparent);
+}
+
+html body #root :where(button, a, [role='button']):active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+html body #root :where(button:disabled, input:disabled, select:disabled, textarea:disabled,
+  [aria-disabled='true']) {
+  cursor: not-allowed !important;
+  color: var(--vqx-disabled-text) !important;
+  background-color: var(--vqx-disabled) !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: none !important;
+  opacity: .78 !important;
+}
+
+html body #root :where(button, [role='button']):not(.primary-button):not(.approve-button):not(.occurrence-wizard__primary):not(.platform-primary):not([aria-current='page']):not(.is-active) {
+  color: var(--vqx-text);
+  background-color: var(--vqx-surface-variant);
+  border-color: var(--vqx-border);
+}
+
+html body #root :where(.primary-button, .approve-button, .occurrence-wizard__primary,
+  .platform-primary, a.platform-primary) {
+  color: var(--vqx-on-accent) !important;
+  background-color: var(--vqx-accent) !important;
+  border-color: var(--vqx-accent) !important;
+}
+
+html body #root :where(.primary-button, .approve-button, .occurrence-wizard__primary,
+  .platform-primary, a.platform-primary):not(:disabled):hover {
+  color: var(--vqx-on-accent) !important;
+  background-color: color-mix(in srgb, var(--vqx-accent) 86%, var(--vqx-text)) !important;
+  border-color: var(--vqx-accent) !important;
+}
+
+html body #root :where([aria-current='page'], [aria-selected='true'], [aria-pressed='true'],
+  [data-selected='true'], .is-active) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-selected) !important;
+  border-color: var(--vqx-accent) !important;
+  box-shadow: none !important;
+}
+
+html body #root :where(.app-navigation__item, .bottom-navigation button,
+  .quality-safety-sidebar button, .technician-sidebar button, .production-sidebar button,
+  .admin-desktop-rail button, .admin-command-center-nav-entry > button,
+  .platform-nav button, .platform-tabs button):not([aria-current='page']):not([aria-selected='true']):not(.is-active) {
+  color: var(--vqx-text) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html body #root :where(.app-navigation__item, .bottom-navigation button,
+  .quality-safety-sidebar button, .technician-sidebar button, .production-sidebar button,
+  .admin-desktop-rail button, .admin-command-center-nav-entry > button,
+  .platform-nav button, .platform-tabs button):not([aria-current='page']):not([aria-selected='true']):not(.is-active):hover {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-hover) !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: none !important;
+}
+
+html body #root :where(table, .table-wrap, .table-container, thead, th, td, tr) {
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.pcm-chart-legend, .pcm-executive-chart__legend, .pcm-pie-chart > ul) li > i,
+html body #root .pcm-pie-chart > ul li > button > i {
+  background: var(--vqx-chart-1) !important;
+}
+
+html body #root :where(.pcm-chart-legend, .pcm-executive-chart__legend, .pcm-pie-chart > ul) li:nth-child(5n + 2) > i,
+html body #root .pcm-pie-chart > ul li:nth-child(5n + 2) > button > i { background: var(--vqx-chart-2) !important; }
+html body #root :where(.pcm-chart-legend, .pcm-executive-chart__legend, .pcm-pie-chart > ul) li:nth-child(5n + 3) > i,
+html body #root .pcm-pie-chart > ul li:nth-child(5n + 3) > button > i { background: var(--vqx-chart-3) !important; }
+html body #root :where(.pcm-chart-legend, .pcm-executive-chart__legend, .pcm-pie-chart > ul) li:nth-child(5n + 4) > i,
+html body #root .pcm-pie-chart > ul li:nth-child(5n + 4) > button > i { background: var(--vqx-chart-4) !important; }
+html body #root :where(.pcm-chart-legend, .pcm-executive-chart__legend, .pcm-pie-chart > ul) li:nth-child(5n + 5) > i,
+html body #root .pcm-pie-chart > ul li:nth-child(5n + 5) > button > i { background: var(--vqx-chart-5) !important; }
+
+html body #root :where(.pcm-bar-chart__track > span, .pcm-monthly-progress__track > span,
+  .pcm-monthly-chart__bar, .pcm-executive-chart__bars i, .pcm-time-comparison__track > i) {
+  background: var(--vqx-chart-1) !important;
+}
+
+html body #root :where(.pcm-bar-chart__track > span, .pcm-monthly-progress__track > span,
+  .pcm-monthly-chart__bar, .pcm-executive-chart__bars i)[data-series='1'] { background: var(--vqx-chart-2) !important; }
+html body #root :where(.pcm-bar-chart__track > span, .pcm-monthly-progress__track > span,
+  .pcm-monthly-chart__bar, .pcm-executive-chart__bars i)[data-series='2'] { background: var(--vqx-chart-3) !important; }
+html body #root :where(.pcm-bar-chart__track > span, .pcm-monthly-progress__track > span,
+  .pcm-monthly-chart__bar, .pcm-executive-chart__bars i)[data-series='3'] { background: var(--vqx-chart-4) !important; }
+html body #root :where(.pcm-bar-chart__track > span, .pcm-monthly-progress__track > span,
+  .pcm-monthly-chart__bar, .pcm-executive-chart__bars i)[data-series='4'] { background: var(--vqx-chart-5) !important; }
+
+html body #root :where(.pcm-monthly-chart__track, .pcm-bar-chart__track, .pcm-monthly-progress__track) {
+  background: var(--vqx-surface-variant) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .pcm-monthly-line-chart__point[data-active='true'] circle:first-child {
+  stroke: var(--vqx-accent) !important;
+}
+
+html body #root .pcm-chart-tracking-marker {
+  border-color: var(--vqx-chart-1) !important;
+  background: var(--vqx-surface) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--vqx-chart-1) 18%, transparent) !important;
+}
+
+html body #root .pcm-time-comparison__item:nth-child(2) .pcm-time-comparison__track > i {
+  background: var(--vqx-chart-2) !important;
+}
+
+html body #root .pcm-pie-chart__center,
+html body #root .pcm-chart-data-label,
+html body #root .pcm-pie-chart__slice-label {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(th, thead) {
+  background: var(--vqx-surface-variant) !important;
+}
+
+html body #root tr:hover:not([aria-selected='true']) > td {
+  background: var(--vqx-hover) !important;
+}
+
+html body #root :where(.platform-library-status, .library-status, .status-chip, .badge,
+  .chip, .platform-chip, .admin-chip, .status-pill, .connection-chip) {
+  max-width: 100%;
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface-variant) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+  overflow-wrap: anywhere;
+}
+
+html body #root :where([data-tone='success'], [class*='--success']) {
+  color: var(--vqx-success) !important;
+  background-color: var(--vqx-success-surface) !important;
+}
+html body #root :where([data-tone='warning'], [class*='--warning']) {
+  color: var(--vqx-warning) !important;
+  background-color: var(--vqx-warning-surface) !important;
+}
+html body #root :where([data-tone='error'], [class*='--error'], [class*='--danger']) {
+  color: var(--vqx-error) !important;
+  background-color: var(--vqx-error-surface) !important;
+}
+html body #root :where([data-tone='info'], [class*='--info']) {
+  color: var(--vqx-info) !important;
+  background-color: var(--vqx-info-surface) !important;
+}
+
+html body #root :where(.platform-error, .admin-error-banner, .shared-work__error,
+  .dashboard-error, .state-panel--error, .error-state, .pcm-error-state) {
+  display: grid;
+  gap: 6px;
+  width: fit-content;
+  max-width: min(100%, 48rem);
+  padding: 12px 16px;
+  color: var(--vqx-error) !important;
+  background: var(--vqx-error-surface) !important;
+  border: 1px solid var(--vqx-error) !important;
+  border-radius: var(--vqx-radius-md);
+  overflow-wrap: anywhere;
+}
+
+html body #root :where(.platform-error, .admin-error-banner, .shared-work__error,
+  .dashboard-error, .state-panel--error, .error-state, .pcm-error-state)
+  :where(h1, h2, h3, p, small, strong, b) {
+  color: inherit !important;
+}
+
+html body #root :where(.state-panel, .error-state, .pcm-error-state) {
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: clamp(18px, 3vw, 28px);
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border: 1px solid var(--vqx-border) !important;
+  border-radius: var(--vqx-radius-lg);
+  box-shadow: var(--vqx-shadow);
+}
+
+html body #root .workspace-load-error {
+  border-color: var(--vqx-error) !important;
+  background: var(--vqx-error-surface) !important;
+}
+
+html body #root .workspace-load-error h1 {
+  color: var(--vqx-error) !important;
+}
+
+html body #root .workspace-load-error p {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(.platform-editor, .platform-modal, .modal, .dialog,
+  .shared-work__dialog, .admin-modal, .admin-app-window) {
+  width: min(100%, 56rem);
+  max-width: calc(100vw - 24px);
+  min-width: 0;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.platform-modal-backdrop, .modal-backdrop, .admin-modal-backdrop,
+  .dialog-backdrop, .shared-work__overlay) {
+  padding: 12px;
+  background: rgb(5 9 13 / 58%) !important;
+}
+
+html body #root :where(.platform-error, .admin-error-banner, .shared-work__error,
+  .dashboard-error, .state-panel--error) :where(h1, h2, h3, p, small) {
+  color: inherit !important;
+}
+
+html body #root :where(.platform-plan-card, .platform-company-card, .platform-section,
+  .platform-card, .platform-module-health, .production-overview__card,
+  .production-overview__metric, .quality-safety-overview__metric,
+  .technician-dashboard__panel, .validation-card, .pcm-fixed-dashboard__card):hover {
+  border-color: var(--vqx-accent) !important;
+  box-shadow: var(--vqx-shadow);
+}
+
+html body #root img.vorqix-logo,
+html body #root img[src='/vorqix-logo-transparent.svg'],
+html body #root .topbar__identity img,
+html body #root .admin-desktop-brand img {
+  display: block;
+  max-width: min(100%, 280px);
+  height: auto;
+  object-fit: contain;
+  background: transparent !important;
+  border-radius: 0 !important;
+  filter: brightness(1.12) contrast(1.35);
+  mix-blend-mode: multiply;
+}
+
+html[data-vorqix-theme='dark'] body #root img.vorqix-logo,
+html[data-vorqix-theme='dark'] body #root img[src='/vorqix-logo-transparent.svg'],
+html[data-vorqix-theme='dark'] body #root .topbar__identity img,
+html[data-vorqix-theme='dark'] body #root .admin-desktop-brand img {
+  filter: grayscale(1) invert(1) contrast(2.2) brightness(1.04);
+  mix-blend-mode: screen;
+}
+
+html body #root .admin-desktop-window-layer {
+  position: relative !important;
+  inset: auto !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: start;
+  gap: 12px;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0;
+  overflow: visible !important;
+  background-image: none !important;
+}
+
+html body #root .admin-desktop-window-layer > .admin-app-window {
+  position: relative !important;
+  inset: auto !important;
+  display: flex;
+  flex-direction: column;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0;
+  max-height: none !important;
+  transform: none !important;
+  overflow: visible !important;
+  resize: none !important;
+}
+
+html body #root .admin-desktop-window-layer > .admin-app-window:is(.is-minimized, .is-layout-hidden) {
+  display: none !important;
+}
+
+html body #root :where(.admin-app-window__chrome-controls, .admin-app-window__bar,
+  .admin-app-window__body) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+html body #root .admin-app-window__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow: visible !important;
+}
+
+html body #root .admin-app-window__bar :where(button, a, [role='tab']) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html body #root :where(.admin-window-resize-handle, .admin-window-snap-preview) {
+  display: none !important;
+}
+
+html body #root .admin-desktop-shell :where(.admin-desktop-command, .admin-app-window__bar,
+  .admin-app-window__body, .admin-desktop-topbar, .admin-desktop-rail) {
+  --admin-line: var(--vqx-border);
+  --admin-soft: var(--vqx-surface);
+  --admin-soft-strong: var(--vqx-surface-variant);
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .app-shell[data-technician-workspace='true'],
+html body #root .profile-shell--producao {
+  --tech-bg: var(--vqx-background);
+  --tech-panel: var(--vqx-surface);
+  --tech-ink: var(--vqx-text);
+  --tech-muted: var(--vqx-text-secondary);
+  --tech-line: var(--vqx-border);
+  --tech-accent: var(--vqx-accent);
+  --tech-blue: var(--vqx-accent);
+  --tech-danger: var(--vqx-error);
+  --tech-warning: var(--vqx-warning);
+  --production-bg: var(--vqx-background);
+  --background: var(--vqx-background);
+  --surface: var(--vqx-surface);
+  --surface-soft: var(--vqx-surface-variant);
+  --text: var(--vqx-text);
+  --muted: var(--vqx-text-secondary);
+  --line: var(--vqx-border);
+  color: var(--vqx-text) !important;
+  background: var(--vqx-background) !important;
+  background-image: none !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca) {
+  --pcm-shared-panel: var(--vqx-surface);
+  --pcm-shared-ink: var(--vqx-text);
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-background) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview :where(.quality-safety-overview__hero,
+    .quality-safety-overview__metric, .quality-safety-overview__queue,
+    .quality-safety-overview__guide, .quality-safety-overview__item) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: none !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview :where(h2, h3, strong, b) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview :where(p, small, span) {
+  color: var(--vqx-text-secondary) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__hero-actions button:first-child {
+  color: var(--vqx-on-accent) !important;
+  background: var(--vqx-accent) !important;
+  border: 1px solid var(--vqx-accent) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__hero-actions button :where(*) {
+  color: inherit !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__hero-actions .quality-safety-overview__secondary {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-variant) !important;
+  border: 1px solid var(--vqx-border) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__state {
+  color: var(--vqx-success) !important;
+  background: var(--vqx-success-surface) !important;
+  border-color: var(--vqx-success) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__state:is(.quality-safety-overview__state--review,
+    .quality-safety-overview__state--in_technical_review) {
+  color: var(--vqx-warning) !important;
+  background: var(--vqx-warning-surface) !important;
+  border-color: var(--vqx-warning) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__state.quality-safety-overview__state--pending {
+  color: var(--vqx-info) !important;
+  background: var(--vqx-info-surface) !important;
+  border-color: var(--vqx-info) !important;
+}
+
+html body #root :where(.profile-shell--qualidade, .profile-shell--seguranca)
+  .quality-safety-overview__state.quality-safety-overview__state--paused {
+  color: var(--vqx-error) !important;
+  background: var(--vqx-error-surface) !important;
+  border-color: var(--vqx-error) !important;
+}
+
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__heading,
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__panel,
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__metric,
+html body #root .app-shell[data-technician-workspace='true'] .technician-action,
+html body #root .profile-shell--producao .production-overview__card,
+html body #root .profile-shell--producao .profile-experience-hero {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: none !important;
+}
+
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__heading :where(h1, h2, p, span, b),
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__panel :where(h1, h2, h3, p, span, b, small),
+html body #root .app-shell[data-technician-workspace='true'] .technician-dashboard__metric :where(h1, h2, p, span, b, small),
+html body #root .profile-shell--producao .profile-experience-hero :where(h1, h2, p, span, b, small) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__hero {
+  color: var(--vqx-text) !important;
+  background: transparent !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: none !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metrics :where(span, small) {
+  color: var(--vqx-text-secondary) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metrics strong {
+  color: var(--vqx-text) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric:before {
+  background: var(--vqx-accent) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric--warning :where(strong, svg) {
+  color: var(--vqx-warning) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric--warning svg {
+  background-color: var(--vqx-warning-surface) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric--attention :where(strong, svg) {
+  color: var(--vqx-error) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric--attention svg {
+  background-color: var(--vqx-error-surface) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__priority--critical {
+  background: var(--vqx-error) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__priority--high {
+  background: var(--vqx-warning) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__priority--medium {
+  background: var(--vqx-info) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__row em {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-variant) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__row b {
+  color: var(--vqx-accent) !important;
+  background: transparent !important;
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] {
+  --pcm-shell-bg: var(--vqx-background);
+  --pcm-shell-panel: var(--vqx-surface);
+  --pcm-shell-ink: var(--vqx-text);
+  --pcm-shell-muted: var(--vqx-text-secondary);
+  --pcm-shell-line: var(--vqx-border);
+  --pcm-shared-panel: var(--vqx-surface);
+  --pcm-shared-ink: var(--vqx-text);
+  --pcm-control-panel: var(--vqx-surface);
+  --pcm-control-ink: var(--vqx-text);
+  --pcm-overview-bg: var(--vqx-background);
+  --pcm-overview-panel: var(--vqx-surface);
+  --pcm-overview-ink: var(--vqx-text);
+  --pcm-overview-muted: var(--vqx-text-secondary);
+  --pcm-overview-line: var(--vqx-border);
+  --pcm-overview-accent: var(--vqx-accent);
+  --pcm-overview-secondary: var(--vqx-warning);
+  --pcm-overview-tertiary: var(--vqx-info);
+  color: var(--vqx-text) !important;
+  background: var(--vqx-background) !important;
+  background-image: none !important;
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] :where(.pcm-dashboard, .pcm-executive,
+  .pcm-fixed-dashboard, .pcm-maintenance-workspace, .pcm-tracking-workspace) {
+  --pcm-widget-background: var(--vqx-surface);
+  --pcm-widget-content: var(--vqx-text);
+  --pcm-chart-surface: var(--vqx-surface);
+  --pcm-focus-color: var(--vqx-focus);
+  --pcm-gradient-end: var(--vqx-accent);
+  color: var(--vqx-text) !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] {
+  --pcm-shell-bg: var(--vqx-background);
+  --pcm-shell-panel: var(--vqx-surface-raised);
+  --pcm-shell-ink: var(--vqx-text);
+  --pcm-shell-muted: var(--vqx-text-secondary);
+  --pcm-shell-line: var(--vqx-border);
+  --pcm-shell-accent: var(--vqx-accent);
+  --pcm-shared-ink: var(--vqx-text);
+  --pcm-shared-panel: var(--vqx-surface);
+  --pcm-control-ink: var(--vqx-text);
+  --pcm-control-panel: var(--vqx-surface);
+  --pcm-resource-surface: var(--vqx-surface);
+  --pcm-overview-accent: var(--vqx-accent);
+  --pcm-ink: var(--vqx-text);
+  --pcm-panel: var(--vqx-surface);
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] .pcm-dashboard {
+  --pcm-ink: var(--vqx-text);
+  --pcm-muted: var(--vqx-text-secondary);
+  --pcm-line: var(--vqx-border);
+  --pcm-panel: var(--vqx-surface);
+  --pcm-bg: var(--vqx-background);
+  --pcm-blue: var(--vqx-accent);
+  --pcm-cyan: var(--vqx-info);
+  --pcm-green: var(--vqx-success);
+  --pcm-amber: var(--vqx-warning);
+  --pcm-red: var(--vqx-error);
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] .pcm-dashboard
+  :where(.pcm-today-notifications, .pcm-today-notifications li, .pcm-panel,
+    .pcm-metric, .pcm-indicator-chart, .pcm-tables section, .pcm-dashboard-condition) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .app-shell[data-pcm-workspace='true'] :where(.pcm-dashboard, .pcm-executive,
+  .pcm-fixed-dashboard, .pcm-maintenance-workspace, .pcm-tracking-workspace)
+  :where(button, input, select, textarea, article, section, fieldset, .admin-card, .admin-panel, .admin-table-wrap) {
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.platform-screen, .app-shell, .app-frame, .profile-shell,
+  .admin-command-center-shell, .production-overview, .technician-dashboard, .shared-work)
+  :where(.platform-screen, .app-shell, .app-frame, .profile-shell, .admin-desktop-shell,
+    .admin-desktop-command, .admin-app-window, .admin-app-window__body, .app-content,
+    .platform-section, .platform-card, .admin-card, .admin-panel, .admin-table-wrap)
+  :where(*) {
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+html body #root :where(.admin-app-window, .admin-app-window__body) :where(*) {
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+html body #root :where(.toast, .dashboard-notice, .maintenance-mode-banner,
+  .active-stop-banner, .config-protected-notice, .technical-identity-banner) {
+  max-width: min(100%, 48rem);
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: var(--vqx-shadow);
+  overflow-wrap: anywhere;
+}
+
+html body #root .toast {
+  position: fixed;
+  z-index: 200;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: auto;
+  width: max-content;
+  padding: 12px 16px;
+  border: 1px solid var(--vqx-border);
+  border-radius: var(--vqx-radius-md);
+}
+
+html body #root :where(.dashboard-notice, .maintenance-mode-banner, .active-stop-banner) {
+  color: var(--vqx-success) !important;
+  background: var(--vqx-success-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.dashboard-error, .admin-error-banner, .platform-error,
+  .maintenance-mode-banner--stopped) {
+  color: var(--vqx-error) !important;
+  background: var(--vqx-error-surface) !important;
+  border-color: var(--vqx-error) !important;
+}
+
+html body #root :where(.dashboard-notice, .maintenance-mode-banner, .active-stop-banner,
+  .config-protected-notice, .technical-identity-banner, .toast)
+  :where(p, span, small, strong, b, button) {
+  color: inherit !important;
+}
+
+html body #root :where(.bottom-navigation) {
+  position: fixed !important;
+  inset: auto 0 0;
+  z-index: 100;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .profile-shell--producao .bottom-navigation,
+html body #root .profile-shell--producao .bottom-navigation__items {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+html body #root .profile-shell--producao > .app-content {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 28px) !important;
+}
+
+html body #root .profile-shell--producao .bottom-navigation--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html body #root .profile-shell--producao .bottom-navigation--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html body #root .profile-shell--producao .bottom-navigation--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+html body #root .profile-shell--producao .bottom-navigation__items > *,
+html body #root .profile-shell--producao .bottom-navigation :where(button, a) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--vqx-text) !important;
+  background: transparent !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+html body #root .profile-shell--producao .bottom-navigation :where(button, a)[aria-current='page'],
+html body #root .profile-shell--producao .bottom-navigation :where(button, a).is-active {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-selected) !important;
+}
+
+html body #root .profile-shell--producao .bottom-navigation :where(button, a):hover:not([aria-current='page']):not(.is-active) {
+  background: var(--vqx-hover) !important;
+}
+
+html body #root .quality-safety-sidebar__label {
+  white-space: normal;
+  word-spacing: .16em;
+}
+
+html body #root .profile-shell--producao :where(.production-overview, .shared-work) {
+  width: min(100%, 88rem);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+html body #root :where(.platform-screen, .app-shell, .app-shell--manager, .profile-shell,
+  .admin-command-center-shell, .production-overview, .technician-dashboard, .shared-work) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html body #root :where(.platform-screen, .app-shell, .app-frame, .profile-shell,
+  .admin-command-center-shell, .production-overview, .technician-dashboard, .shared-work)
+  :where(.platform-card, .platform-company-card, .platform-plan-card, .platform-module-health,
+    .admin-card, .admin-panel, .admin-table-wrap, .validation-card, .shared-work__row,
+    .production-overview__card, .technician-dashboard__panel, .technician-dashboard__metric,
+    .technician-dashboard__heading,
+    .queue-empty-card, .empty-state, .notification-empty, .pcm-fixed-dashboard__card,
+    .settings-profile, .settings-detail-row, .settings-diagnostic-item) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  background-image: none !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.platform-screen, .app-shell, .app-frame, .profile-shell,
+  .admin-command-center-shell, .production-overview, .technician-dashboard, .shared-work)
+  :where(.platform-card, .platform-company-card, .platform-plan-card, .platform-module-health,
+    .admin-card, .admin-panel, .admin-table-wrap, .validation-card, .shared-work__row,
+    .production-overview__card, .technician-dashboard__panel, .technician-dashboard__metric,
+    .technician-dashboard__heading,
+    .pcm-fixed-dashboard__card):hover {
+  border-color: var(--vqx-accent) !important;
+  box-shadow: var(--vqx-shadow);
+}
+
+html body #root :where(.platform-screen, .app-shell, .app-frame, .profile-shell,
+  .admin-command-center-shell, .production-overview, .technician-dashboard, .shared-work)
+  :where(.platform-card, .platform-company-card, .platform-plan-card, .platform-module-health,
+    .admin-card, .admin-panel, .admin-table-wrap, .validation-card, .shared-work__row,
+    .production-overview__card, .technician-dashboard__panel, .technician-dashboard__metric,
+    .pcm-fixed-dashboard__card, .settings-profile, .settings-detail-row, .settings-diagnostic-item)
+  :where(h1, h2, h3, h4, h5, p, small, label, span, strong, b, dt, dd) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root .technician-dashboard__heading :where(h1, h2, h3, p, .eyebrow,
+  .technician-dashboard__connection, .technician-dashboard__connection b) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root .quality-safety-home :where(h1, h2, h3, p, span, strong, small) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(.technician-dashboard__heading .eyebrow,
+  .quality-safety-home__eyebrow, .platform-screen .eyebrow) {
+  color: var(--vqx-accent) !important;
+}
+
+@media (max-width: 700px) {
+  html body #root :where(.app-shell, .app-shell--manager, .profile-shell--producao) {
+    min-width: 0;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  html body #root .bottom-navigation {
+    min-height: 68px;
+  }
+
+  html body #root .bottom-navigation :where(button, a) {
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: .75rem;
+    line-height: 1.15;
+  }
+
+  html body #root :where(.platform-editor, .platform-modal, .admin-app-window,
+    .admin-app-window__body, .modal, .dialog, .shared-work__dialog) {
+    width: min(100%, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* Correções finais de contraste e alinhamento dos espaços ainda em migração. */
+html body #root :where(.admin-analytics-kpis > article, .admin-analytics-health,
+  .admin-analytics-oee, .admin-analytics-oee > div article,
+  .session-panel, .connection-panel, .more-layout > section,
+  .admin-documents-workspace .admin-governance-toolbar,
+  .admin-documents-workspace .search-field, .admin-documents-workspace input,
+  .admin-documents-workspace select, .admin-analytics-oee input,
+  .admin-analytics-oee select, .admin-analytics-oee textarea,
+  .admin-analytics-oee .admin-analytics-filter, .manager-live-sync) {
+  color: var(--vqx-text) !important;
+  background-color: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.admin-analytics-oee > div article, .session-panel,
+  .connection-panel, .admin-documents-workspace .search-field,
+  .admin-documents-workspace input, .admin-documents-workspace select,
+  .admin-analytics-oee input, .admin-analytics-oee select,
+  .admin-analytics-oee textarea) :where(h1, h2, h3, p, span, small, b, strong, label) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root :where(.admin-analytics-oee, .session-panel, .connection-panel,
+  .admin-analytics-kpis > article, .admin-analytics-health) :where(h1, h2, h3, p,
+  span, small, b, strong, label, dt, dd) { color: var(--vqx-text) !important; }
+
+html body #root .manager-live-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 1px solid var(--vqx-success) !important;
+  border-radius: 999px;
+  color: var(--vqx-success) !important;
+  background: var(--vqx-success-surface) !important;
+}
+
+html body #root .manager-live-sync > i { background: var(--vqx-success) !important; }
+
+html body #root :where(.profile-shell--producao, .profile-shell--tecnico)
+  :where(.production-sidebar, .technician-sidebar) button[aria-current='page'] {
+  color: var(--vqx-on-accent) !important;
+  background: var(--vqx-accent) !important;
+  border-color: var(--vqx-accent) !important;
+}
+
+html body #root :where(.production-sidebar, .technician-sidebar, .quality-safety-sidebar)
+  button:hover:not([aria-current='page']) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-hover) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root :where(.production-sidebar, .technician-sidebar, .quality-safety-sidebar)
+  button[aria-current='page'] { box-shadow: inset 3px 0 var(--vqx-accent) !important; }
+
+html[data-vorqix-theme='dark'] body #root .profile-shell--tecnico :where(.logout-button,
+  .manager-notification-trigger, .topbar__actions button) {
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+  background: var(--vqx-surface-raised) !important;
+}
+
+html body #root .profile-shell--producao .production-overview {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(12px, 2vw, 24px);
+  overflow-x: clip;
+  border: 0 !important;
+  background: var(--vqx-background) !important;
+}
+
+html body #root .profile-shell--producao .production-overview :where(.production-overview__card,
+  .production-overview__hero, .production-overview__requests, .production-overview__orders) {
+  max-width: 100%;
+  min-width: 0;
+  border-color: var(--vqx-border) !important;
+  background: var(--vqx-surface) !important;
+  color: var(--vqx-text) !important;
+}
+
+html body #root .profile-shell--producao .production-overview__metric strong {
+  color: var(--vqx-accent) !important;
+}
+
+html body #root .profile-shell--producao :where(.production-overview__action,
+  .production-overview__actions) .primary-button {
+  color: var(--vqx-on-accent) !important;
+  background: var(--vqx-accent) !important;
+}
+
+html body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(.vorqix-logo, .vorqix-logo--compact, .admin-desktop-brand img,
+  .admin-welcome-copy > img) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  mix-blend-mode: multiply;
+}
+
+html[data-vorqix-theme='dark'] body #root :where(.app-shell[data-pcm-workspace='true'],
+  .admin-command-center-shell) :where(.vorqix-logo, .vorqix-logo--compact,
+  .admin-desktop-brand img, .admin-welcome-copy > img) {
+  filter: grayscale(1) invert(1) contrast(1.25) brightness(1.2);
+  mix-blend-mode: screen;
+}
+
+html body #root .profile-shell--qualidade :where(.quality-safety-overview__metric:hover,
+  .quality-safety-overview__card:hover, .quality-safety-home:hover) {
+  background-color: var(--vqx-hover) !important;
+}
+
+html body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(button, a, [role='button']):hover:not(:disabled):not([aria-current='page']):not(.is-active) {
+  background-color: var(--vqx-hover) !important;
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .admin-documents-workspace :where(.search-field input, input, select) {
+  background: var(--vqx-surface) !important;
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .admin-analytics-oee :where(input, select, textarea, article) {
+  background: var(--vqx-surface-variant) !important;
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+html body #root .profile-shell--producao .production-overview :where(.production-overview__empty,
+  .production-overview__panel, .production-overview__section, .shared-work__panel) {
+  border-color: var(--vqx-border) !important;
+  background: var(--vqx-surface) !important;
+  color: var(--vqx-text) !important;
+}
+
+html body #root .profile-shell--producao .production-overview :where(h1, h2, h3, p, span, strong, small, label) {
+  color: var(--vqx-text) !important;
+}
+
+html body #root .profile-shell--producao .production-overview :where(.primary-button, button[data-variant='primary']) {
+  color: var(--vqx-on-accent) !important;
+  background: var(--vqx-accent) !important;
+}
+
+html body #root .tenant-support__permission {
+  padding: 10px 12px;
+  border: 1px solid var(--vqx-warning);
+  border-radius: var(--vqx-radius-sm);
+  color: var(--vqx-warning) !important;
+  background: var(--vqx-warning-surface) !important;
+}
+
+html body #root :where(.pcm-planning-help-copy, .config-engine__policy-note) {
+  color: var(--vqx-text-secondary) !important;
+  background: var(--vqx-info-surface) !important;
+  border: 1px solid var(--vqx-border);
+  border-radius: var(--vqx-radius-sm);
+  padding: 9px 12px;
+}
+
+/* Correções dos sintomas reprovados na retomada de 17/12. */
+html body #root .admin-analytics-oee,
+html body #root .admin-analytics-oee > div article,
+html body #root .admin-analytics-oee article {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+html body #root .admin-analytics-oee :where(h1,h2,h3,p,span,small,strong,b,label) {
+  color: var(--vqx-text) !important;
+}
+html body #root .admin-documents-workspace .admin-catalog-chip--vigente {
+  color: var(--vqx-success) !important;
+  background: var(--vqx-success-surface) !important;
+  border-color: var(--vqx-success) !important;
+}
+html body #root .shared-work__notice {
+  color: var(--vqx-success) !important;
+  background: var(--vqx-success-surface) !important;
+  border: 1px solid var(--vqx-success) !important;
+}
+html body #root .profile-shell--producao,
+html body #root .profile-shell--producao > .app-content,
+html body #root .profile-shell--producao .production-overview {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  color: var(--vqx-text) !important;
+  background: var(--vqx-background) !important;
+  border-color: var(--vqx-border) !important;
+  border-inline: 0 !important;
+  box-shadow: none !important;
+}
+html body #root .profile-shell--producao > .app-content {
+  box-sizing: border-box !important;
+  width: auto !important;
+}
+html body #root .profile-shell--producao .production-overview__card,
+html body #root .profile-shell--producao .production-overview__hero {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: var(--vqx-shadow) !important;
+}
+html body #root .profile-shell--producao > .app-content {
+  overflow-x: clip !important;
+}
+html body #root .profile-shell--producao .production-overview__primary {
+  color: var(--vqx-on-accent) !important;
+  background: var(--vqx-accent) !important;
+}
+html body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(.vorqix-logo, .vorqix-logo--compact, .admin-desktop-brand img,
+  .admin-welcome-copy > img) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+}
+html[data-vorqix-theme='dark'] body #root :where(.app-shell[data-pcm-workspace='true'],
+  .admin-command-center-shell) :where(.vorqix-logo, .vorqix-logo--compact,
+  .admin-desktop-brand img, .admin-welcome-copy > img) {
+  filter: brightness(0) invert(1) !important;
+  mix-blend-mode: normal !important;
+}
+html body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(button, a, [role='button']):hover:not(:disabled):not([aria-current='page']):not([aria-pressed='true']):not([aria-selected='true']):not(.is-active) {
+  background-color: var(--vqx-hover) !important;
+  color: var(--vqx-text) !important;
+}
+html body #root .app-shell[data-pcm-workspace='true'] .pcm-header-navigation button[aria-current='page'] {
+  background: var(--vqx-selected) !important;
+  color: var(--vqx-text) !important;
+  border-color: var(--vqx-border) !important;
+}
+
+/* Superfícies legíveis para os painéis ainda ligados aos tokens PCM antigos. */
+html[data-vorqix-theme='dark'] body #root .pcm-dashboard .pcm-executive
+  :where(.pcm-executive__panel, .pcm-executive__kpi) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+}
+html[data-vorqix-theme='dark'] body #root .pcm-dashboard .pcm-executive
+  :where(.pcm-executive__panel, .pcm-executive__kpi) :where(h1,h2,h3,p,span,small,strong,label,dt,dd) {
+  color: var(--vqx-text) !important;
+}
+html[data-vorqix-theme='dark'] body #root .profile-shell--producao
+  :where(.shared-work, .shared-work__list, .shared-work__row, .shared-work__search,
+  .shared-work__dialog-content) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+html[data-vorqix-theme='dark'] body #root .profile-shell--producao
+  :where(.shared-work, .shared-work__panel) :where(h1,h2,h3,p,span,small,strong,label,th,td) {
+  color: var(--vqx-text) !important;
+}
+html body #root .profile-shell--producao > .app-content {
+  min-width: 0 !important;
+  padding: clamp(12px, 2vw, 24px) !important;
+  border-inline: 0 !important;
+  overflow-x: clip !important;
+}
+html body #root .profile-shell--producao .production-sidebar {
+  background: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+html body #root .profile-shell--producao .production-sidebar :where(button, small, .production-sidebar__label) {
+  color: var(--vqx-text-secondary) !important;
+}
+html body #root .profile-shell--producao .production-sidebar button[aria-current='page'] {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-selected) !important;
+  border-color: var(--vqx-border) !important;
+  box-shadow: inset 3px 0 var(--vqx-accent) !important;
+}
+html body #root .profile-shell--producao .production-sidebar button:hover:not([aria-current='page']) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-hover) !important;
+}
+html body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(.vorqix-logo, .vorqix-logo--compact, .admin-desktop-brand img, .admin-welcome-copy > img) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+}
+html[data-vorqix-theme='dark'] body #root :where(.app-shell[data-pcm-workspace='true'], .admin-command-center-shell)
+  :where(.vorqix-logo, .vorqix-logo--compact, .admin-desktop-brand img, .admin-welcome-copy > img) {
+  filter: none !important;
+}
+html body #root :where(.pcm-dashboard, .admin-command-center-shell, .profile-shell--qualidade, .profile-shell--seguranca)
+  :where(button, a, [role='button']):hover:not(:disabled):not([aria-current='page']):not([aria-pressed='true']):not([aria-selected='true']):not(.is-active) {
+  background-color: var(--vqx-hover) !important;
+  color: var(--vqx-text) !important;
+}
+html[data-vorqix-theme='dark'] body #root .manager-analytics-workspace
+  :where(.manager-analytics-indicators, .manager-analytics-kpis > article,
+  .manager-ranking-panel, .manager-ranking-list, .manager-analytics-stage .panel-state) {
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+}
+html[data-vorqix-theme='dark'] body #root .manager-analytics-workspace
+  :where(h1,h2,h3,h4,p,span,small,strong,label,dt,dd,th,td) {
+  color: var(--vqx-text) !important;
+}
+
+/* Acabamento do reteste de 17/12: superfícies e estados distintos. */
+html[data-vorqix-theme='dark'] body #root .manager-analytics-workspace
+  :where(.manager-analytics-kpis > article, .manager-ranking-panel,
+  .manager-ranking-list > button, .manager-ranking-list > div:not(.manager-ranking-empty)) {
+  background: var(--vqx-surface-raised) !important;
+  border-color: var(--vqx-border) !important;
+  color: var(--vqx-text) !important;
+}
+html[data-vorqix-theme='dark'] body #root .manager-analytics-workspace
+  :where(.manager-analytics-kpis > article, .manager-ranking-panel,
+  .manager-ranking-list > button, .manager-ranking-list > div) :where(h1,h2,h3,h4,p,span,small,strong,b,em) {
+  color: var(--vqx-text) !important;
+}
+html[data-vorqix-theme='dark'] body #root .profile-shell--producao .shared-work {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 8px 0 !important;
+  color: var(--vqx-text) !important;
+  background: var(--vqx-surface) !important;
+  border-color: var(--vqx-border) !important;
+}
+html[data-vorqix-theme='dark'] body #root .profile-shell--producao .shared-work > :where(header,h1,h2),
+html[data-vorqix-theme='dark'] body #root .profile-shell--producao .shared-work :where(h1,h2,h3) {
+  color: var(--vqx-text) !important;
+}
+html[data-vorqix-theme='dark'] body #root .admin-command-center-shell
+  .admin-desktop-rail .admin-command-center-nav-entry > button:hover:not(.is-active) {
+  color: var(--ti-ink) !important;
+  background: var(--ti-hover) !important;
+  border-color: var(--ti-line) !important;
+  box-shadow: none !important;
+}
+html[data-vorqix-theme='dark'] body #root .admin-command-center-shell
+  .admin-desktop-rail .admin-command-center-nav-entry > button.is-active {
+  color: var(--ti-ink) !important;
+  background: var(--ti-selected) !important;
+  border-color: var(--ti-focus) !important;
+  box-shadow: inset 2px 0 0 var(--ti-focus) !important;
+}
+
+@media (min-width: 901px) {
+  html body #root .profile-shell--producao > .app-content {
+    box-sizing: border-box !important;
+    width: calc(100% - var(--production-side-width, 242px)) !important;
+    min-width: 0 !important;
+    margin-left: var(--production-side-width, 242px) !important;
+    padding: clamp(12px, 2vw, 24px) !important;
+    overflow-x: clip !important;
+  }
+  html body #root .profile-shell--producao > .app-navigation {
+    display: none !important;
+  }
+  html body #root .profile-shell--producao :where(.production-overview,.shared-work) {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin-inline: 0 !important;
+  }
+}
+@media (max-width: 900px) {
+  html body #root .profile-shell--producao > .production-sidebar {
+    display: none !important;
+  }
+  html body #root .profile-shell--producao > .app-content {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 12px 12px calc(132px + env(safe-area-inset-bottom)) !important;
+    border-inline: 0 !important;
+    overflow-x: clip !important;
+  }
+  html body #root .profile-shell--producao :where(.production-overview,.shared-work) {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+  html body #root .profile-shell--producao > .app-navigation.app-navigation--production {
+    right: max(12px, env(safe-area-inset-right)) !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+    left: max(12px, env(safe-area-inset-left)) !important;
+    width: auto !important;
+    max-width: none !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Portal Produção: ocupação integral da janela e navegação adaptada ao dispositivo. */
+html body #root .app-stage--production {
+  display: block;
+  min-height: 100dvh;
+  padding: 0;
+  background: var(--vqx-background);
+}
+html body #root .app-frame--production {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--vqx-background);
+}
+html body #root .app-frame--production > .app-header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  background: var(--vqx-surface);
+  color: var(--vqx-text);
+  border-bottom: 1px solid var(--vqx-border);
+}
+html body #root .app-frame--production > .app-content {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(20px, 3vw, 40px);
+  overflow: auto;
+  background: var(--vqx-background);
+  color: var(--vqx-text);
+}
+html body #root .app-frame--production > .bottom-navigation {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  border-right: 1px solid var(--vqx-border);
+  border-radius: 0;
+  background: var(--vqx-surface);
+  box-shadow: none;
+}
+html body #root .app-frame--production .bottom-navigation .nav-item {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  justify-content: flex-start;
+  gap: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--vqx-text-secondary);
+  background: transparent;
+  text-align: left;
+}
+html body #root .app-frame--production .bottom-navigation .nav-item:hover:not(.nav-item--active) {
+  color: var(--vqx-text);
+  background: var(--vqx-hover);
+}
+html body #root .app-frame--production .bottom-navigation .nav-item--active {
+  color: var(--vqx-text);
+  background: var(--vqx-selected);
+  border-color: var(--vqx-border);
+}
+html body #root .app-frame--production .nav-item span {
+  max-width: none;
+  overflow: visible;
+  font-size: 14px;
+  white-space: normal;
+}
+html body #root .app-frame--production .shared-work {
+  --pcm-shared-panel: var(--vqx-surface);
+  --pcm-shared-ink: var(--vqx-text);
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(20px, 2.5vw, 32px);
+  color: var(--vqx-text);
+  background: var(--vqx-surface);
+  border-color: var(--vqx-border);
+}
+html body #root .app-frame--production .shared-work :is(h1, h2, h3, p, label, dt, dd) {
+  color: var(--vqx-text);
+}
+html body #root .app-frame--production .shared-work :is(article, .shared-work__detail, .shared-work__row) {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-raised);
+  border-color: var(--vqx-border);
+}
+html body #root .app-frame--production .shared-work .shared-work__row:hover:not(:disabled) {
+  background: var(--vqx-hover);
+  border-color: var(--vqx-accent);
+}
+html body #root .app-frame--production .shared-work :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-raised);
+  border-color: var(--vqx-border);
+}
+html body #root .app-frame--production .shared-work .shared-work__status {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-variant);
+  border: 1px solid var(--vqx-border);
+}
+
+@media (max-width: 767px) {
+  html body #root .app-frame--production {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  html body #root .app-frame--production > .app-header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  html body #root .app-frame--production > .app-content {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+  html body #root .app-frame--production > .bottom-navigation {
+    grid-column: 1;
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-height: 72px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    flex-direction: initial;
+    gap: 4px;
+    border-top: 1px solid var(--vqx-border);
+    border-right: 0;
+    background: var(--vqx-surface);
+  }
+  html body #root .app-frame--production .bottom-navigation .nav-item {
+    min-width: 0;
+    min-height: 56px;
+    padding: 6px 2px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+  }
+  html body #root .app-frame--production .nav-item span {
+    overflow: hidden;
+    max-width: 100%;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html body #root .app-frame--production .shared-work {
+    padding: 18px;
+  }
+}
+
+/* Ajuste final da Produção: sem coluna lateral no portal de campo. */
+@media (min-width: 768px) {
+  html body #root .app-stage--production {
+    display: block;
+    width: 100%;
+    min-height: 100dvh;
+    padding: 0;
+  }
+  html body #root .app-frame--production {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  html body #root .app-frame--production > .app-header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  html body #root .app-frame--production > .bottom-navigation {
+    position: static;
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    width: 100%;
+    max-width: none;
+    min-height: 56px;
+    margin: 0;
+    padding: 6px clamp(16px, 2vw, 28px);
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    border: 0;
+    border-bottom: 1px solid var(--vqx-border);
+    border-radius: 0;
+    background: var(--vqx-surface);
+    box-shadow: none;
+  }
+  html body #root .app-frame--production .bottom-navigation .nav-item {
+    display: inline-flex;
+    width: auto;
+    min-width: 104px;
+    min-height: 42px;
+    padding: 8px 12px;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+  }
+  html body #root .app-frame--production > .app-content {
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    padding: clamp(20px, 2.2vw, 32px);
+    overflow: auto;
+  }
+}
+@media (max-width: 767px) {
+  html body #root .app-frame--production {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  html body #root .app-frame--production > .app-header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  html body #root .app-frame--production > .app-content {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+    overflow: auto;
+  }
+  html body #root .app-frame--production > .bottom-navigation {
+    position: static;
+    grid-column: 1;
+    grid-row: 3;
+    display: grid;
+    width: 100%;
+    max-width: none;
+    min-height: 68px;
+    margin: 0;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    border: 0;
+    border-top: 1px solid var(--vqx-border);
+    border-radius: 0;
+    background: var(--vqx-surface);
+    box-shadow: none;
+  }
+  html body #root .app-frame--production .bottom-navigation .nav-item {
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 5px 2px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  html body #root .app-frame--production .nav-item span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Produção no app de Gestão: navegação horizontal no desktop e inferior no celular. */
+@media (min-width: 768px) {
+  html body #root .app-shell--manager.profile-shell--producao {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 100dvh;
+    flex-direction: column;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: var(--vqx-background);
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .topbar {
+    position: relative;
+    inset: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .production-sidebar {
+    position: relative;
+    inset: auto;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    padding: 8px clamp(16px, 2.5vw, 36px);
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+    border: 0;
+    border-bottom: 1px solid var(--vqx-border);
+    background: var(--vqx-surface);
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar__label,
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar__footer {
+    display: none;
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav button {
+    width: auto;
+    min-height: 44px;
+    color: var(--vqx-text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav button:hover:not([aria-current="page"]) {
+    color: var(--vqx-text);
+    background: var(--vqx-hover);
+    border-color: var(--vqx-border);
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav button[aria-current="page"] {
+    color: var(--vqx-text);
+    background: var(--vqx-selected);
+    border-color: var(--vqx-border);
+    box-shadow: none;
+  }
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav button svg,
+  html body #root .app-shell--manager.profile-shell--producao .production-sidebar nav button[aria-current="page"] svg {
+    color: var(--vqx-accent);
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .app-content {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: clamp(20px, 2.5vw, 36px);
+    overflow: auto;
+    background: var(--vqx-background);
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .app-navigation {
+    display: none;
+  }
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work {
+  --pcm-shared-panel: var(--vqx-surface);
+  --pcm-shared-ink: var(--vqx-text);
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  color: var(--vqx-text);
+  background: var(--vqx-surface);
+  border-color: var(--vqx-border);
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work :is(h1, h2, h3, p, label, dt, dd) {
+  color: var(--vqx-text);
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work :is(article, .shared-work__detail, .shared-work__row) {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-raised);
+  border-color: var(--vqx-border);
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work .shared-work__row:hover:not(:disabled) {
+  background: var(--vqx-hover);
+  border-color: var(--vqx-accent);
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-raised);
+  border-color: var(--vqx-border);
+}
+html body #root .app-shell--manager.profile-shell--producao .shared-work .shared-work__status {
+  color: var(--vqx-text);
+  background: var(--vqx-surface-variant);
+  border-color: var(--vqx-border);
+}
+
+html body #root .admin-theme-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 11px;
+  color: #174b37;
+  background: #e7f4ed;
+  border: 1px solid #b9ddc9;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+html body #root .platform-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 7px 12px;
+  color: #174b37;
+  background: #e7f4ed;
+  border: 1px solid #b9ddc9;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+@media (max-width: 767px) {
+  html body #root .app-shell--manager.profile-shell--producao {
+    min-height: 100dvh;
+    padding-bottom: 0;
+    overflow: visible;
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .production-sidebar {
+    display: none;
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .app-content {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 16px 14px calc(104px + env(safe-area-inset-bottom));
+    overflow: visible;
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .app-navigation {
+    position: fixed;
+    z-index: 60;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    width: 100%;
+    max-width: none;
+    min-height: 72px;
+    margin: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    border: 0;
+    border-top: 1px solid var(--vqx-border);
+    border-radius: 0;
+    background: var(--vqx-surface);
+    box-shadow: 0 -4px 18px rgb(0 0 0 / 10%);
+  }
+  html body #root .app-shell--manager.profile-shell--producao > .app-navigation .app-navigation__item {
+    min-width: 0;
+    min-height: 56px;
+    padding: 6px 2px;
+  }
+  html body #root .app-shell--manager.profile-shell--producao .shared-work {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 18px;
+  }
+}

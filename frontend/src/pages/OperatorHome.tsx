@@ -24,7 +24,7 @@ function statusMatchesView(action: OperatorAction, view: QueueView): boolean {
 }
 
 function queueDescription(view: QueueView): string {
-  if (view === 'PENDENTES') return 'Ações pendentes, agendadas e disponíveis para o operador.'
+  if (view === 'PENDENTES') return 'Ações pendentes, agendadas e disponíveis para sua área de Produção.'
   return 'Atividades em execução neste turno.'
 }
 
@@ -134,10 +134,9 @@ export function OperatorHome({
       <section className="screen">
         <article className="state-panel">
           <span className="state-panel__kicker">Integração necessária</span>
-          <h1>Configure a API e o token do operador</h1>
+          <h1>Configure o acesso ao VORQIX Produção</h1>
           <p>
-            Informe o endpoint da API Node.js e autentique uma sessão válida do
-            perfil Operador.
+            Informe o endpoint da API e autentique uma sessão válida do perfil Produção.
           </p>
           <button type="button" onClick={onOpenSettings}>Abrir configurações</button>
         </article>
@@ -150,7 +149,7 @@ export function OperatorHome({
       <section className="screen">
         <div className="loading-panel" role="status">
           <span className="loading-spinner" aria-hidden="true" />
-          <strong>Carregando ações do operador</strong>
+          <strong>Carregando ações da Produção</strong>
           <p>Consultando o VORQIX.</p>
         </div>
       </section>

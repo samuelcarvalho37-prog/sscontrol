@@ -249,7 +249,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
         }
 
         if (cause.code === 'USER_INACTIVE') {
-          setError('Conta inativa. Solicite a regularização ao administrador.')
+          setError('Conta inativa. Solicite a regularização ao TI da empresa.')
           return
         }
 
@@ -483,7 +483,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
             <div className="auth-intro">
               <span className="auth-intro__kicker">Suporte de acesso</span>
               <h1 id="auth-title">Recuperar acesso</h1>
-              <p>Informe sua matrícula para solicitar uma nova senha ao administrador.</p>
+              <p>Informe sua matrícula para solicitar uma nova senha ao TI da empresa.</p>
             </div>
 
             <form className="auth-form" onSubmit={submitRecovery} noValidate>
@@ -522,7 +522,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
             <span className="auth-intro__kicker">Recuperação de acesso</span>
             <h1 id="auth-title">Solicitação preparada</h1>
             <p>
-              A solicitação foi registrada na API. O administrador fará a validação e a redefinição do acesso.
+              A solicitação foi registrada na API. O TI da empresa fará a validação e a redefinição do acesso.
             </p>
 
             <div className="auth-recovery-summary">
@@ -547,7 +547,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
             <button
               className="auth-primary-button"
               type="button"
-              onClick={() => returnToLogin('Solicitação registrada. Aguarde a validação do administrador.')}
+              onClick={() => returnToLogin('Solicitação registrada. Aguarde a validação do TI da empresa.')}
             >
               Voltar para o login
             </button>
@@ -653,7 +653,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
             <span className="auth-intro__kicker">Acesso bloqueado</span>
             <h1 id="auth-title">Conta temporariamente bloqueada</h1>
             <p>
-              O acesso foi bloqueado após tentativas inválidas. Solicite a liberação ao administrador.
+              O acesso foi bloqueado após tentativas inválidas. Solicite a liberação ao TI da empresa.
             </p>
             <div className="auth-state__note">
               A recuperação automática não desbloqueia uma conta protegida.

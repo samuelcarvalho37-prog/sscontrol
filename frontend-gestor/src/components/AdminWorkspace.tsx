@@ -65,7 +65,6 @@ interface AdminWorkspaceProps {
   loggingOut: boolean
   theme: 'light' | 'dark'
   onModuleChange: (module: AdminModule) => void
-  onToggleTheme: () => void
   onSessionExpired: () => void
   onLogout: () => void
 }
@@ -146,6 +145,7 @@ const MODULES: WorkspaceModule[] = [
   { id: 'additional-qr', code: 'QR', label: 'Ler QR Code', description: 'Câmera, webcam ou consulta por código', searchTerms: 'qr câmera webcam tag código equipamento', Icon: SearchIcon },
   { id: 'additional-tools', code: 'FA', label: 'Ferramentas autorizadas', description: 'Funções adicionais liberadas para a conta', searchTerms: 'parâmetro checklist revisão funções', Icon: WrenchIcon },
   { id: 'overview', code: 'VG', label: 'Integridade do sistema', description: 'Saúde e alertas automáticos', searchTerms: 'visão geral diagnóstico desempenho latência módulo operação sistema ambiente telemetria', Icon: DashboardIcon },
+  { id: 'account', code: 'AC', label: 'Minha conta', description: 'Dados de identidade e sessão atual', searchTerms: 'minha conta perfil identidade sessão dados pessoais', Icon: UserDirectoryIcon },
   { id: 'structure', code: 'EF', label: 'Estrutura fabril', description: 'Plantas, setores e linhas', searchTerms: 'empresa fábrica unidade setor linha planta', Icon: FactoryIcon, feature: 'CADASTROS' },
   { id: 'assets', code: 'AT', label: 'Cadastro técnico', description: 'Ativos e componentes', searchTerms: 'equipamento máquina tag componente ativo patrimônio', Icon: AssetIcon, feature: 'CADASTROS' },
   { id: 'checklists', code: 'CK', label: 'Checklists', description: 'Construtor e roteamento', Icon: ChecklistIcon, feature: 'CHECKLISTS' },
@@ -209,7 +209,7 @@ const NAVIGATION_GROUPS: Array<{
   },
 ]
 const ADMIN_MAINTENANCE_MODULES = new Set<AdminModule>([
-  'structure', 'assets', 'inventory', 'checklists', 'maintenance', 'operations', 'plan-approvals', 'configuration',
+  'structure', 'assets', 'inventory', 'checklists', 'maintenance', 'operations', 'plan-approvals',
 ])
 const COMPANY_PROFILE_CACHE_KEY = 'fab_control_admin_company_profile_v1'
 const DEFAULT_COMPANY_PROFILE: AdminCompanyProfile = {
@@ -750,7 +750,6 @@ export function AdminWorkspace({
   loggingOut,
   theme,
   onModuleChange,
-  onToggleTheme,
   onSessionExpired,
   onLogout,
 }: AdminWorkspaceProps) {
@@ -2298,7 +2297,7 @@ export function AdminWorkspace({
         <p>Amplie a janela para pelo menos 901 px para acessar o Centro de Comando.</p>
         <div className="admin-command-mobile-block__actions">
           {preventiveCatalog}
-          <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>{theme === 'dark' ? '☀ Tema claro' : '◐ Tema escuro'}</button>
+          <span className="admin-theme-status" role="status">Tema claro padrão</span>
           <button type="button" disabled={loggingOut} onClick={onLogout}>{loggingOut ? 'Saindo…' : 'Sair'}</button>
         </div>
       </section>
@@ -2316,7 +2315,7 @@ export function AdminWorkspace({
             setNavigationContextOpen((current) => !current)
           }}
         >
-          <img src={companyProfile.logo_data_url || '/vorqix-logo.png'} alt={companyProfile.nome || 'VORQIX — Unidade Industrial'} />
+          <img className="vorqix-logo" src={theme === 'dark' ? '/vorqix-logo-white.svg' : '/vorqix-logo-transparent.svg'} alt="VORQIX — Unidade Industrial" />
         </button>
         {navigationContextOpen ? (
           <div className="admin-navigation-context-menu" role="menu" aria-label="Barra lateral">
@@ -2333,9 +2332,7 @@ export function AdminWorkspace({
         <div className="admin-desktop-top-actions">
           {preventiveCatalog}
           <button data-window-manager-trigger type="button" title="Gerenciador de janelas" aria-label="Gerenciador de janelas" onClick={() => setWindowManagerOpen((current) => !current)}><WindowsIcon /></button>
-          <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}>
-            <span className="theme-toggle__icon" aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span><span className="theme-toggle__label">Tema</span>
-          </button>
+          <span className="admin-theme-status" role="status">Tema claro</span>
           <button
             className="admin-notification-button"
             type="button"
@@ -2361,7 +2358,8 @@ export function AdminWorkspace({
           {profileOpen ? (
             <aside className="admin-profile-menu" aria-label="Menu do perfil">
               <header><span>TI</span><div><strong>Equipe de TI</strong><small>{companyProfile.nome}</small></div></header>
-              <button type="button" aria-disabled={!isModuleAvailable('users')} title="O painel não oferece edição do perfil pessoal" onClick={() => openModule('users')}>Usuários e acessos</button>
+              <button type="button" onClick={() => openModule('account')}>Minha conta</button>
+              <button type="button" aria-disabled={!isModuleAvailable('users')} onClick={() => openModule('users')}>Usuários e acessos</button>
               <button type="button" disabled={loggingOut} onClick={onLogout}>{loggingOut ? 'Saindo…' : 'Sair'}</button>
             </aside>
           ) : null}
@@ -2466,9 +2464,10 @@ export function AdminWorkspace({
           ) : null}
           {!visibleWindowCount ? (
             <section className="admin-desktop-welcome">
+              <div className="admin-welcome-first-use">
               <div className="admin-welcome-card">
                 <div className="admin-welcome-copy">
-                  <img className="vorqix-logo" src={companyProfile.logo_data_url || '/vorqix-logo.png'} alt={companyProfile.nome || 'VORQIX — Unidade Industrial'} />
+                  <img className="vorqix-logo" src={theme === 'dark' ? '/vorqix-logo-white.svg' : '/vorqix-logo-transparent.svg'} alt="VORQIX — Unidade Industrial" />
                   <h1>Centro de Comando VORQIX</h1>
                   <p>Usuários, permissões e configurações do ambiente.</p>
                   <div className="admin-welcome-actions">
@@ -2487,6 +2486,22 @@ export function AdminWorkspace({
                   <article><SettingsIcon /><span><strong>Estado do acesso</strong><small>{commercialAccess ? (commercialAccess.status === 'ATIVA' ? 'Ativo' : 'Bloqueado') : commercialAccessError ? 'Não foi possível consultar' : 'Verificando'}</small></span></article>
                   {commercialAccess ? <small className="admin-command-center-resource-count">{commercialAccess.recursos.length} recurso(s) no plano atual</small> : null}
                 </aside>
+              </div>
+              <section className="admin-welcome-shortcuts" aria-labelledby="admin-welcome-shortcuts-title">
+                <header><div><span>COMECE POR AQUI</span><h2 id="admin-welcome-shortcuts-title">Prepare o ambiente para operar</h2></div><small>Atalhos disponíveis conforme o plano</small></header>
+                <div className="admin-welcome-shortcuts__grid">
+                  {([
+                    { id: 'users', title: 'Equipe e acessos', description: 'Crie contas e organize os perfis de trabalho.', action: 'Abrir gestão de pessoas', Icon: UserDirectoryIcon },
+                    { id: 'imports', title: 'Dados de base', description: 'Importe estrutura, ativos e materiais.', action: 'Abrir importação', Icon: UploadIcon },
+                    { id: 'overview', title: 'Integridade do sistema', description: 'Confira alertas e a saúde dos módulos.', action: 'Abrir diagnóstico', Icon: DashboardIcon },
+                  ] as const).map(item => {
+                    const available = isModuleAvailable(item.id)
+                    return <button className={`admin-welcome-shortcut${available ? '' : ' is-locked'}`} key={item.id} type="button" aria-disabled={!available} title={available ? item.action : `${item.title} não está incluído no plano atual`} onClick={() => openModule(item.id)}>
+                      <span className="admin-welcome-shortcut__icon"><item.Icon /></span><span className="admin-welcome-shortcut__copy"><strong>{item.title}</strong><small>{item.description}</small><em>{available ? item.action : 'Recurso não contratado'}</em></span><span className="admin-welcome-shortcut__arrow" aria-hidden="true">›</span>
+                    </button>
+                  })}
+                </div>
+              </section>
               </div>
             </section>
           ) : null}

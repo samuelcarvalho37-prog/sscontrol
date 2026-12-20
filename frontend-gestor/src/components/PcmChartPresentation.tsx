@@ -134,7 +134,7 @@ export function PcmChartGridLine({ x1, y1, x2, y2, opacity = 1 }: { x1: number; 
   if (width === 0) return null
   const dash = style === 'dotted' ? `0 ${Math.max(3, width * 4)}` : style === 'dashed' ? `${Math.max(5, width * 6)} ${Math.max(3, width * 4)}` : undefined
   const separation = style === 'double' ? Math.max(1.5, width) : 0
-  return <g className="pcm-chart-grid-line" opacity={opacity}>{(style === 'double' ? [-separation, separation] : [0]).map(offset => <line key={offset} x1={x1 + (x1 === x2 ? offset : 0)} x2={x2 + (x1 === x2 ? offset : 0)} y1={y1 + (y1 === y2 ? offset : 0)} y2={y2 + (y1 === y2 ? offset : 0)} stroke="var(--pcm-chart-grid, #d3dfe8)" strokeWidth={width} strokeDasharray={dash} strokeLinecap={style === 'dotted' ? 'round' : 'butt'} vectorEffect="non-scaling-stroke" />)}</g>
+  return <g className="pcm-chart-grid-line" opacity={opacity}>{(style === 'double' ? [-separation, separation] : [0]).map(offset => <line key={offset} x1={x1 + (x1 === x2 ? offset : 0)} x2={x2 + (x1 === x2 ? offset : 0)} y1={y1 + (y1 === y2 ? offset : 0)} y2={y2 + (y1 === y2 ? offset : 0)} stroke="var(--pcm-chart-grid, var(--vqx-border))" strokeWidth={width} strokeDasharray={dash} strokeLinecap={style === 'dotted' ? 'round' : 'butt'} vectorEffect="non-scaling-stroke" />)}</g>
 }
 
 export function PcmChartColumnGrid({ ticks }: { ticks: ReadonlyArray<{ ratio: number }> }) {
@@ -193,10 +193,10 @@ export function PcmChartDataLabel({ value, percent, defaultVisible = true }: { v
   const mode = options.dataLabelMode ?? 'default'
   if (mode === 'none' || (mode === 'default' && !defaultVisible)) return null
   const percentage = `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(percent)}%`
-  return <span className="pcm-chart-data-label" style={{ fontSize: `${options.dataLabelSize ?? 12}px`, color: options.chartLabelColor }}>{mode === 'percent' ? percentage : mode === 'both' ? `${value} · ${percentage}` : value}</span>
+  return <span className="pcm-chart-data-label" style={{ fontSize: `${options.dataLabelSize ?? 12}px` }}>{mode === 'percent' ? percentage : mode === 'both' ? `${value} · ${percentage}` : value}</span>
 }
 
-export function PcmChartLegend({ items }: { items: ReadonlyArray<{ id: string; label: string; value: string | number; percent: number; color: string }> }) {
+export function PcmChartLegend({ items }: { items: ReadonlyArray<{ id: string; label: string; value: string | number; percent: number }> }) {
   const options = usePcmChartPresentation()
   if (options.legendVisible !== true || options.legendPosition === 'hidden') return null
   const labelFor = (label: string) => {
@@ -205,8 +205,8 @@ export function PcmChartLegend({ items }: { items: ReadonlyArray<{ id: string; l
     if (options.legendLabelFormat === 'name') return name.join(' · ') || code
     return label
   }
-  return <ul className="pcm-chart-legend" data-position={options.legendPosition ?? 'bottom'} aria-label="Legenda de cores">{items.map(item => <li key={item.id} title={item.label}>
-    {options.legendSwatch !== false ? <i style={{ background: item.color }} aria-hidden="true" /> : null}
+  return <ul className="pcm-chart-legend" data-position={options.legendPosition ?? 'bottom'} aria-label="Legenda de cores">{items.map((item, index) => <li key={item.id} title={item.label}>
+    {options.legendSwatch !== false ? <i data-series={index % 5} aria-hidden="true" /> : null}
     {options.legendName !== false ? <span>{labelFor(item.label)}</span> : null}
     {options.legendValue !== false ? <strong>{item.value}</strong> : null}
     {options.legendPercent !== false ? <small>{new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(item.percent)}%</small> : null}

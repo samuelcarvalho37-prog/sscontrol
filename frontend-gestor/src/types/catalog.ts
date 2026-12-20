@@ -34,6 +34,7 @@ export interface AdminEntityActionInput {
   id: string
   acao: AdminEntityAction
   status?: string
+  motivo?: string
 }
 
 export interface AdminEntityActionResult {

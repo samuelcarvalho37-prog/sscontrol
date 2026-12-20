@@ -400,6 +400,15 @@ export async function saveConfigurationDraft(
   return data.rascunho
 }
 
+export function updateAdminWorkflowPolicy(input: {
+  politica_validacao: 'QUALIDADE_OU_SEGURANCA' | 'QUALIDADE' | 'SEGURANCA' | 'QUALIDADE_E_SEGURANCA'
+  exige_segregacao: boolean
+  assinaturas_exigidas: number
+  motivo?: string
+}): Promise<{ updated: boolean; immediate: true; versionId: string; versionNumber?: number }> {
+  return writeAdminData('admin.workflow-policy.immediate', input)
+}
+
 export function validateConfiguration(
   configuration: Record<string, ConfigurationValue>,
 ): Promise<ConfigurationValidation> {

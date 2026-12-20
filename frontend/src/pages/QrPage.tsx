@@ -758,13 +758,14 @@ export function QrPage({ onNotify, onOpenAction }: QrPageProps) {
               <span>{cameraError}</span>
               <button
                 type="button"
+                className="secondary-button"
                 onClick={() => {
                   setCameraError('')
                   setManualOpen(false)
                   setCameraActive(true)
                 }}
               >
-                Tentar novamente
+                Tentar mesmo assim
               </button>
             </div>
           )}

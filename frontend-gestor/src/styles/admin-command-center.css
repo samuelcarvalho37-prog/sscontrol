@@ -1525,6 +1525,50 @@
   font-size: 0.64rem;
 }
 
+.admin-command-center-shell .identity-specialty-matrix {
+  display: grid;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--ti-line, #d6e0e9);
+}
+.admin-command-center-shell .identity-specialty-matrix h4 {
+  margin: 0;
+  color: var(--ti-ink, #173b59);
+  font-size: 0.7rem;
+}
+.admin-command-center-shell .identity-specialty-matrix header p,
+.admin-command-center-shell .identity-specialty-matrix__empty {
+  margin: 4px 0 0;
+  color: var(--ti-muted, #526579);
+  font-size: 0.62rem;
+}
+.admin-command-center-shell .identity-specialty-matrix__table-wrap {
+  overflow: auto;
+  border: 1px solid var(--ti-line, #d6e0e9);
+  border-radius: 7px;
+}
+.admin-command-center-shell .identity-specialty-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ti-ink, #173b59);
+  font-size: 0.62rem;
+}
+.admin-command-center-shell .identity-specialty-matrix th,
+.admin-command-center-shell .identity-specialty-matrix td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ti-line, #d6e0e9);
+  text-align: left;
+}
+.admin-command-center-shell .identity-specialty-matrix th {
+  color: var(--ti-muted, #526579);
+  background: var(--ti-raised, #f1f5f9);
+  font-weight: 750;
+}
+.admin-command-center-shell .identity-specialty-matrix tr:last-child td { border-bottom: 0; }
+.admin-command-center-shell .identity-specialty-matrix .is-eligible { color: #177148; font-weight: 750; }
+.admin-command-center-shell .identity-specialty-matrix .is-ineligible { color: #6d7b8d; }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .identity-specialty-matrix .is-eligible { color: #82e0b0; }
+
 .admin-command-center-shell .identity-scope-tree {
   display: grid;
   gap: 6px;
@@ -2001,6 +2045,19 @@
   background: #edf6f1;
 }
 
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .admin-workspace-toast {
+  color: var(--ti-ink);
+  background: var(--ti-panel);
+  border-color: #39785e;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .admin-workspace-toast button {
+  color: var(--ti-muted);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .admin-workspace-toast button:hover {
+  color: var(--ti-ink);
+  background: var(--ti-hover);
+}
+
 @keyframes admin-workspace-toast-enter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -2225,14 +2282,54 @@
   padding: clamp(18px, 4vh, 34px) clamp(16px, 4vw, 40px);
 }
 
-.admin-command-center-shell .admin-welcome-card {
+.admin-command-center-shell .admin-welcome-first-use {
+  display: grid;
   width: min(1040px, 100%);
+  gap: 12px;
+  margin: auto;
+}
+
+.admin-command-center-shell .admin-welcome-card {
+  width: 100%;
   grid-template-columns: minmax(0, 1fr) 280px;
   border-color: #d3deea;
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 16px 44px rgb(16 43 70 / 9%);
 }
+
+.admin-command-center-shell .admin-welcome-shortcuts {
+  padding: 16px;
+  border: 1px solid var(--admin-line, #d3deea);
+  border-radius: 10px;
+  background: var(--admin-panel, #fff);
+  color: var(--admin-ink, #102b46);
+}
+
+.admin-welcome-shortcuts > header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.admin-welcome-shortcuts > header > div { display: grid; gap: 4px; }
+.admin-welcome-shortcuts > header > div > span { color: var(--admin-brand, #315e86); font-size: .56rem; font-weight: 900; letter-spacing: .12em; }
+.admin-welcome-shortcuts h2 { margin: 0; font-size: .9rem; }
+.admin-welcome-shortcuts > header > small { color: var(--admin-muted, #60747d); font-size: .65rem; }
+.admin-welcome-shortcuts__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.admin-welcome-shortcut { display: grid; grid-template-columns: 30px minmax(0,1fr) 14px; align-items: start; gap: 9px; min-width: 0; padding: 11px; border: 1px solid var(--admin-line, #d3deea); border-radius: 7px; color: var(--admin-ink, #102b46); background: var(--admin-soft, #f7fafc); text-align: left; cursor: pointer; }
+.admin-welcome-shortcut:hover { border-color: var(--admin-brand, #315e86); background: var(--admin-soft-strong, #edf4f8); }
+.admin-welcome-shortcut:focus-visible { outline: 2px solid var(--admin-brand, #315e86); outline-offset: 2px; }
+.admin-welcome-shortcut.is-locked { border-style: dashed; }
+.admin-welcome-shortcut__icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 6px; color: var(--admin-brand, #315e86); background: color-mix(in srgb, var(--admin-brand, #315e86) 12%, transparent); }
+.admin-welcome-shortcut__icon svg { width: 16px; height: 16px; }
+.admin-welcome-shortcut__copy { display: grid; gap: 4px; min-width: 0; }
+.admin-welcome-shortcut__copy strong { font-size: .7rem; }
+.admin-welcome-shortcut__copy small { color: var(--admin-muted, #60747d); font-size: .61rem; line-height: 1.45; }
+.admin-welcome-shortcut__copy em { margin-top: 3px; color: var(--admin-brand, #315e86); font-size: .59rem; font-style: normal; font-weight: 800; }
+.admin-welcome-shortcut__arrow { align-self: center; color: var(--admin-brand, #315e86); font-size: 1.1rem; }
 
 .admin-command-center-shell .admin-welcome-copy {
   padding: clamp(24px, 4vw, 42px);
@@ -4341,6 +4438,35 @@ html[data-vorqix-theme='dark']:has(.admin-command-center-shell) {
   --admin-ink: var(--ti-ink);
 }
 
+/* Telas administrativas com superfícies próprias também acompanham os tokens do TI. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(
+  .admin-governance-toolbar, .admin-governance-table-card, .admin-governance-table-card > header,
+  .admin-documents-workspace .admin-governance-toolbar, .admin-documents-workspace .admin-governance-table-card,
+  .admin-documents-workspace .admin-governance-table-card > header, .admin-analytics-filters,
+  .admin-analytics-kpis > article, .admin-analytics-health, .admin-analytics-oee,
+  .admin-analytics-health article, .admin-support-panel, .admin-support-panel form,
+  .admin-catalog-panel, .admin-document-panel, .admin-empty-state
+) {
+  background-color: var(--ti-panel);
+  color: var(--ti-ink);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(
+  .admin-analytics-kpis small, .admin-analytics-kpis i, .admin-analytics-health p,
+  .admin-analytics-health article small, .admin-analytics-oee small,
+  .admin-documents-workspace .eyebrow, .admin-documents-workspace .admin-governance-table th,
+  .admin-documents-workspace .admin-governance-table small, .admin-support-panel label
+) { color: var(--ti-muted); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(
+  .admin-analytics-kpis strong, .admin-governance-table-card h2,
+  .admin-documents-workspace .admin-governance-table td, .admin-support-panel h2,
+  .admin-support-panel h3
+) { color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-documents-workspace :is(
+  .admin-governance-table-wrap, .admin-governance-table, .admin-governance-table tbody,
+  .admin-governance-table tr, .admin-governance-table td
+) { background: var(--ti-panel); border-color: var(--ti-line); }
+
 html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell {
   --admin-brand: #add8ff;
   --admin-brand-strong: #d7edff;
@@ -4641,8 +4767,8 @@ html[data-vorqix-theme='dark'] .admin-desktop-shell.admin-command-center-shell .
 /* Trilhas e tabelas usam divisórias discretas, inclusive durante a leitura. */
 /* A marca padrão tem fundo branco no PNG; no escuro, usa assinatura monocromática. */
 html[data-vorqix-theme='dark'] .admin-command-center-shell :is(
-  .admin-desktop-brand > img[src='/vorqix-logo.png'],
-  .admin-welcome-copy > img[src='/vorqix-logo.png']
+  .admin-desktop-brand > img[src='/vorqix-logo-transparent.svg'],
+  .admin-welcome-copy > img[src='/vorqix-logo-transparent.svg']
 ) {
   filter: grayscale(1) invert(1);
   mix-blend-mode: screen;
@@ -4736,4 +4862,78 @@ html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-backup-di
 html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-backup-dialog .admin-backup-confirm input:checked::after {
   opacity: 1;
   border-color: #103629;
+}
+
+/* O motor mantém contraste próprio nas superfícies claras do tema original. */
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(.config-engine__workflow-policy,.config-engine__legacy) {
+  color: var(--ti-ink);
+  background: var(--ti-panel);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine__workflow-policy :is(h3,label),
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine__legacy summary { color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell :is(.config-engine__workflow-policy p,.config-engine__legacy p) { color: var(--ti-muted); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine__workflow-policy select {
+  color: var(--ti-ink);
+  background: var(--ti-control);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine :is(
+  .config-engine__status-grid article, .config-editor, .config-sidebar > section,
+  .config-group, .config-actions
+) {
+  color: var(--ti-ink);
+  background: var(--ti-panel);
+  border-color: var(--ti-line);
+  box-shadow: none;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine :is(
+  .config-group > header, .config-field:nth-child(odd), .config-field,
+  .config-version-list article
+) {
+  color: var(--ti-ink);
+  background: var(--ti-raised);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine :is(
+  .config-engine__status-grid span, .config-engine__status-grid small,
+  .config-group > header small, .config-field > span:first-child small,
+  .config-number-input i, .config-actions > span, .config-sidebar header small,
+  .config-change small, .config-version-list article small, .config-empty
+) { color: var(--ti-muted); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine :is(
+  .config-engine__status-grid strong, .config-field > span:first-child strong,
+  .config-sidebar header strong, .config-change strong, .config-version-list article strong
+) { color: var(--ti-ink); }
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-protected-notice {
+  color: #c8dcff;
+  background: #182f4a;
+  border-color: #45688f;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-protected-notice small {
+  color: #b6c9da;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine :is(
+  .config-change, .config-protected-keys span, .config-version-list code
+) {
+  color: var(--ti-muted);
+  background: var(--ti-raised);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-version-list article b {
+  color: #b1f2d9;
+  background: #173c36;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-integrity {
+  color: #82e0b0 !important;
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-actions button:not(.primary-button) {
+  color: var(--ti-ink);
+  background: var(--ti-control);
+  border-color: var(--ti-line);
+}
+html[data-vorqix-theme='dark']:has(.admin-command-center-shell) .admin-command-center-shell .config-engine .config-actions .primary-button {
+  color: #081d2b;
+  background: #a9d8fc;
+  border-color: #a9d8fc;
 }

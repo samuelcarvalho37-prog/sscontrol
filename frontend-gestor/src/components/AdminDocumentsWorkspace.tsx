@@ -11,6 +11,7 @@ import {
 import { isGestorAuthenticationError } from '../services/api/gestor'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import type { AdminUser } from '../types/admin'
+import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 import type { AdminEntityRecord } from '../types/catalog'
 import type {
   AdminDocument,
@@ -81,9 +82,12 @@ function formatBytes(value: number | string): string {
 }
 
 function entityLabel(item: AdminEntityRecord): string {
-  const identity = String(item.tag || item.codigo || item.id)
+  const rawIdentity = String(item.tag || item.codigo || '')
+  const identity = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawIdentity) ? '' : rawIdentity
   const name = String(item.nome || item.descricao || '')
-  return name ? `${identity} · ${name}` : identity
+  if (identity && name) return `${identity} · ${name}`
+  if (name) return name
+  return identity || 'Cadastro vinculado'
 }
 
 function mimeFromFile(file: File): string {
@@ -275,9 +279,9 @@ export function AdminDocumentsWorkspace({ onSessionExpired }: AdminDocumentsWork
           {documents.map((document) => <tr key={document.id}>
             <td><strong>{document.codigo} · {document.titulo}</strong><small>{DOCUMENT_TYPES.find((item) => item.value === document.tipo)?.label} · {document.arquivo_nome} · {formatBytes(document.tamanho_bytes)}</small></td>
             <td><strong>{ENTITY_TYPES.find((item) => item.value === document.entidade_tipo)?.label}</strong><small>{document.entidade_id ? entityLabel(catalogs[document.entidade_tipo].find((item) => item.id === document.entidade_id) || { id: document.entidade_id }) : 'Escopo corporativo'}</small></td>
-            <td><strong>{document.revisao_atual}</strong><span className={`admin-catalog-chip admin-catalog-chip--${document.status_exibicao.toLowerCase()}`}>{document.status_exibicao.replaceAll('_', ' ')}</span></td>
+            <td><strong>{document.revisao_atual}</strong><span className={`admin-catalog-chip admin-catalog-chip--${document.status_exibicao.toLowerCase()}`}>{DOCUMENT_STATUSES.find((item) => item.value === document.status_exibicao)?.label ?? 'Status a conferir'}</span></td>
             <td><strong>{formatDate(document.validade_em)}</strong><small>{document.vencido ? 'Documento vencido' : 'Controle de validade'}</small></td>
-            <td><strong>{document.responsavel_id ? userNames.get(document.responsavel_id) || document.responsavel_id : 'Não definido'}</strong><small>proprietário interno</small></td>
+            <td><strong>{document.responsavel_id ? userNames.get(document.responsavel_id) || 'Usuário vinculado' : 'Não definido'}</strong><small>proprietário interno</small></td>
             <td><div className="admin-governance-actions"><button type="button" onClick={() => void openFile(document)}>Abrir</button><button type="button" onClick={() => openEditor('edit', document)}>Editar</button><button type="button" onClick={() => openEditor('revision', document)}>Nova revisão</button></div></td>
           </tr>)}
           {!documents.length ? <tr><td colSpan={6}><div className="admin-empty-state">Nenhum documento corresponde aos filtros.</div></td></tr> : null}
@@ -292,7 +296,7 @@ export function AdminDocumentsWorkspace({ onSessionExpired }: AdminDocumentsWork
           <label><span>Status *</span><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as AdminDocumentStatus })}>{DOCUMENT_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <label><span>Escopo *</span><select value={form.entidade_tipo} onChange={(event) => setForm({ ...form, entidade_tipo: event.target.value as AdminDocumentEntityType, entidade_id: '' })}>{ENTITY_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <label><span>Cadastro vinculado</span><select value={form.entidade_id} disabled={form.entidade_tipo === 'EMPRESA'} onChange={(event) => setForm({ ...form, entidade_id: event.target.value })}><option value="">{form.entidade_tipo === 'EMPRESA' ? 'Escopo corporativo' : 'Selecione…'}</option>{targetOptions.map((item) => <option key={item.id} value={item.id}>{entityLabel(item)}</option>)}</select></label>
-          <label><span>Responsável</span><select value={form.responsavel_id} onChange={(event) => setForm({ ...form, responsavel_id: event.target.value })}><option value="">Sem responsável definido</option>{users.map((user) => <option key={user.id} value={user.id}>{user.nome} · {user.perfil}</option>)}</select></label>
+          <label><span>Responsável</span><select value={form.responsavel_id} onChange={(event) => setForm({ ...form, responsavel_id: event.target.value })}><option value="">Sem responsável definido</option>{users.map((user) => <option key={user.id} value={user.id}>{user.nome} · {operationalLabel(user.perfil) ?? user.perfil}</option>)}</select></label>
           <label><span>Validade</span><input type="date" value={form.validade_em} onChange={(event) => setForm({ ...form, validade_em: event.target.value })} /></label>
           {editor.mode !== 'edit' ? <><label><span>Revisão *</span><input value={form.revisao} placeholder="Ex.: R1 ou REV-A" onChange={(event) => setForm({ ...form, revisao: event.target.value.toUpperCase() })} /></label><label className="is-wide"><span>Arquivo * · até 6 MB</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv" onChange={(event) => setFile(event.target.files?.[0] || null)} /><small>Armazenamento privado no Drive; o acesso exige sessão autorizada.</small></label><label className="is-wide"><span>Observação da revisão</span><input value={form.observacao} onChange={(event) => setForm({ ...form, observacao: event.target.value })} /></label></> : null}
           <label className="is-wide"><span>Descrição</span><textarea rows={3} value={form.descricao} onChange={(event) => setForm({ ...form, descricao: event.target.value })} /></label>

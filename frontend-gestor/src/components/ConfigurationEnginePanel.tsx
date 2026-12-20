@@ -6,6 +6,7 @@ import {
   publishConfigurationDraft,
   rollbackConfiguration,
   saveConfigurationDraft,
+  updateAdminWorkflowPolicy,
   validateConfiguration,
 } from '../services/api/admin'
 import { isGestorAuthenticationError } from '../services/api/gestor'
@@ -34,7 +35,26 @@ const CONFIG_OPTION_LABELS: Record<string, string> = {
   SEM_PARADA: 'Sem parada',
 }
 
+const IMMEDIATE_POLICY_KEYS = new Set([
+  'workflow.tecnico.politica_validacao_padrao',
+  'workflow.tecnico.exige_segregacao_padrao',
+  'workflow.tecnico.assinaturas_padrao',
+])
+
 const PROTECTED_KEY_LABELS: Record<string, string> = {
+  'versão': 'Versão de lançamento',
+  'versão da aplicação': 'Versão do aplicativo',
+  'versão da API': 'Versão da API',
+  'versão do banco': 'Versão do banco de dados',
+  'versão do contrato': 'Versão do contrato',
+  'versão do frontend': 'Versão do frontend',
+  ambiente: 'Ambiente',
+  autenticação: 'Autenticação e sessões',
+  'matriz de permissões': 'Matriz de permissões',
+  'regra do horímetro': 'Regra do horímetro',
+  'workflow técnico': 'Fluxo técnico',
+  'schema do motor': 'Estrutura do motor de configuração',
+  'snapshot de execução': 'Configuração publicada',
   'release.version': 'Versão de lançamento',
   'app.version': 'Versão do aplicativo',
   'api.version': 'Integração do sistema',
@@ -82,6 +102,7 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [persistedSegregation, setPersistedSegregation] = useState(false)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const [state, history] = await Promise.all([
@@ -89,6 +110,7 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
       listConfigurationVersions(signal),
     ])
     setEngine(state)
+    setPersistedSegregation(state.ativa.configuracao['workflow.tecnico.exige_segregacao_padrao'] === true)
     setVersions(history)
     setValues(state.rascunho?.configuracao ?? state.ativa.configuracao)
     setValidation(state.rascunho?.validacao ?? null)
@@ -111,7 +133,7 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
   const dirty = !sameConfiguration(values, savedValues)
   const changedKeys = useMemo(() => {
     if (!engine) return []
-    return engine.catalogo.filter((definition) => (
+    return engine.catalogo.filter((definition) => !IMMEDIATE_POLICY_KEYS.has(definition.chave)).filter((definition) => (
       values[definition.chave] !== engine.ativa.configuracao[definition.chave]
     ))
   }, [engine, values])
@@ -189,6 +211,37 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
     }
   }
 
+  async function applyWorkflowPolicy() {
+    if (!engine) return
+    const segregationWillBeDisabled = persistedSegregation && engine.ativa.configuracao['workflow.tecnico.exige_segregacao_padrao'] !== true
+    let motivo = ''
+    if (segregationWillBeDisabled) {
+      if (!window.confirm('Desligar a segregação permite que o executor assine a própria liberação. Deseja continuar?')) return
+      motivo = window.prompt('Informe o motivo da mudança (mínimo 8 caracteres).')?.trim() ?? ''
+      if (motivo.length < 8) {
+        setError('Informe um motivo de pelo menos 8 caracteres para desligar a segregação.')
+        return
+      }
+    }
+    setBusy('workflow-policy')
+    setError('')
+    setNotice('')
+    try {
+      const result = await updateAdminWorkflowPolicy({
+        politica_validacao: String(engine.ativa.configuracao['workflow.tecnico.politica_validacao_padrao'] ?? 'QUALIDADE_OU_SEGURANCA') as 'QUALIDADE_OU_SEGURANCA' | 'QUALIDADE' | 'SEGURANCA' | 'QUALIDADE_E_SEGURANCA',
+        exige_segregacao: engine.ativa.configuracao['workflow.tecnico.exige_segregacao_padrao'] === true,
+        assinaturas_exigidas: Number(engine.ativa.configuracao['workflow.tecnico.assinaturas_padrao'] ?? 1),
+        ...(motivo ? { motivo } : {}),
+      })
+      await load()
+      setNotice(result.updated ? 'Política aplicada imediatamente. O fluxo não depende de publicação do motor.' : 'A política selecionada já está ativa.')
+    } catch (cause) {
+      handleFailure(cause, 'Não foi possível aplicar a política operacional.')
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function rollback(version: ConfigurationVersion) {
     if (!engine || version.status === 'ATIVA') return
     const reason = window.prompt(`Motivo para restaurar a versão ${version.numero}:`, '')?.trim() ?? ''
@@ -221,24 +274,55 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
   if (loading) return <div className="config-engine-loading">Carregando Motor de Configuração…</div>
   if (!engine) return <div className="dashboard-error"><strong>Motor indisponível.</strong><span>{error}</span></div>
 
-  const groups = Array.from(new Set(engine.catalogo.map((item) => item.grupo)))
+  const editableCatalog = engine.catalogo.filter((item) => !IMMEDIATE_POLICY_KEYS.has(item.chave))
+  const groups = Array.from(new Set(editableCatalog.map((item) => item.grupo)))
 
   return (
     <section className="config-engine" role="tabpanel">
       <header className="config-engine__hero">
         <div>
-          <span className="eyebrow">NÚCLEO VERSIONADO</span>
-          <h2>Motor de Configuração</h2>
-          <p>Edite em rascunho, valide o contrato completo e só então publique um snapshot imutável.</p>
+          <span className="eyebrow">CONFIGURAÇÃO OPERACIONAL</span>
+          <h2>Política de validação</h2>
+          <p>A Plataforma define módulos e limites do plano. O TI escolhe validação e segregação aqui; essas escolhas entram em vigor imediatamente, sem publicar uma versão.</p>
         </div>
         <button className="icon-text-button" type="button" disabled={Boolean(busy)} onClick={() => void refresh('Motor atualizado.') }>
           <RefreshIcon /> Atualizar
         </button>
       </header>
 
+      <section className="config-engine__workflow-policy" aria-labelledby="workflow-policy-title">
+        <div>
+          <span className="eyebrow">APLICAÇÃO IMEDIATA</span>
+          <h3 id="workflow-policy-title">Quem valida e quantas assinaturas são necessárias</h3>
+          <p>Assinantes são definidos pelos cargos técnicos ativos com “Pode assinar” em Equipes técnicas. A política abaixo passa a valer ao aplicar.</p>
+        </div>
+        <label>Áreas de validação
+          <select value={String(engine.ativa.configuracao['workflow.tecnico.politica_validacao_padrao'] ?? 'QUALIDADE_OU_SEGURANCA')} onChange={(event) => setEngine({ ...engine, ativa: { ...engine.ativa, configuracao: { ...engine.ativa.configuracao, 'workflow.tecnico.politica_validacao_padrao': event.target.value } } })}>
+            <option value="QUALIDADE_OU_SEGURANCA">Qualidade ou Segurança</option>
+            <option value="QUALIDADE">Somente Qualidade</option>
+            <option value="SEGURANCA">Somente Segurança</option>
+            <option value="QUALIDADE_E_SEGURANCA">Qualidade e Segurança</option>
+          </select>
+        </label>
+        <label>Assinaturas padrão
+          <select value={String(engine.ativa.configuracao['workflow.tecnico.assinaturas_padrao'] ?? 1)} onChange={(event) => setEngine({ ...engine, ativa: { ...engine.ativa, configuracao: { ...engine.ativa.configuracao, 'workflow.tecnico.assinaturas_padrao': Number(event.target.value) } } })}>
+            {[1, 2, 3, 4, 5].map((count) => <option value={count} key={count}>{count}</option>)}
+          </select>
+        </label>
+        <small className="config-engine__policy-note">Quando a OS exigir áreas específicas, a quantidade de assinaturas segue as áreas validadoras configuradas para aquela ordem.</small>
+        <label className="config-engine__segregation">
+          <input type="checkbox" checked={engine.ativa.configuracao['workflow.tecnico.exige_segregacao_padrao'] === true} onChange={(event) => setEngine({ ...engine, ativa: { ...engine.ativa, configuracao: { ...engine.ativa.configuracao, 'workflow.tecnico.exige_segregacao_padrao': event.target.checked } } })} />
+          Impedir que o executor assine a própria liberação
+        </label>
+        <button className="primary-button" type="button" disabled={Boolean(busy)} onClick={() => void applyWorkflowPolicy()}>{busy === 'workflow-policy' ? 'Aplicando…' : 'Aplicar agora'}</button>
+      </section>
+
       {error ? <div className="dashboard-error" role="alert"><strong>Operação bloqueada.</strong><span>{error}</span></div> : null}
       {notice ? <div className="dashboard-notice" role="status">{notice}</div> : null}
 
+      <details className="config-engine__legacy">
+        <summary>Outros parâmetros operacionais e histórico versionado</summary>
+        <p>Este histórico é mantido para compatibilidade e rastreabilidade. Ele não controla módulos, planos, acesso dos perfis nem a política imediata de validação.</p>
       <div className="config-engine__status-grid">
         <article><span>Versão ativa</span><strong>{engine.ativa.numero ? `v${engine.ativa.numero}` : 'Padrão seguro'}</strong><small>{formatDate(engine.ativa.publicado_em)}</small></article>
         <article><span>Integridade</span><strong className="config-integrity"><ShieldIcon /> {engine.ativa.integridade}</strong><small>{shortHash(engine.ativa.hash_sha256)}</small></article>
@@ -255,9 +339,9 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
 
           {groups.map((group) => (
             <section className="config-group" key={group}>
-              <header><span>{GROUP_LABELS[group]}</span><small>{engine.catalogo.filter((item) => item.grupo === group).length} {engine.catalogo.filter((item) => item.grupo === group).length === 1 ? 'controle' : 'controles'}</small></header>
+              <header><span>{GROUP_LABELS[group]}</span><small>{editableCatalog.filter((item) => item.grupo === group).length} {editableCatalog.filter((item) => item.grupo === group).length === 1 ? 'controle' : 'controles'}</small></header>
               <div className="config-fields">
-                {engine.catalogo.filter((item) => item.grupo === group).map((definition) => {
+                {editableCatalog.filter((item) => item.grupo === group).map((definition) => {
                   const issue = validation?.erros.find((item) => item.chave === definition.chave)
                   return (
                     <label className={issue ? 'config-field is-invalid' : 'config-field'} key={definition.chave}>
@@ -315,7 +399,7 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
 
           <section>
             <header><ShieldIcon /><span><strong>Chaves bloqueadas</strong><small>{engine.protegidas.length} controles estruturais</small></span></header>
-            <div className="config-protected-keys">{engine.protegidas.map((key) => <span key={key}>{PROTECTED_KEY_LABELS[key] ?? 'Controle protegido'}</span>)}</div>
+            <div className="config-protected-keys">{engine.protegidas.map((key) => <span key={key} title={key}>{PROTECTED_KEY_LABELS[key] ?? key}</span>)}</div>
           </section>
 
           <section>
@@ -333,6 +417,7 @@ export function ConfigurationEnginePanel({ onSessionExpired }: ConfigurationEngi
           </section>
         </aside>
       </div>
+      </details>
     </section>
   )
 }

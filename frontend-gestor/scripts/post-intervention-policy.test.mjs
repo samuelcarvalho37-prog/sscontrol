@@ -111,9 +111,12 @@ test('não transforma ocorrência operacional em pendência de Qualidade ou Segu
       entidade_id: 'occurrence-internal-id',
     };
     for (const profile of ['QUALIDADE', 'SEGURANCA']) {
-      assert.equal(isNotificationActionableForProfile(occurrence, profile), false);
-      assert.equal(isNotificationVisibleForProfile(occurrence, profile), false);
-      assert.equal(notificationNavigation(occurrence, profile), null);
+      assert.equal(isNotificationActionableForProfile(occurrence, profile), true);
+      assert.equal(isNotificationVisibleForProfile(occurrence, profile), true);
+      assert.deepEqual(notificationNavigation(occurrence, profile), {
+        kind: 'occurrence',
+        id: 'occurrence-internal-id',
+      });
     }
     assert.equal(isNotificationVisibleForProfile(occurrence, 'PCM'), true);
     assert.deepEqual(notificationNavigation(occurrence, 'PCM'), {
@@ -121,6 +124,31 @@ test('não transforma ocorrência operacional em pendência de Qualidade ou Segu
       id: 'occurrence-internal-id',
     });
   }
+});
+
+test('notificação de solicitação abre o detalhe da fila compartilhada nos perfis validadores', async () => {
+  const { notificationNavigation } = await notificationPolicyModule();
+  const request = {
+    tipo: 'OCCURRENCE_REPORTED',
+    entidade_tipo: 'OPERATIONAL_OCCURRENCE',
+    entidade_id: 'shared-request-id',
+    solicitacao_pcm: true,
+  };
+
+  for (const profile of ['QUALIDADE', 'SEGURANCA']) {
+    assert.deepEqual(notificationNavigation(request, profile), {
+      kind: 'shared-request',
+      id: 'shared-request-id',
+    });
+  }
+  assert.deepEqual(notificationNavigation(request, 'PCM'), {
+    kind: 'occurrence',
+    id: 'shared-request-id',
+  });
+  assert.deepEqual(notificationNavigation({ ...request, solicitacao_pcm: false }, 'QUALIDADE'), {
+    kind: 'occurrence',
+    id: 'shared-request-id',
+  });
 });
 
 test('PCM vê uma única notificação após a análise e o técnico só recebe item vinculado a OS', async () => {
@@ -222,7 +250,7 @@ test('notificação explícita de pós-intervenção abre a demanda exata e mant
       { tipo: 'OCCURRENCE_REPORTED', entidade_tipo: 'OCORRENCIAS_OPERACIONAIS', entidade_id: 'old-occurrence-id' },
       notification,
     ], 'QUALIDADE').map((item) => item.entidade_id),
-    ['7bc8c66a-1418-4f5e-982f-8b897b71ca2f'],
+    ['old-occurrence-id', '7bc8c66a-1418-4f5e-982f-8b897b71ca2f'],
   );
   assert.equal(
     validationDemandFromSearch('?validationDemand=7bc8c66a-1418-4f5e-982f-8b897b71ca2f'),

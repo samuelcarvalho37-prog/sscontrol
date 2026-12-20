@@ -302,7 +302,7 @@ const ENTITY_DEFINITIONS: Record<AdminEntity, EntityDefinition> = {
     defaults: { id: '', sku: '', nome: '', nome_facil: '', unidade: 'un', valor_unitario: 0, estoque_atual: 0, estoque_minimo: 0, status: 'ATIVO' },
   },
   planos: {
-    entity: 'planos', singular: 'plano', label: 'Planos programados', description: 'Programações que seguem para validação técnica antes de chegar ao Operador.',
+    entity: 'planos', singular: 'plano', label: 'Planos programados', description: 'Planos derivados de ordens encerradas. Promova uma OS encerrada em Acompanhamento.',
     columns: [{ key: 'nome', label: 'Plano' }, { key: 'ativo_id', label: 'Ativo' }, { key: 'tipo', label: 'Tipo' }, { key: 'gatilho_tipo', label: 'Gatilho' }, { key: 'gatilho_valor', label: 'Intervalo' }, { key: 'workflow_status', label: 'Situação do plano' }],
     fields: [
       { key: 'planta_contexto', label: 'Planta', type: 'reference', reference: 'plantas', referenceLabel: 'nome', required: true },
@@ -310,7 +310,7 @@ const ENTITY_DEFINITIONS: Record<AdminEntity, EntityDefinition> = {
       { key: 'linha_contexto', label: 'Linha / sistema', type: 'reference', reference: 'linhas', referenceLabel: 'nome', dependsOn: { field: 'setor_contexto', targetField: 'setor_id' }, required: true },
       { key: 'ativo_id', label: 'Ativo', type: 'reference', reference: 'ativos', referenceLabel: 'nome', dependsOn: { field: 'linha_contexto', targetField: 'linha_id' }, required: true },
       { key: 'componente_id', label: 'Componente (opcional)', type: 'reference', reference: 'componentes', referenceLabel: 'nome', dependsOn: { field: 'ativo_id', targetField: 'ativo_id' } },
-      { key: 'checklist_versao_id', label: 'Checklist validado', type: 'checklist', required: true, help: 'Somente modelos publicados, com etapas e compatíveis com o ativo selecionado.' },
+      { key: 'checklist_versao_id', label: 'Roteiro de execução (opcional)', type: 'checklist', help: 'Opcional. O roteiro fica congelado em cada OS quando ela for liberada.' },
       { key: 'nome', label: 'Nome do plano', required: true },
       { key: 'tipo', label: 'Tipo', type: 'select', options: [{ value: 'PREVENTIVA', label: 'Preventiva' }, { value: 'PREDITIVA', label: 'Preditiva' }, { value: 'INSPECAO', label: 'Inspeção' }, { value: 'CORRETIVA', label: 'Corretiva planejada' }, { value: 'MELHORIA', label: 'Melhoria planejada' }, { value: 'LUBRIFICACAO', label: 'Lubrificação planejada' }, { value: 'BASEADA_CONDICAO', label: 'Baseada em condição' }], required: true },
       { key: 'criticidade', label: 'Criticidade', type: 'select', options: CRITICALITY_OPTIONS, required: true },
@@ -493,7 +493,7 @@ export function PcmCatalogWorkspace({
   const resourceAccess = selectedEntity === 'planos'
     ? { path: '/v1/maintenance/plans', item: '/v1/maintenance/plans/:planId', legacy: 'maintenance.plans.manage' }
     : ({ ativos: { path: '/v1/cmms/assets', item: '/v1/cmms/assets/:assetId', legacy: 'cmms.assets.manage' }, componentes: { path: '/v1/cmms/components', item: '/v1/cmms/components/:componentId', legacy: 'cmms.assets.manage' }, materiais: { path: '/v1/cmms/materials', item: '/v1/cmms/materials/:materialId', legacy: 'cmms.materials.manage' }, plantas: { path: '/v1/cmms/plants', item: '/v1/cmms/plants/:plantId', legacy: 'cmms.structure.manage' }, setores: { path: '/v1/cmms/sectors', item: '/v1/cmms/sectors/:sectorId', legacy: 'cmms.structure.manage' }, linhas: { path: '/v1/cmms/lines', item: '/v1/cmms/lines/:lineId', legacy: 'cmms.structure.manage' } } as Partial<Record<AdminEntity, { path: string; item: string; legacy: string }>>)[selectedEntity]
-  const canCreateResource = Boolean(resourceAccess && hasAction('POST', resourceAccess.path, resourceAccess.legacy))
+  const canCreateResource = selectedEntity !== 'planos' && Boolean(resourceAccess && hasAction('POST', resourceAccess.path, resourceAccess.legacy))
   const canUpdateResource = Boolean(resourceAccess && hasAction('PATCH', resourceAccess.item, resourceAccess.legacy))
   const updateResourceId = resourceAccess ? actionCapabilityId('PATCH', resourceAccess.item) : ''
   const canStatusResource = Boolean(resourceAccess && hasCapability(`${updateResourceId}.status`, resourceAccess.legacy))
@@ -739,6 +739,19 @@ export function PcmCatalogWorkspace({
   async function performStatusAction(status: string, action: 'ALTERAR_STATUS' | 'PUBLICAR' = 'ALTERAR_STATUS') {
     if (action === 'PUBLICAR' ? !canPublishPlan : !canStatusResource) return
     if (!actionRecord) return
+    const requestedInactive = upper(status) === 'INATIVO'
+    const restoringAsset = selectedEntity === 'ativos' && selectedStatus === 'INATIVO' && !requestedInactive
+    const changingAssetLifecycle = selectedEntity === 'ativos' && (requestedInactive || restoringAsset)
+    let reason = ''
+    if (changingAssetLifecycle) {
+      const verb = requestedInactive ? 'desativar' : 'reativar'
+      if (!window.confirm(`Confirma ${verb} o ativo ${valueText(actionRecord.tag || actionRecord.nome)}?`)) return
+      reason = window.prompt(`Motivo para ${verb} este ativo (mínimo 8 caracteres):`)?.trim() ?? ''
+      if (reason.length < 8) {
+        setActionError(`Informe um motivo de pelo menos 8 caracteres para ${verb} o ativo.`)
+        return
+      }
+    }
     setActionBusy(true)
     setActionError('')
     try {
@@ -747,6 +760,7 @@ export function PcmCatalogWorkspace({
         id: actionRecord.id,
         acao: action,
         status,
+        ...(reason ? { motivo: reason } : {}),
       })
       if (!result.row) throw new Error('O servidor não retornou o cadastro atualizado.')
       setRecords((current) => ({

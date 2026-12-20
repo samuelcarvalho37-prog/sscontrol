@@ -1,25 +1,25 @@
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #172234;
-  background: #f4f7fb;
+  color: var(--vqx-text);
+  background: var(--vqx-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --background: #f4f7fb;
-  --surface: #ffffff;
-  --surface-soft: #f8fafc;
-  --text: #172234;
-  --muted: #6d7b8d;
-  --line: #dbe3ec;
-  --blue: #2563eb;
-  --blue-dark: #174fc0;
-  --blue-soft: #eaf1ff;
-  --red: #b82f3b;
-  --red-soft: #fff0f1;
-  --orange: #9a5f13;
-  --orange-soft: #fff6e8;
-  --green: #177148;
-  --green-soft: #eaf8f0;
-  --shadow: 0 14px 36px rgba(27, 47, 79, 0.1);
+  --background: var(--vqx-background);
+  --surface: var(--vqx-surface);
+  --surface-soft: var(--vqx-surface-variant);
+  --text: var(--vqx-text);
+  --muted: var(--vqx-text-secondary);
+  --line: var(--vqx-border);
+  --blue: var(--vqx-accent);
+  --blue-dark: var(--vqx-accent);
+  --blue-soft: var(--vqx-selected);
+  --red: var(--vqx-error);
+  --red-soft: var(--vqx-error-surface);
+  --orange: var(--vqx-warning);
+  --orange-soft: var(--vqx-warning-surface);
+  --green: var(--vqx-success);
+  --green-soft: var(--vqx-success-surface);
+  --shadow: var(--vqx-shadow);
   --safe-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
@@ -360,9 +360,43 @@ p {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.app-navigation--production {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: 64px;
+}
+
+.app-navigation--production.app-navigation--2,
+.app-navigation--production.app-navigation--3,
+.app-navigation--production.app-navigation--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.app-navigation--production .app-navigation__item {
+  min-width: 0;
+  min-height: 64px;
+  padding: 5px 2px;
+}
+
+.app-navigation--production .app-navigation__item > span:last-child {
+  max-width: 100%;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
 .app-navigation__item.is-active {
   color: var(--blue);
   background: var(--blue-soft);
+}
+
+.app-navigation--production .app-navigation__item.is-active {
+  color: #087b6b;
+  background: #eaf8f3;
+}
+
+html[data-vorqix-theme='dark'] .app-navigation--production .app-navigation__item.is-active {
+  color: #43d3a1;
+  background: #18382d;
 }
 
 .app-navigation__icon {
@@ -6337,6 +6371,27 @@ p {
   background: rgb(255 255 255 / 10%);
 }
 
+.config-engine__workflow-policy {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.4fr) repeat(2, minmax(170px, .8fr)) minmax(260px, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid #c8d8eb;
+  border-radius: 16px;
+  background: #f4f8fd;
+}
+.config-engine__workflow-policy > div { align-self: center; }
+.config-engine__workflow-policy h3 { margin: 4px 0 6px; color: #12345a; font-size: 1.05rem; }
+.config-engine__workflow-policy p { margin: 0; color: #5a6e87; font-size: .88rem; line-height: 1.45; }
+.config-engine__workflow-policy label { display: grid; gap: 7px; color: #284565; font-size: .82rem; font-weight: 700; }
+.config-engine__workflow-policy select { min-height: 42px; border: 1px solid #c7d6e8; border-radius: 9px; padding: 0 10px; color: #14375b; background: #fff; }
+.config-engine__workflow-policy .config-engine__segregation { grid-template-columns: 18px 1fr; align-items: center; min-height: 42px; }
+.config-engine__workflow-policy .config-engine__segregation input { accent-color: #1f5d91; }
+.config-engine__legacy { padding: 14px 18px; border: 1px solid #d8e2ef; border-radius: 12px; color: #284565; background: #fff; }
+.config-engine__legacy summary { cursor: pointer; font-weight: 700; }
+.config-engine__legacy p { margin: 10px 0 0; color: #5a6e87; }
+
 .config-engine-loading {
   min-height: 260px;
   display: grid;
@@ -6734,6 +6789,8 @@ p {
 }
 
 @media (max-width: 1050px) {
+  .config-engine__workflow-policy { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .config-engine__workflow-policy > div { grid-column: 1 / -1; }
   .config-engine__status-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -6749,6 +6806,8 @@ p {
 }
 
 @media (max-width: 900px) {
+  .config-engine__workflow-policy { grid-template-columns: 1fr; }
+  .config-engine__workflow-policy > div { grid-column: auto; }
   .admin-page > :not(.admin-mobile-block) {
     display: none !important;
   }
@@ -24213,7 +24272,7 @@ body,
 }
 
 /* Marca visual VORQIX; os identificadores de sessão permanecem compatíveis. */
-.vorqix-logo { display: block; width: min(100%, 280px); height: auto; object-fit: contain; background: #fff; border-radius: 10px; }
+.vorqix-logo { display: block; width: min(100%, 280px); height: auto; object-fit: contain; background: transparent; border-radius: 0; mix-blend-mode: multiply; }
 .vorqix-logo--compact { width: 124px; }
 .auth-brand:has(.vorqix-logo) { flex-direction: column; align-items: flex-start; }
 .auth-startup > .vorqix-logo { margin-inline: auto; }

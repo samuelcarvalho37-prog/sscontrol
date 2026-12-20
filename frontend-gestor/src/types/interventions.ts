@@ -15,6 +15,7 @@ export interface AdminTechnicalDemandSummary extends AdminEntityRecord {
 
 export interface AdminIntervention {
   exige_liberacao_pos_intervencao?: boolean
+  analise_tecnica?: Record<string, unknown>
   id: string
   codigo: string
   codigo_legado?: string
@@ -49,6 +50,10 @@ export interface AdminIntervention {
   plano_nome?: string
   plano_revisao?: number | string
   plano_itens_count?: number | string
+  checklist_itens?: Array<Record<string, unknown>>
+  checklist_nome?: string | null
+  checklist_versao_id?: string | null
+  checklist_revisao?: number | string | null
   acao_id?: string
   acao_status?: string
   executor_nome?: string

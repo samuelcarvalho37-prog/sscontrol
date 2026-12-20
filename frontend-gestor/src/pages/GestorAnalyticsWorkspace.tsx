@@ -1115,7 +1115,7 @@ export function GestorAnalyticsWorkspace({
                       action.responsavel_nome ||
                       action.executor_nome ||
                       action.responsavel_id ||
-                      'Aguardando operador',
+                      'Aguardando técnico',
                     )
                     return (
                       <article key={action.id}>
@@ -1210,7 +1210,7 @@ export function GestorAnalyticsWorkspace({
                 <div className="manager-decision-empty">
                   <CheckIcon />
                   <strong>Nenhuma conclusão neste filtro</strong>
-                  <span>As ações aprovadas pelo Gestor ficarão preservadas aqui.</span>
+                  <span>As ordens aprovadas pelo PCM ficarão preservadas aqui.</span>
                 </div>
               ) : null}
             </div>

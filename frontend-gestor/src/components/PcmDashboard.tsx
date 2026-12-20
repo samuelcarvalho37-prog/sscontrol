@@ -2,7 +2,6 @@ import { PcmExecutiveOverview } from './PcmExecutiveOverview'
 import {type ManagementReport} from './PcmManagementPanel'
 import { clonePcmPrintBoard } from './pcmPrintAppearance'
 import { PcmHeaderContent } from './PcmHeaderContent'
-import { PcmPointAppearanceEditor } from './PcmPointAppearanceEditor'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Activity, ArrowLeft, ArrowUpRight, CalendarCheck2, ChartNoAxesCombined, CircleHelp, CirclePause, ClipboardList, ClockAlert, FileQuestionMark, Repeat2, Siren, TimerReset, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -13,11 +12,13 @@ import { cancelAdminIntervention, createExternalService, getAdminIntervention, l
 import type { ImprovementRequestSummary } from '../services/api/interventions'
 import { releaseMaintenanceWorkOrder } from '../services/api/maintenanceAssignments'
 import { PcmPartShortagesPanel } from './PcmPartShortagesPanel'
-import { PcmDashboardCanvas } from './PcmDashboardCanvas'
+import { PcmFixedDashboard } from './PcmFixedDashboard'
 import { formatChartTime, resolveTimeUnit, getChartVolume, getHourlyChartScale, PcmChartColumnGrid, PcmChartDataLabel, PcmChartGridLine, PcmChartLegend, PcmChartPointLabel, usePcmChartPresentation } from './PcmChartPresentation'
 import type { PcmCanvasCategory, PcmCanvasMode, PcmCanvasPalette, PcmCanvasSegmentFilter, PcmCanvasSegments, PcmCanvasWidget } from './PcmDashboardCanvas'
 import type { AdminIntervention } from '../types/interventions'
 import { listAdminEntity } from '../services/api/catalog'
+import { plural } from '../../../frontend/src/services/ui/plural'
+import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
 import type { AdminEntityRecord } from '../types/catalog'
 import type { GestorActionDetail, GestorNotification } from '../types/gestor'
 import { createPcmOccurrenceAssetResolver, pcmOccurrenceNotificationAction, shouldShowPcmNotice } from './pcmOccurrenceAssetResolver'
@@ -37,12 +38,15 @@ export interface PcmData {
     disponibilidade: { id: string; tag: string; nome: string; setor: string; status: string; parada_segundos: number; disponibilidade_pct: number | null }[]
     falhas: { id: string; ativo_id: string; ativo_tag: string; ativo_nome: string; setor_nome: string; motivo: string; iniciada_em: string; concluida_em: string | null; status: string; reincidente: boolean }[]
     ordens_abertas: { id: string; codigo: string; titulo: string; ativo_id: string; ativo_tag: string; ativo_nome: string; setor_nome: string; status: string; prioridade: string; programada_para: string | null; duracao_estimada_minutos: number | null; responsavel_nome: string | null }[]
+    solicitacoes_pcm?: { id: string; titulo: string; prioridade: string; estado: string; criada_em: string; ativo_id: string; ativo_tag: string; ativo_nome: string; setor_nome: string }[]
   }
   atualizado_em: string
   atual: {
     ativos_parados: number
     ordens_abertas: number
     ordens_criticas: number
+    solicitacoes_aguardando_pcm?: number
+    solicitacoes_criticas_aguardando_pcm?: number
     ordens_atrasadas: number
     preventivas_proximas: number
     backlog_horas_estimadas: number
@@ -172,13 +176,16 @@ function duration(seconds: number | null) {
 
 function statusFrom(data: PcmData): MaintenanceStatus {
   const current = data.atual
+  const criticalRequests = current.solicitacoes_criticas_aguardando_pcm ?? 0
+  const awaitingRequests = current.solicitacoes_aguardando_pcm ?? 0
 
-  if (current.ordens_criticas > 0 || current.ativos_parados >= 2 || current.ordens_atrasadas >= 3) {
+  if (current.ordens_criticas > 0 || criticalRequests > 0 || current.ativos_parados >= 2 || current.ordens_atrasadas >= 3) {
     return 'CRITICO'
   }
 
   if (
     current.ativos_parados > 0 ||
+    awaitingRequests > 0 ||
     current.ordens_atrasadas > 0 ||
     current.preventivas_proximas >= 5 ||
     current.ordens_sem_estimativa > 0
@@ -257,9 +264,9 @@ function InsightWorkspace({ insight, onClose, onSelect, onPlan }: { insight: { t
   if (!insight) return null
   return <section className="pcm-focus-workspace" aria-labelledby="pcm-insight-title" aria-live="polite">
       <header>
-        <button type="button" className="pcm-focus-workspace__back" onClick={onClose}><ArrowLeft aria-hidden="true" size={16} /><span>Lousa</span></button>
+        <button type="button" className="pcm-focus-workspace__back" onClick={onClose}><ArrowLeft aria-hidden="true" size={16} /><span>Painel</span></button>
         <div className="pcm-focus-workspace__heading"><h2 id="pcm-insight-title">{insight.title}</h2><p>{insight.description}</p></div>
-        <div className="pcm-focus-workspace__actions"><span className="pcm-focus-workspace__count">{insight.items.length} registro(s)</span>{onPlan ? <button type="button" className="pcm-focus-workspace__plan" onClick={onPlan}><span>Planejamento</span><ArrowUpRight aria-hidden="true" size={16} /></button> : null}</div>
+        <div className="pcm-focus-workspace__actions"><span className="pcm-focus-workspace__count">{insight.items.length} {plural(insight.items.length, 'registro', 'registros')}</span>{onPlan ? <button type="button" className="pcm-focus-workspace__plan" onClick={onPlan}><span>Planejamento</span><ArrowUpRight aria-hidden="true" size={16} /></button> : null}</div>
       </header>
       {insight.items.length ? <ul>{insight.items.map(item => {
         const content = <><div><strong>{item.title}</strong><span>{item.detail}</span></div>{item.status ? <small>{item.status}</small> : null}</>
@@ -284,18 +291,17 @@ function HorizontalBarChart({
   palette?: PcmCanvasPalette
 }) {
   const maxValue = Math.max(...items.map(item => item.value), 1)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const presentation = usePcmChartPresentation()
   const total = items.reduce((sum, item) => sum + item.value, 0)
   if (items.length === 0) return <EmptyState>{emptyMessage}</EmptyState>
 
   return <><div className="pcm-bar-chart" data-label-position={presentation.dataLabelPosition ?? 'right'} role="img" aria-label={`${valueLabel}: ${items.map(item => `${item.label}, ${item.value}`).join('; ')}`}>
-    {items.map(item => <div className="pcm-bar-chart__row" key={item.id} data-active={selectedId === item.id} role="button" tabIndex={0} aria-pressed={selectedId === item.id} aria-label={`${item.label}: ${item.value}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setSelectedId(current => current === item.id ? null : item.id) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedId(current => current === item.id ? null : item.id) } }}>
+    {items.map(item => <div className="pcm-bar-chart__row" key={item.id} aria-label={`${item.label}: ${item.value}`}>
       <div className="pcm-bar-chart__label"><strong>{item.label}</strong>{item.detail ? <small>{item.detail}</small> : null}</div>
-      <div className="pcm-bar-chart__track"><span data-point-custom={Boolean(presentation.pointColors?.[item.id])} style={{ '--pcm-point-paint': presentation.pointGradientEnds?.[item.id] ? `linear-gradient(90deg, ${presentation.pointColors?.[item.id] ?? '#176fc1'}, ${presentation.pointGradientEnds[item.id]})` : presentation.pointColors?.[item.id], width: `${Math.max(8, (item.value / maxValue) * 100)}%`, background: presentation.pointGradientEnds?.[item.id] ? `linear-gradient(90deg, ${presentation.pointColors?.[item.id] ?? '#176fc1'}, ${presentation.pointGradientEnds[item.id]})` : presentation.pointColors?.[item.id] ?? palette?.[items.indexOf(item) % palette.length] ?? '#176fc1' } as React.CSSProperties} /></div>
+      <div className="pcm-bar-chart__track"><span data-series={items.indexOf(item) % 5} style={{ width: `${Math.max(8, (item.value / maxValue) * 100)}%` }} /></div>
       <strong className="pcm-bar-chart__value"><PcmChartDataLabel value={item.value} percent={total ? item.value / total * 100 : 0} /></strong>
     </div>)}
-  </div>{selectedId ? <PcmPointAppearanceEditor key={selectedId} id={selectedId} label={items.find(item => item.id === selectedId)?.label ?? ''} color={presentation.pointColors?.[selectedId] ?? palette?.[Math.max(0, items.findIndex(item => item.id === selectedId)) % palette.length] ?? '#176fc1'} onClose={() => setSelectedId(null)} /> : null}<PcmChartLegend items={items.map((item, index) => ({ ...item, percent: total ? item.value / total * 100 : 0, color: presentation.pointColors?.[item.id] ?? palette?.[index % palette.length] ?? '#176fc1' }))} /></>
+  </div><PcmChartLegend items={items.map(item => ({ ...item, percent: total ? item.value / total * 100 : 0 }))} /></>
 }
 
 function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donut' }: {
@@ -307,13 +313,12 @@ function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donu
 }) {
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
   const presentation = usePcmChartPresentation()
-  const gradientId = `pcm-slices-${useId().replace(/:/g, '')}`
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [showAllItems, setShowAllItems] = useState(false)
   const rankedItems = items.filter(item => item.value > 0).sort((a, b) => b.value - a.value)
   const compactItems = rankedItems.length > 6 && !showAllItems
   const positiveItems = compactItems ? [...rankedItems.slice(0, 5), { id: 'pcm-aggregated-others', label: `Outros (${rankedItems.length - 5} ativos)`, value: rankedItems.slice(5).reduce((sum, item) => sum + item.value, 0) }] : rankedItems
-  const colors = palette ?? ['#176fc1', '#63a2df', '#a9cbea', '#0b4b84', '#82b7dc', '#416d98']
+  const colors = palette ?? ['var(--vqx-chart-1)', 'var(--vqx-chart-2)', 'var(--vqx-chart-3)', 'var(--vqx-chart-4)', 'var(--vqx-chart-5)']
   const visibleItems = positiveItems
   const total = visibleItems.reduce((sum, item) => sum + item.value, 0)
   let offset = -90
@@ -321,7 +326,7 @@ function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donu
     const index = positiveItems.findIndex(candidate => candidate.id === item.id)
     const start = offset
     offset += item.value / Math.max(total, 1) * 360
-    return { ...item, color: presentation.pointColors?.[item.id] ?? colors[index % colors.length], start, end: offset, percentage: item.value / Math.max(total, 1) * 100 }
+    return { ...item, color: colors[index % colors.length], start, end: offset, percentage: item.value / Math.max(total, 1) * 100 }
   })
   const polar = (radius: number, angle: number) => {
     const radians = angle * Math.PI / 180
@@ -357,7 +362,6 @@ function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donu
       <div className="pcm-pie-chart__plot">
       <svg className={`pcm-pie-chart__svg${variant === 'pie' ? ' is-pie' : ' is-donut'}`} viewBox="0 0 100 100" role="img" aria-label={`${valueLabel}: ${positiveItems.map(item => `${item.label}, ${item.value}`).join('; ')}`}>
       {volume > 0 ? <g className="pcm-pie-chart__volume" aria-hidden="true" pointerEvents="none">{Array.from({ length: volume }, (_, layer) => <g key={layer} transform={`translate(${extrusion.x * (volume - layer) / volume} ${extrusion.y * (volume - layer) / volume})`} style={{ filter: `brightness(${.52 + layer / volume * .2})` }}>{slices.map(item => <g className="pcm-pie-chart__volume-slice" key={item.id}>{Math.abs(item.end - item.start) >= 359.99 ? <circle cx="50" cy="50" r={variant === 'donut' ? 36 : 46} fill={variant === 'donut' ? 'none' : item.color} stroke={variant === 'donut' ? item.color : 'none'} strokeWidth={variant === 'donut' ? 19 : 0} /> : <path d={slicePath(item.start, item.end)} fill={item.color} />}</g>)}</g>)}</g> : null}
-      <defs>{slices.map((item, index) => <linearGradient key={item.id} id={`${gradientId}-${index}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor={item.color} /><stop offset="100%" stopColor={presentation.pointGradientEnds?.[item.id] ?? "var(--pcm-gradient-end, #63a2df)"} /></linearGradient>)}</defs>
       {presentation.pieCallouts && externalLabels ? <g className="pcm-pie-chart__callouts" aria-hidden="true">{slices.map(item => {
         const angle = (item.start + item.end) / 2
         const start = polar(43, angle)
@@ -365,7 +369,7 @@ function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donu
         const edgeX = end.x < 50 ? end.x - 8 : end.x + 8
         return <polyline key={`callout-${item.id}`} points={`${start.x},${start.y} ${end.x},${end.y} ${edgeX},${end.y}`} fill="none" />
       })}</g> : null}
-      {total === 0 ? <circle cx="50" cy="50" r={variant === 'donut' ? 36 : 46} fill={variant === 'donut' ? 'none' : '#e5ebf0'} stroke={variant === 'donut' ? '#e5ebf0' : 'none'} strokeWidth="18" /> : slices.map(item => <g className="pcm-pie-chart__slice" data-point-custom={Boolean(presentation.pointColors?.[item.id])} style={{ '--pcm-point-paint': presentation.pointGradientEnds?.[item.id] ? `url(#${gradientId}-${slices.indexOf(item)})` : item.color } as React.CSSProperties} data-active={selectedSliceId === item.id} data-hovered={hoveredId === item.id} key={item.id} tabIndex={0} role="button" aria-label={`${item.label}: ${item.value}, ${number(item.percentage)} por cento. Clique para destacar.`} onMouseEnter={() => setHoveredId(item.id)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(item.id)} onBlur={() => setHoveredId(null)} onClick={event => { event.stopPropagation(); setSelectedSliceId(current => current === item.id ? null : item.id) }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedSliceId(current => current === item.id ? null : item.id) } }}><title>{`${item.label}: ${item.value} (${number(item.percentage)}%)`}</title>{Math.abs(item.end - item.start) >= 359.99 ? variant === 'donut' ? <circle cx="50" cy="50" r="36" fill="none" stroke={presentation.pointGradientEnds?.[item.id] ? `url(#${gradientId}-${slices.indexOf(item)})` : item.color} style={{ '--pcm-slice-gradient': `url(#${gradientId}-${slices.indexOf(item)})` } as React.CSSProperties} strokeWidth="19" /> : <circle cx="50" cy="50" r="46" fill={presentation.pointGradientEnds?.[item.id] ? `url(#${gradientId}-${slices.indexOf(item)})` : item.color} style={{ '--pcm-slice-gradient': `url(#${gradientId}-${slices.indexOf(item)})` } as React.CSSProperties} stroke="var(--pcm-widget-chart, transparent)" strokeWidth="var(--pcm-chart-border-width, 0)" /> : <path d={slicePath(item.start, item.end)} fill={presentation.pointGradientEnds?.[item.id] ? `url(#${gradientId}-${slices.indexOf(item)})` : item.color} style={{ '--pcm-slice-gradient': `url(#${gradientId}-${slices.indexOf(item)})` } as React.CSSProperties} stroke="var(--pcm-widget-chart, transparent)" strokeWidth="var(--pcm-chart-border-width, 0)" />}{Math.abs(item.end - item.start) >= 359.99 ? <circle className="pcm-chart-svg-sheen" cx="50" cy="50" r={variant === 'donut' ? 36 : 46} fill={variant === 'donut' ? 'none' : 'var(--pcm-focus-color, white)'} stroke={variant === 'donut' ? 'var(--pcm-focus-color, white)' : 'none'} strokeWidth={variant === 'donut' ? 19 : 0} /> : <path className="pcm-chart-svg-sheen" d={slicePath(item.start, item.end)} fill="var(--pcm-focus-color, white)" />}</g>)}
+      {total === 0 ? <circle cx="50" cy="50" r={variant === 'donut' ? 36 : 46} fill={variant === 'donut' ? 'none' : 'var(--vqx-surface-variant)'} stroke={variant === 'donut' ? 'var(--vqx-surface-variant)' : 'none'} strokeWidth="18" /> : slices.map((item, index) => <g className="pcm-pie-chart__slice" data-series={index % 5} data-active={selectedSliceId === item.id} data-hovered={hoveredId === item.id} key={item.id} tabIndex={0} role="button" aria-label={`${item.label}: ${item.value}, ${number(item.percentage)} por cento. Clique para destacar.`} onMouseEnter={() => setHoveredId(item.id)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(item.id)} onBlur={() => setHoveredId(null)} onClick={event => { event.stopPropagation(); setSelectedSliceId(current => current === item.id ? null : item.id) }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedSliceId(current => current === item.id ? null : item.id) } }}><title>{`${item.label}: ${item.value} (${number(item.percentage)}%)`}</title>{Math.abs(item.end - item.start) >= 359.99 ? variant === 'donut' ? <circle cx="50" cy="50" r="36" fill="none" stroke={item.color} strokeWidth="19" /> : <circle cx="50" cy="50" r="46" fill={item.color} stroke="var(--vqx-surface)" strokeWidth="var(--pcm-chart-border-width, 0)" /> : <path d={slicePath(item.start, item.end)} fill={item.color} stroke="var(--vqx-surface)" strokeWidth="var(--pcm-chart-border-width, 0)" />}{Math.abs(item.end - item.start) >= 359.99 ? <circle className="pcm-chart-svg-sheen" cx="50" cy="50" r={variant === 'donut' ? 36 : 46} fill={variant === 'donut' ? 'none' : 'var(--vqx-surface)'} stroke={variant === 'donut' ? 'var(--vqx-surface)' : 'none'} strokeWidth={variant === 'donut' ? 19 : 0} /> : <path className="pcm-chart-svg-sheen" d={slicePath(item.start, item.end)} fill="var(--vqx-surface)" />}</g>)}
       </svg>
       {slices.map(item => {
         if (presentation.dataLabelMode === 'none') return null
@@ -377,17 +381,16 @@ function PcmPieChart({ items, emptyMessage, valueLabel, palette, variant = 'donu
         return <span key={`label-${item.id}`} className="pcm-pie-chart__slice-label" style={{ left: `${point.x}%`, top: `${point.y}%` }}><span className="pcm-pie-chart__slice-value">{number(item.value)}</span><span className="pcm-pie-chart__slice-percent">{number(item.percentage)}%</span></span>
       })}
       </div>
-      {variant === 'donut' ? <span className="pcm-pie-chart__center" data-position={centerPosition} title={centerText} style={{ color: presentation.chartCenterColor, fontSize: `${presentation.chartCenterSize ?? 13}px` }}><strong>{hovered && centerFormat !== 'total' ? hovered.value : total}</strong>{presentation.chartCenterLabel !== false && centerFormat !== 'value' ? <small>{total ? centerText : 'Sem dados'}</small> : null}</span> : null}
+      {variant === 'donut' ? <span className="pcm-pie-chart__center" data-position={centerPosition} title={centerText} style={{ fontSize: `${presentation.chartCenterSize ?? 13}px` }}><strong>{hovered && centerFormat !== 'total' ? hovered.value : total}</strong>{presentation.chartCenterLabel !== false && centerFormat !== 'value' ? <small>{total ? centerText : 'Sem dados'}</small> : null}</span> : null}
     </div>
     <ul data-legend-visible={presentation.legendVisible} style={{ display: presentation.legendVisible === false ? 'none' : undefined }} data-legend-name={presentation.legendName} data-legend-value={presentation.legendValue} data-legend-percent={presentation.legendPercent} data-legend-swatch={presentation.legendSwatch}>{positiveItems.map((item, index) => {
       const active = slices.find(slice => slice.id === item.id)
       const percentage = total > 0 && active ? active.percentage : 0
       return <li key={item.id} className={`${selectedSliceId === item.id ? 'is-selected' : ''}${hoveredId === item.id ? ' is-hovered' : ''}`}>
-        <button type="button" aria-pressed={selectedSliceId === item.id} title={`${item.label}: ${item.value} (${number(percentage)}%). Clique para destacar.`} onClick={event => { event.stopPropagation(); toggle(item.id) }} onKeyDown={event => event.stopPropagation()} onMouseEnter={() => setHoveredId(item.id)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(item.id)} onBlur={() => setHoveredId(null)}><i style={{ background: presentation.pointColors?.[item.id] ?? colors[index % colors.length] }} aria-hidden="true" /><span>{legendLabel(item.label)}</span><strong>{item.value}<small>{number(percentage)}%</small></strong></button>
+        <button type="button" aria-pressed={selectedSliceId === item.id} title={`${item.label}: ${item.value} (${number(percentage)}%). Clique para destacar.`} onClick={event => { event.stopPropagation(); toggle(item.id) }} onKeyDown={event => event.stopPropagation()} onMouseEnter={() => setHoveredId(item.id)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(item.id)} onBlur={() => setHoveredId(null)}><i data-series={index % 5} aria-hidden="true" /><span>{legendLabel(item.label)}</span><strong>{item.value}<small>{number(percentage)}%</small></strong></button>
       </li>
     })}</ul>
     {rankedItems.length > 6 ? <button type="button" className="pcm-pie-chart__expand" onClick={event => { event.stopPropagation(); setSelectedSliceId(null); setShowAllItems(current => !current) }}>{showAllItems ? 'Resumir distribuição' : `Ver todos os ${rankedItems.length} itens`}</button> : null}
-    {selectedSliceId ? <PcmPointAppearanceEditor key={selectedSliceId} id={selectedSliceId} label={positiveItems.find(item => item.id === selectedSliceId)?.label ?? ''} color={slices.find(item => item.id === selectedSliceId)?.color ?? '#176fc1'} onClose={() => setSelectedSliceId(null)} /> : null}
     {positiveItems.length === 0 ? <p className="pcm-pie-chart__empty">{emptyMessage}</p> : null}
   </div>
 }
@@ -428,12 +431,12 @@ function ReliabilityComparison({
           {availableItems.map((item) => (
             <div className="pcm-time-comparison__item" key={item.label} data-active={selectedLabel === item.label} role="button" tabIndex={0} aria-pressed={selectedLabel === item.label} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setSelectedMetric(current => current === item.label ? null : item.label) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedMetric(current => current === item.label ? null : item.label) } }}>
               <div className="pcm-time-comparison__data" title={item.detail}><span>{item.label}</span><strong><PcmChartDataLabel value={formatChartTime(item.value, item.label === 'MTBF' ? presentation.mtbfUnit ?? 'h' : presentation.mttrUnit ?? 'h')} percent={total ? item.value / total * 100 : 0} /></strong></div>
-              {mode === 'comparison' ? <div className="pcm-time-comparison__track" aria-hidden="true"><i style={{ width: `${Math.max(4, (item.value / maximum) * 100)}%`, background: palette?.[item.label === 'MTBF' ? 1 : 0] ?? palette?.[0] ?? '#176fc1' }} /></div> : null}
+              {mode === 'comparison' ? <div className="pcm-time-comparison__track" aria-hidden="true"><i data-series={item.label === 'MTBF' ? 1 : 0} style={{ width: `${Math.max(4, (item.value / maximum) * 100)}%` }} /></div> : null}
             </div>
           ))}
         </div>
       )}
-      <PcmChartLegend items={availableItems.map((item, index) => ({ id: item.label, label: item.label, value: item.displayValue, percent: total ? item.value / total * 100 : 0, color: palette?.[index % palette.length] ?? '#176fc1' }))} />
+      <PcmChartLegend items={availableItems.map(item => ({ id: item.label, label: item.label, value: item.displayValue, percent: total ? item.value / total * 100 : 0 }))} />
     </div>
   )
 }
@@ -488,7 +491,14 @@ function normalize(value: string) {
   return value.trim().toLocaleUpperCase('pt-BR')
 }
 
+function isCriticalPriority(value: string) {
+  const normalized = normalize(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return ['CRITICAL', 'CRITICA', 'CRITICO'].includes(normalized)
+}
+
 export function humanStatus(value: string) {
+  const operational = operationalLabel(value)
+  if (operational) return operational
   const source = normalize(value)
   const labels: Record<string, string> = {
     DRAFT: 'Rascunho',
@@ -515,6 +525,8 @@ export function humanStatus(value: string) {
 }
 
 export function humanAuditAction(value: string) {
+  const sharedLabel = operationalLabel(value)
+  if (sharedLabel) return sharedLabel
   const labels: Record<string, string> = {
     WORK_ORDER_CREATED: 'OS criada',
     WORK_ORDER_SUBMITTED: 'OS enviada para aprovação',
@@ -583,7 +595,7 @@ function MonthlyMttrChart({ items, loading, mode = 'bar', palette, chartStyle = 
     setPreviewX(null)
     setInterval(current => !current || current.fixed ? { start: month, end: month, fixed: false } : { ...current, end: month, fixed: true })
   }
-  const chartColor = palette?.[0] ?? '#176fc1'
+  const chartColor = palette?.[0] ?? 'var(--vqx-chart-1)'
   const areaFill = presentation.chartAreaFill ?? (mode === 'area' ? 'gradient' : 'none')
   const areaColor = presentation.chartAreaColor ?? chartColor
   const areaEndColor = presentation.chartAreaEndColor ?? presentation.gradientEnd ?? areaColor
@@ -681,13 +693,13 @@ function MonthlyMttrChart({ items, loading, mode = 'bar', palette, chartStyle = 
             <defs><linearGradient id={areaGradientId} x1="0" x2={presentation.chartAreaDirection === 'horizontal' ? '1' : '0'} y1="0" y2={presentation.chartAreaDirection === 'horizontal' ? '0' : '1'}><stop offset="0%" stopColor={areaColor} /><stop offset="100%" stopColor={areaEndColor} stopOpacity=".15" /></linearGradient><linearGradient id={`${areaGradientId}-selected`} x1="0" x2={presentation.chartAreaDirection === 'horizontal' ? '1' : '0'} y1="0" y2={presentation.chartAreaDirection === 'horizontal' ? '0' : '1'}><stop offset="0%" stopColor={selectionColor} /><stop offset="100%" stopColor={presentation.chartAreaEndColor ?? selectionColor} stopOpacity=".15" /></linearGradient></defs>
             {[26, 68, 110, 152].map(y => <PcmChartGridLine key={y} x1={60} x2={580} y1={y} y2={y} />)}
             {points.map(point => <PcmChartGridLine key={`guide-${point.month}`} x1={point.x} x2={point.x} y1={26} y2={152} opacity={.45} />)}
-            <g className="pcm-chart-axes" aria-hidden="true"><PcmChartGridLine x1={60} y1={20} x2={60} y2={152} /><PcmChartGridLine x1={60} y1={152} x2={580} y2={152} />{[0, 1 / 3, 2 / 3, 1].map(ratio => <text key={ratio} x="52" y={156 - ratio * 126} textAnchor="end" fill="var(--pcm-widget-content, #60798e)" fontSize="10">{duration(maximum * ratio)}</text>)}</g>
-            <defs><linearGradient id={`${areaGradientId}-line`} x1="0" y1="0" x2="1" y2="0">{chartStyle === 'gradient' ? <><stop offset="0%" stopColor={chartColor} /><stop offset="100%" stopColor="var(--pcm-gradient-end, #63a2df)" /></> : (palette?.length ? palette : [chartColor]).map((color, index, colors) => <stop key={index} offset={`${index / Math.max(colors.length - 1, 1) * 100}%`} stopColor={color} />)}</linearGradient></defs>
+            <g className="pcm-chart-axes" aria-hidden="true"><PcmChartGridLine x1={60} y1={20} x2={60} y2={152} /><PcmChartGridLine x1={60} y1={152} x2={580} y2={152} />{[0, 1 / 3, 2 / 3, 1].map(ratio => <text key={ratio} x="52" y={156 - ratio * 126} textAnchor="end" fill="var(--vqx-text-secondary)" fontSize="10">{duration(maximum * ratio)}</text>)}</g>
+            <defs><linearGradient id={`${areaGradientId}-line`} x1="0" y1="0" x2="1" y2="0">{chartStyle === 'gradient' ? <><stop offset="0%" stopColor="var(--vqx-chart-1)" /><stop offset="100%" stopColor="var(--vqx-chart-2)" /></> : (palette?.length ? palette : [chartColor]).map((color, index, colors) => <stop key={index} offset={`${index / Math.max(colors.length - 1, 1) * 100}%`} stopColor={color} />)}</linearGradient></defs>
             {areaFill !== 'none' && points.length > 1 && !interval ? <path className="pcm-monthly-area-fill" d={areaPath} fill={areaFill === 'solid' ? areaColor : `url(#${areaGradientId})`} fillOpacity={areaOpacity} stroke="none" /> : null}
             <defs><clipPath id={`${areaGradientId}-selection`}><rect x={selectionLeft} y="0" width={selectionWidth} height="152" /></clipPath></defs>
             {areaFill !== 'none' && interval && selectionAnchorX !== undefined && selectionEndX !== undefined ? <path className="pcm-monthly-area-fill pcm-monthly-area-fill--selected" d={areaPath} clipPath={`url(#${areaGradientId}-selection)`} fill={areaFill === 'solid' ? selectionColor : `url(#${areaGradientId}-selected)`} fillOpacity={selectionOpacity} stroke="none" /> : null}
             {points.length > 0 ? <path className="pcm-monthly-line-chart__hit-area" d={linePath} fill="none" stroke="transparent" strokeWidth="30" strokeLinecap="round" vectorEffect="non-scaling-stroke" pointerEvents="stroke" /> : null}
-            {points.length > 0 ? <path className="pcm-monthly-data-line" style={{ '--pcm-line-paint': `url(#${areaGradientId}-line)` } as React.CSSProperties} d={linePath} fill="none" stroke={chartColor} strokeWidth="var(--pcm-chart-line-width, 3)" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
+            {points.length > 0 ? <path className="pcm-monthly-data-line" d={linePath} fill="none" stroke={chartColor} strokeWidth="var(--pcm-chart-line-width, 3)" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
             {interval ? (() => {
               const firstIndex = points.findIndex(point => point.month === interval.start)
               const lastIndex = points.findIndex(point => point.month === interval.end)
@@ -695,14 +707,14 @@ function MonthlyMttrChart({ items, loading, mode = 'bar', palette, chartStyle = 
               const selected = points.slice(Math.min(firstIndex, lastIndex), Math.max(firstIndex, lastIndex) + 1)
               return <g className="pcm-monthly-line-chart__interval" pointerEvents="none"><path d={linePath} clipPath={`url(#${areaGradientId}-selection)`} fill="none" stroke={chartColor} strokeWidth="7" strokeOpacity=".4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />{[selected[0], selected[selected.length - 1]].filter((point, index) => point && (index === 0 || selected.length > 1)).map(point => <circle key={point.month} cx={point.x} cy={point.y} r="9" fill="none" stroke={chartColor} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}</g>
             })() : null}
-            {points.map(point => <g data-active={interval?.start === point.month || interval?.end === point.month} key={point.month} style={{ '--pcm-point-color': palette?.[points.indexOf(point) % palette.length] ?? chartColor } as React.CSSProperties} role="button" tabIndex={0} aria-label={`Selecionar ${point.label}: ${duration(point.mttrSeconds)}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); selectPoint(point.month) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectPoint(point.month) } }} onMouseEnter={() => setInterval(current => current && !current.fixed ? { ...current, end: point.month } : current)} className="pcm-monthly-line-chart__point"><circle cx={point.x} cy={point.y} r="var(--pcm-chart-point-size, 5)" fill="var(--pcm-chart-surface, #fff)" stroke={chartColor} strokeWidth="var(--pcm-chart-line-width, 3)" vectorEffect="non-scaling-stroke" /><circle className="pcm-chart-svg-sheen" cx={point.x} cy={point.y} r="var(--pcm-chart-point-size, 5)" fill="var(--pcm-focus-color, white)" stroke="none" /><title>{`${point.label}: ${duration(point.mttrSeconds)}`}</title><text x={point.x} y="173" textAnchor="middle" fill="var(--pcm-widget-content, #60798e)" fontSize="11">{point.label}</text></g>)}
+            {points.map((point, index) => <g data-series={index % 5} data-active={interval?.start === point.month || interval?.end === point.month} key={point.month} role="button" tabIndex={0} aria-label={`Selecionar ${point.label}: ${duration(point.mttrSeconds)}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); selectPoint(point.month) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectPoint(point.month) } }} onMouseEnter={() => setInterval(current => current && !current.fixed ? { ...current, end: point.month } : current)} className="pcm-monthly-line-chart__point"><circle cx={point.x} cy={point.y} r="var(--pcm-chart-point-size, 5)" fill="var(--vqx-surface)" stroke={chartColor} strokeWidth="var(--pcm-chart-line-width, 3)" vectorEffect="non-scaling-stroke" /><circle className="pcm-chart-svg-sheen" cx={point.x} cy={point.y} r="var(--pcm-chart-point-size, 5)" fill="var(--vqx-surface)" stroke="none" /><title>{`${point.label}: ${duration(point.mttrSeconds)}`}</title><text x={point.x} y="173" textAnchor="middle" fill="var(--vqx-text)" fontSize="11">{point.label}</text></g>)}
           </svg>
-          {presentation.showTrackingMarker && trackingPoint ? <span className="pcm-chart-tracking-marker" aria-hidden="true" style={{ left: `${trackingPoint.x}px`, top: `${trackingPoint.y}px`, borderColor: chartColor }} /> : null}
+          {presentation.showTrackingMarker && trackingPoint ? <span className="pcm-chart-tracking-marker" aria-hidden="true" style={{ left: `${trackingPoint.x}px`, top: `${trackingPoint.y}px` }} /> : null}
           <div className="pcm-chart-label-layer" aria-hidden="true">{points.map(point => <PcmChartPointLabel key={point.month} x={point.x / 600} y={point.y / 180} value={duration(point.mttrSeconds)} percent={total ? (point.mttrSeconds ?? 0) / total * 100 : 0} />)}</div>
         </div> : mode === 'progress' ? <div className="pcm-monthly-progress" role="img" aria-label={`Progresso mensal relativo do MTTR: ${items.map(item => `${item.label} ${item.mttrSeconds === null ? 'sem amostra' : duration(item.mttrSeconds)}`).join('; ')}`}>
           {items.map(item => <div className="pcm-monthly-progress__item" key={item.month} data-active={focusedMonth === item.month ? 'true' : 'false'} role="button" tabIndex={0} aria-pressed={focusedMonth === item.month} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setFocusedMonth(current => current === item.month ? null : item.month) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setFocusedMonth(current => current === item.month ? null : item.month) } }} title={`${item.label}: ${item.mttrSeconds === null ? 'Sem amostra' : duration(item.mttrSeconds)}`}>
             <span className="pcm-monthly-progress__month">{item.label}</span>
-            <div className="pcm-monthly-progress__track"><span style={{ width: `${item.mttrSeconds === null ? 0 : Math.max(4, (item.mttrSeconds / maximum) * 100)}%`, background: palette?.[items.indexOf(item) % palette.length] ?? chartColor }} /></div>
+            <div className="pcm-monthly-progress__track"><span data-series={items.indexOf(item) % 5} style={{ width: `${item.mttrSeconds === null ? 0 : Math.max(4, (item.mttrSeconds / maximum) * 100)}%` }} /></div>
             <strong className="pcm-monthly-progress__value"><PcmChartDataLabel value={item.mttrSeconds === null ? '—' : duration(item.mttrSeconds)} percent={total ? (item.mttrSeconds ?? 0) / total * 100 : 0} /></strong>
           </div>)}
         </div> : <div className="pcm-monthly-chart" data-show-scale={presentation.showChartAxes !== false} style={{ '--pcm-column-grid-step': `${100 / (columnScale.ticks.length - 1)}%` } as React.CSSProperties} role="img" aria-label="Comparação mensal do MTTR">
@@ -714,7 +726,7 @@ function MonthlyMttrChart({ items, loading, mode = 'bar', palette, chartStyle = 
                   <PcmChartColumnGrid ticks={columnScale.ticks} />
                   {item === items[0] ? <div className="pcm-monthly-chart__axis" aria-hidden="true">{columnScale.ticks.map(tick => <span key={tick.ratio} style={{ bottom: `${tick.ratio * 100}%` }}>{duration(tick.hours * 3600)}</span>)}</div> : null}
                   <div className="pcm-monthly-chart__bar-anchor" style={{ height: `${height}%`, '--pcm-label-offset': `${presentation.dataLabelOffset ?? 8}px` } as React.CSSProperties}>
-                    <span className="pcm-monthly-chart__bar" style={{ background: palette?.[items.indexOf(item) % palette.length] ?? chartColor }} />
+                    <span className="pcm-monthly-chart__bar" data-series={items.indexOf(item) % 5} />
                     <span className="pcm-monthly-chart__value" title={item.mttrSeconds === null ? 'Sem amostra' : duration(item.mttrSeconds)}><PcmChartDataLabel value={item.mttrSeconds === null ? '—' : duration(item.mttrSeconds)} percent={total ? (item.mttrSeconds ?? 0) / total * 100 : 0} /></span>
                   </div>
                 </div>
@@ -724,7 +736,7 @@ function MonthlyMttrChart({ items, loading, mode = 'bar', palette, chartStyle = 
           })}
         </div>
       )}
-      <PcmChartLegend items={items.map((item, index) => ({ id: item.month, label: item.label, value: item.mttrSeconds === null ? '—' : duration(item.mttrSeconds), percent: total ? (item.mttrSeconds ?? 0) / total * 100 : 0, color: palette?.[index % palette.length] ?? chartColor }))} />
+      <PcmChartLegend items={items.map(item => ({ id: item.month, label: item.label, value: item.mttrSeconds === null ? '—' : duration(item.mttrSeconds), percent: total ? (item.mttrSeconds ?? 0) / total * 100 : 0 }))} />
       <p className="pcm-indicator-chart__note">Para calcular o MTTR, registre o início e o término da falha.</p>
       {(mode === 'line' || mode === 'area') && startPoint ? <div className="pcm-chart-interval" aria-live="polite">{endPoint ? <><span>{startPoint.label} → {endPoint.label}: {duration(startPoint.mttrSeconds)} → {duration(endPoint.mttrSeconds)}</span><button type="button" onClick={() => setInterval(null)}>Limpar intervalo</button></> : <span>Intervalo iniciado em {startPoint.label}. Clique em outro mês para concluir.</span>}</div> : null}
     </div>
@@ -808,7 +820,7 @@ interface ExecutablePlan {
   recurrenceDays: number | null
 }
 
-export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock, canReadNotifications = false }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void; canReadNotifications?: boolean }) {
+export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpenHistory, onOpenPlanning, onOpenStock, onOpenRequest, onOpenRequests, canReadNotifications = false }: { onSessionExpired: () => void; partShortageFocusId?: string; onOpenHistory?: () => void; onOpenPlanning?: () => void; onOpenStock?: () => void; onOpenRequest?: (requestId: string) => void; onOpenRequests?: () => void; canReadNotifications?: boolean }) {
   const [timeMetric, setTimeMetric] = useState<'MTTR' | 'MTBF'>('MTTR')
   const [days, setDays] = useState('30')
   const [overview, setOverview] = useState(true)
@@ -863,6 +875,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
   const [batchPreparationBusy, setBatchPreparationBusy] = useState(false)
   const [createPlans, setCreatePlans] = useState<AdminEntityRecord[]>([])
   const [assetCatalog, setAssetCatalog] = useState<AdminEntityRecord[]>([])
+  const [assetCatalogLoading, setAssetCatalogLoading] = useState(false)
   const [createPlanVersionId, setCreatePlanVersionId] = useState('')
   const [createTitle, setCreateTitle] = useState('')
   const [createDescription, setCreateDescription] = useState('')
@@ -927,7 +940,30 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
     setOrderSector('')
     setOrderResponsible('')
     setOrderType('')
-    setInsight({ title: 'Ordens críticas', description: 'Ordens abertas com prioridade crítica.', items: dailyInsights.critical })
+    const criticalRequests = (displayData?.contextos?.solicitacoes_pcm ?? [])
+      .filter(item => isCriticalPriority(item.prioridade))
+      .map(item => ({
+        id: `request:${item.id}`,
+        title: `${item.ativo_tag} · ${item.titulo}`,
+        detail: `${item.ativo_nome} · ${item.setor_nome} · Crítica · recebida ${formatDateTime(item.criada_em)}`,
+        status: item.estado === 'IN_TREATMENT' ? 'Em tratamento' : 'Aguardando PCM',
+        assetId: item.ativo_id,
+        readOnly: !onOpenRequest,
+      }))
+    const criticalRequestCount = displayData?.atual.solicitacoes_criticas_aguardando_pcm ?? 0
+    const requestSummary = criticalRequestCount > criticalRequests.length
+      ? [{
+          id: 'critical-requests-summary',
+          title: `${criticalRequestCount} solicitações críticas no total`,
+          detail: `O servidor contou ${criticalRequestCount} itens no escopo autorizado; esta lista detalhada contém ${criticalRequests.length} registros carregados.`,
+          readOnly: true,
+        }]
+      : []
+    setInsight({
+      title: 'Ordens e solicitações críticas',
+      description: 'Totais reconciliados no servidor para a empresa e o escopo autorizado. Os registros detalhados podem ser limitados pela consulta.',
+      items: [...requestSummary, ...criticalRequests, ...dailyInsights.critical],
+    })
   }
 
   function showPreventivePlans() {
@@ -973,38 +1009,32 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
   function printPcmCanvas(board: HTMLElement, activeFilters: string[]) {
     const printWindow = window.open('', '_blank', 'width=1200,height=900')
     if (!printWindow) {
-      window.alert('Permita a abertura da janela de impressão para imprimir a lousa.')
+      window.alert('Permita a abertura da janela de impressão para imprimir o painel.')
       return
     }
 
     const printDocument = printWindow.document
     printDocument.open()
-    printDocument.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lousa atual · PCM</title></head><body><main class="pcm-canvas-print"><header class="pcm-canvas-print__heading"><div><h1>Lousa atual do PCM</h1><p>Indicadores e gráficos visíveis no painel.</p></div><div class="pcm-canvas-print__meta"></div></header><section class="pcm-canvas-print__filters" aria-label="Filtros aplicados"></section><div class="pcm-canvas-print__board"></div></main></body></html>')
+    printDocument.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel do PCM</title></head><body><main class="pcm-print-view"><header class="pcm-print-view__heading"><div><h1>Painel do PCM</h1><p>Indicadores e gráficos do período selecionado.</p></div><div class="pcm-print-view__meta"></div></header><section class="pcm-print-view__filters" aria-label="Filtros aplicados"></section><div class="pcm-print-view__board"></div></main></body></html>')
     printDocument.close()
 
     document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style').forEach(styleNode => {
       printDocument.head.appendChild(printDocument.importNode(styleNode, true))
     })
 
-    const meta = printDocument.querySelector<HTMLElement>('.pcm-canvas-print__meta')
+    const meta = printDocument.querySelector<HTMLElement>('.pcm-print-view__meta')
     if (meta) meta.textContent = `Período: ${days} dias · Gerado em ${new Date().toLocaleString('pt-BR')}`
-    const filters = printDocument.querySelector<HTMLElement>('.pcm-canvas-print__filters')
+    const filters = printDocument.querySelector<HTMLElement>('.pcm-print-view__filters')
     if (filters) {
       filters.textContent = activeFilters.length ? `Filtros aplicados: ${activeFilters.join(' · ')}` : 'Filtros: nenhum'
     }
 
     const boardCopy = clonePcmPrintBoard(board, printDocument)
-    printDocument.querySelector('.pcm-canvas-print__board')?.classList.add('pcm-canvas')
-    printDocument.querySelector('.pcm-canvas-print__board')?.appendChild(boardCopy)
+    printDocument.querySelector('.pcm-print-view__board')?.appendChild(boardCopy)
 
     const printStyles = printDocument.createElement('style')
-    const theme = document.documentElement.dataset.pcmDashboardTheme ?? 'dark'
-    printDocument.documentElement.dataset.pcmDashboardTheme = theme
-    const surface = getComputedStyle(board.closest('.app-content') ?? board).backgroundColor
-    const ink = theme === 'dark' ? '#edf5fc' : '#17324a'
-    const width = Math.ceil(board.getBoundingClientRect().width)
-    const scale = Math.min(1, 1060 / Math.max(1, width))
-    printStyles.textContent = `*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{margin:0;padding:16px;background:${surface};color:${ink};font:12px/1.4 Arial,sans-serif}.pcm-canvas-print__heading{display:flex;justify-content:space-between;gap:20px;margin-bottom:12px}.pcm-canvas-print__heading h1{margin:0;font-size:20px}.pcm-canvas-print__heading p{margin:4px 0}.pcm-canvas-print__filters{margin-bottom:12px}.pcm-canvas-print__board{width:${width}px;zoom:${scale}}@page{size:landscape;margin:8mm}@media print{body{padding:0}}`
+    printDocument.documentElement.dataset.vorqixTheme = document.documentElement.dataset.vorqixTheme ?? 'light'
+    printStyles.textContent = `*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;box-sizing:border-box}body{margin:0;padding:16px;background:var(--vqx-background);color:var(--vqx-text);font:12px/1.4 Arial,sans-serif}.pcm-print-view{width:100%;max-width:100%;color:var(--vqx-text);background:var(--vqx-surface)}.pcm-print-view__heading{display:flex;justify-content:space-between;gap:20px;margin-bottom:12px}.pcm-print-view__heading h1{margin:0;font-size:20px}.pcm-print-view__heading p{margin:4px 0}.pcm-print-view__filters{margin-bottom:12px}.pcm-print-view__board{width:100%;max-width:100%;zoom:1}@page{size:landscape;margin:8mm}@media print{body{padding:0}}`
     printDocument.head.appendChild(printStyles)
 
     printWindow.addEventListener('afterprint', () => printWindow.close(), { once: true })
@@ -1088,23 +1118,32 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         if (!controller.signal.aborted && isGestorAuthenticationError(cause)) onSessionExpired()
       })
     return () => controller.abort()
-  }, [refresh, onSessionExpired])
+  }, [refresh, onSessionExpired, displayData])
 
   useEffect(() => {
     const controller = new AbortController()
 
     void listAdminEntity('ativos', controller.signal)
       .then(result => {
-        if (!controller.signal.aborted) setAssetCatalog(result.rows)
+        if (controller.signal.aborted) return
+        setAssetCatalog(result.rows.filter(asset => ['ACTIVE', 'ATIVO'].includes(String(asset.status_ciclo_vida ?? asset.lifecycle_status ?? '').toUpperCase())))
       })
       // A lista complementar não pode impedir a abertura do dashboard caso a
       // permissão de catálogo ainda não esteja habilitada para o perfil PCM.
       .catch(() => {
-        // Os ativos já autorizados no dashboard continuam disponíveis como filtro.
+        if (!controller.signal.aborted) {
+          setAssetCatalog((displayData?.contextos?.disponibilidade ?? []).map(asset => ({
+            id: asset.id,
+            tag: asset.tag,
+            nome: asset.nome,
+            status_ciclo_vida: 'ACTIVE',
+            setor_nome: asset.setor,
+          })))
+        }
       })
 
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, displayData])
 
 
   useEffect(() => {
@@ -1184,13 +1223,12 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
       .slice(0, 4)
   }, [operationalOrders])
 
-  const activeCriticalOrders = useMemo(
-    () => operationalOrders.filter(order =>
-      !['CONCLUIDA', 'CONCLUÍDA', 'COMPLETED', 'CANCELLED', 'CANCELADA'].includes(normalize(order.status))
-      && ['CRITICAL', 'CRITICA', 'CRÍTICA'].includes(normalize(order.priority)),
-    ).length,
-    [operationalOrders],
-  )
+  const activeCriticalOrders = displayData?.atual.ordens_criticas ?? operationalOrders.filter(order =>
+    !['CONCLUIDA', 'CONCLUÍDA', 'COMPLETED', 'CANCELLED', 'CANCELADA'].includes(normalize(order.status))
+    && isCriticalPriority(order.priority),
+  ).length
+  const activeCriticalRequests = displayData?.atual.solicitacoes_criticas_aguardando_pcm ?? 0
+  const totalCriticalWork = activeCriticalOrders + activeCriticalRequests
 
   const orderFilterOptions = useMemo(() => {
     const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
@@ -1326,11 +1364,12 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
     const items: { level: 'danger' | 'warning' | 'info'; title: string; detail: string }[] = []
 
-    if (activeCriticalOrders > 0) {
+    const criticalRequestCount = displayData.atual.solicitacoes_criticas_aguardando_pcm ?? 0
+    if (activeCriticalOrders > 0 || criticalRequestCount > 0) {
       items.push({
         level: 'danger',
-        title: 'Ordens críticas abertas',
-        detail: `${activeCriticalOrders} ${activeCriticalOrders === 1 ? 'ordem exige' : 'ordens exigem'} priorização imediata.`,
+        title: 'Trabalho crítico aguardando atenção',
+          detail: `${activeCriticalOrders} ${activeCriticalOrders === 1 ? 'ordem' : 'ordens'} e ${criticalRequestCount} ${criticalRequestCount === 1 ? 'solicitação' : 'solicitações'} críticas exigem priorização. Os totais vêm do mesmo filtro de empresa e escopo aplicado pelo servidor.`,
       })
     }
 
@@ -1390,12 +1429,14 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
   }
   const attentionMetrics = {
     stopped: { label: 'Ativos parados', value: current?.ativos_parados ?? 0, note: 'Equipamentos ativos com parada aberta.', tone: (current?.ativos_parados ?? 0) > 0 ? 'danger' as const : 'default' as const, icon: CirclePause as LucideIcon, onClick: showStoppedAssets },
-    critical: { label: 'Ordens críticas', value: activeCriticalOrders, note: 'Ordens abertas com prioridade crítica.', tone: activeCriticalOrders > 0 ? 'danger' as const : 'default' as const, icon: Siren as LucideIcon, onClick: showCriticalOrders },
+    critical: { label: 'Trabalho crítico', value: totalCriticalWork, note: 'Ordens críticas e ocorrências aguardando decisão ou em tratamento.', tone: totalCriticalWork > 0 ? 'danger' as const : 'default' as const, icon: Siren as LucideIcon, onClick: showCriticalOrders },
+    requests: { label: 'Solicitações no PCM', value: current?.solicitacoes_aguardando_pcm ?? 0, note: `${current?.solicitacoes_criticas_aguardando_pcm ?? 0} críticas aguardando decisão ou em tratamento.`, tone: (current?.solicitacoes_criticas_aguardando_pcm ?? 0) > 0 ? 'danger' as const : (current?.solicitacoes_aguardando_pcm ?? 0) > 0 ? 'warning' as const : 'default' as const, icon: ClipboardList as LucideIcon, onClick: () => openInsight('Solicitações no PCM', 'Fila das solicitações endereçadas ao PCM nesta empresa. Selecione uma ocorrência para abrir a decisão.', (displayData?.contextos?.solicitacoes_pcm ?? []).map(item => ({ id: `request:${item.id}`, title: `${item.ativo_tag} · ${item.titulo}`, detail: `${item.ativo_nome} · ${item.setor_nome} · ${humanPriority(item.prioridade)} · recebida ${formatDateTime(item.criada_em)}`, status: item.estado === 'IN_TREATMENT' ? 'Em tratamento' : 'Aguardando PCM', assetId: item.ativo_id, readOnly: !onOpenRequest }))) },
     overdue: { label: 'Ordens atrasadas', value: current?.ordens_atrasadas ?? 0, note: 'Ordens com programação vencida.', tone: (current?.ordens_atrasadas ?? 0) > 0 ? 'warning' as const : 'default' as const, icon: ClockAlert as LucideIcon, onClick: showOverdueOrders },
   }
   const operationalAlerts = [
     { id: 'stopped', label: 'Ativos parados', value: current?.ativos_parados ?? 0, icon: CirclePause, action: showStoppedAssets, tone: 'danger' },
-    { id: 'critical', label: 'Ordens críticas', value: activeCriticalOrders, icon: Siren, action: showCriticalOrders, tone: 'danger' },
+    { id: 'critical', label: 'Trabalho crítico', value: totalCriticalWork, icon: Siren, action: showCriticalOrders, tone: totalCriticalWork > 0 ? 'danger' : 'default' },
+    { id: 'requests', label: 'Solicitações no PCM', value: current?.solicitacoes_aguardando_pcm ?? 0, icon: ClipboardList, action: attentionMetrics.requests.onClick, tone: (current?.solicitacoes_criticas_aguardando_pcm ?? 0) > 0 ? 'danger' : 'warning' },
     { id: 'overdue', label: 'Ordens atrasadas', value: current?.ordens_atrasadas ?? 0, icon: ClockAlert, action: showOverdueOrders, tone: 'warning' },
     { id: 'preventives', label: 'Preventivas próximas', value: current?.preventivas_proximas ?? 0, icon: CalendarCheck2, action: showPreventivePlans, tone: 'info' },
   ].filter(alert => alert.value > 0)
@@ -1482,7 +1523,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
     {
       id: 'sector-failures', title: 'Falhas por setor', categoryId: 'assets', note: 'Setores com registros de falha no período.',
       modes: [{ id: 'bar', label: 'Barras' }, { id: 'pie', label: 'Pizza' }, { id: 'donut', label: 'Rosca' }, { id: 'list', label: 'Lista' }], defaultMode: 'bar',
-      onActivate: () => openInsight('Falhas por setor', 'Setores com falhas registradas no período.', sectorFailures.map(item => ({ id: `report-sector:${item.id}`, title: item.label, detail: `${item.value} falha(s)` }))),
+      onActivate: () => openInsight('Falhas por setor', 'Setores com falhas registradas no período.', sectorFailures.map(item => ({ id: `report-sector:${item.id}`, title: item.label, detail: `${item.value} ${plural(item.value, 'falha', 'falhas')}` }))),
       render: (mode: PcmCanvasMode, palette: PcmCanvasPalette, segments?: PcmCanvasSegments) => {
         const items = sectorFailures.filter(item => !segments?.sector || item.label === segments.sector)
         return mode === 'list' ? <ol className="pcm-canvas-list">{items.map(item => <li key={item.id}><span>{item.label}</span><strong>{item.value}</strong></li>)}</ol> : mode === 'pie' || mode === 'donut' ? <PcmPieChart items={items} variant={mode === 'pie' ? 'pie' : 'donut'} emptyMessage="Sem falhas por setor no período." valueLabel="Falhas por setor" palette={palette} /> : <HorizontalBarChart items={items} emptyMessage="Sem falhas por setor no período." valueLabel="Falhas por setor" palette={palette} />
@@ -1491,7 +1532,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
     {
       id: 'asset-failures', title: 'Falhas por ativo', categoryId: 'assets', note: 'Ativos com registros de falha no período.',
       modes: [{ id: 'bar', label: 'Barras' }, { id: 'pie', label: 'Pizza' }, { id: 'donut', label: 'Rosca' }, { id: 'list', label: 'Lista' }], defaultMode: 'bar',
-      onActivate: () => openInsight('Falhas por ativo', 'Ativos com falhas registradas no período.', assetFailures.map(item => ({ id: `report-asset:${item.id}`, title: item.label, detail: `${item.value} falha(s) · ${item.detail ?? 'Setor não informado'}` }))),
+      onActivate: () => openInsight('Falhas por ativo', 'Ativos com falhas registradas no período.', assetFailures.map(item => ({ id: `report-asset:${item.id}`, title: item.label, detail: `${item.value} ${plural(item.value, 'falha', 'falhas')} · ${item.detail ?? 'Setor não informado'}` }))),
       render: (mode: PcmCanvasMode, palette: PcmCanvasPalette, segments?: PcmCanvasSegments) => {
         const items = assetFailures.filter(item => (!segments?.sector || item.detail === segments.sector) && (!segments?.equipment || item.label === segments.equipment))
         return mode === 'list' ? <ol className="pcm-canvas-list">{items.map(item => <li key={item.id}><span>{item.label}</span><strong>{item.value}</strong></li>)}</ol> : mode === 'pie' || mode === 'donut' ? <PcmPieChart items={items} variant={mode === 'pie' ? 'pie' : 'donut'} emptyMessage="Sem falhas por ativo no período." valueLabel="Falhas por ativo" palette={palette} /> : <HorizontalBarChart items={items} emptyMessage="Sem falhas por ativo no período." valueLabel="Falhas por ativo" palette={palette} />
@@ -1581,6 +1622,10 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
   function openFocusItem(item: InsightItem) {
     if (item.readOnly) return
+    if (item.id.startsWith('request:')) {
+      onOpenRequest?.(item.id.slice('request:'.length))
+      return
+    }
     if (item.id.startsWith('context-order:')) {
       void openWorkOrderById(item.id.slice('context-order:'.length))
       return
@@ -1701,8 +1746,8 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         const lifecycle = normalize(recordText(plan.status))
         return versionStatus === 'PUBLISHED'
           && ['ACTIVE', 'ATIVO'].includes(lifecycle)
+          && plan.is_synthetic !== true
           && Boolean(recordText(plan.versao_id))
-          && Number(plan.plano_itens_count ?? 0) > 0
       })
       .map(plan => ({
         id: plan.id,
@@ -1776,6 +1821,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
   async function openCreateOrder(mode: 'WORK_ORDER' | 'PREVENTIVE' | 'IMPROVEMENT' = 'WORK_ORDER', notification?: GestorNotification) {
     setInsight(null)
+    if (overviewAssetId) setOverviewAssetId('')
     createOccurrenceAssetResolverRef.current?.cancel()
     resetCreateOrderForm()
     setCreateOrderMode(mode)
@@ -1800,31 +1846,51 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
         setCreateOriginAssetTag(context.assetTag)
         setCreateOriginAssetName(context.assetName)
         setCreateOriginType(context.occurrenceType)
+        setCreatePriority(normalize(context.priority))
         if (matchingPlan) setCreatePlanVersionId(matchingPlan.versionId)
       }
     }
-    if (createPlans.length > 0) return
-    setCreatePlansLoading(true)
-    try {
-      const result = await listAdminEntity('planos')
-      setCreatePlans(result.rows)
-    } catch (cause) {
-      setCreateOrderError(cause instanceof Error ? cause.message : 'Não foi possível carregar os planos executáveis.')
-    } finally {
-      setCreatePlansLoading(false)
+    const loads: Promise<void>[] = []
+    if (!createPlans.length) {
+      setCreatePlansLoading(true)
+      loads.push(listAdminEntity('planos').then(result => setCreatePlans(result.rows)).catch(cause => {
+        setCreateOrderError(cause instanceof Error ? cause.message : 'Não foi possível carregar os planos executáveis.')
+      }).finally(() => setCreatePlansLoading(false)))
     }
+    setAssetCatalogLoading(true)
+    loads.push(listAdminEntity('ativos').then(result => {
+      const activeAssets = result.rows.filter(asset => ['ACTIVE', 'ATIVO'].includes(String(asset.status_ciclo_vida ?? asset.lifecycle_status ?? '').toUpperCase()))
+      setAssetCatalog(activeAssets)
+    }).catch(cause => {
+      const dashboardAssets = (displayData?.contextos?.disponibilidade ?? []).map(asset => ({
+        id: asset.id,
+        tag: asset.tag,
+        nome: asset.nome,
+        status_ciclo_vida: 'ACTIVE',
+        setor_nome: asset.setor,
+      }))
+      if (dashboardAssets.length) setAssetCatalog(dashboardAssets)
+      else setCreateOrderError(cause instanceof Error ? cause.message : 'Não foi possível carregar os ativos autorizados.')
+    }).finally(() => setAssetCatalogLoading(false)))
+    await Promise.all(loads)
   }
 
   function selectCreatePlan(versionId: string) {
     setCreatePlanVersionId(versionId)
     const plan = executablePlans.find(candidate => candidate.versionId === versionId)
+    if (plan) {
+      setCreateOriginAssetId(plan.assetId)
+      const asset = assetCatalog.find(candidate => recordText(candidate.id) === plan.assetId)
+      setCreateOriginAssetTag(recordText(asset?.tag))
+      setCreateOriginAssetName(recordText(asset?.nome ?? asset?.name) || plan.asset)
+    }
     if (!plan || createOrderMode !== 'PREVENTIVE') return
     setCreateTitle(current => current || `Preventiva programada · ${plan.name}`)
     setCreateDescription(current => current || `Execução preventiva programada conforme o plano ${plan.code}.`)
   }
 
   async function createWorkOrder() {
-    const canBootstrapCorrective = createOrderMode === 'WORK_ORDER' && Boolean(createOriginEntityId && createOriginAssetId)
+    const canBootstrapCorrective = createOrderMode === 'WORK_ORDER' && Boolean(createOriginAssetId)
     const canBootstrapImprovement = createOrderMode === 'IMPROVEMENT' && Boolean(createOriginAssetId)
     const postInterventionPolicy = selectedPostInterventionPolicy(
       createQualityValidation,
@@ -2098,7 +2164,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
 
   return (
     <section className={`pcm-dashboard pcm-dashboard--desktop${insight ? ' pcm-dashboard--focus' : ''}`} aria-label="Dashboard do PCM" aria-busy={loading}>
-      <PcmHeaderContent slot="pcm-operational-alerts-slot" fallback={false} watch><section className="pcm-operational-alerts" aria-label="Avisos da lousa"><strong className="pcm-operational-alerts__label">Situação operacional</strong>{notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError}</p> : null}{operationalAlerts.length ? <div className="pcm-operational-alerts__categories">{operationalAlerts.map(alert => { const Icon = alert.icon; return <button key={alert.id} type="button" className={`pcm-operational-alerts__category is-${alert.tone}`} onClick={() => { alert.action(); window.dispatchEvent(new Event('vorqix:pcm-close-notifications')) }}><Icon size={15} /><span>{alert.label}</span><strong>{alert.value}</strong></button> })}</div> : <span className="pcm-operational-alerts__empty">Nenhum aviso operacional</span>}</section></PcmHeaderContent>
+      <PcmHeaderContent slot="pcm-operational-alerts-slot" fallback={false} watch><section className="pcm-operational-alerts" aria-label="Avisos do painel"><strong className="pcm-operational-alerts__label">Situação operacional</strong>{notificationsLoading ? <p role="status">Consultando avisos…</p> : notificationsError ? <p role="alert">{notificationsError}</p> : null}{operationalAlerts.length ? <div className="pcm-operational-alerts__categories">{operationalAlerts.map(alert => { const Icon = alert.icon; return <button key={alert.id} type="button" className={`pcm-operational-alerts__category is-${alert.tone}`} onClick={() => { alert.action(); window.dispatchEvent(new Event('vorqix:pcm-close-notifications')) }}><Icon size={15} /><span>{alert.label}</span><strong>{alert.value}</strong></button> })}</div> : <span className="pcm-operational-alerts__empty">Nenhum aviso operacional</span>}</section></PcmHeaderContent>
 
     {!demoMode && error && (
         <div className="dashboard-error" role="alert">
@@ -2121,13 +2187,13 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
       {displayData && current && reliability && maintenanceStatus && (
         insight ? <InsightWorkspace insight={insight} onClose={() => setInsight(null)} onSelect={openFocusItem} onPlan={onOpenPlanning} /> : showOverview ? <>
           <PcmExecutiveOverview data={displayData} days={days} assetId={overviewAssetId} assets={assetCatalog} loading={loading}
-            onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload}
+            onDays={setDays} onAsset={setOverviewAssetId} onRefresh={reload} onRequest={onOpenRequest} onRequests={onOpenRequests}
             onOpenStock={onOpenStock} onOrders={showOperationalQueue} onOrder={id => { void openWorkOrderById(id) }} />
 
         </> : <>
           <button type="button" className="pcm-executive-back" onClick={() => { closeOperationalOrder(); setOverview(true) }}><ArrowLeft size={16} />Visão geral da manutenção</button>
-      <PcmDashboardCanvas categories={pcmCanvasCategories} widgets={pcmCanvasWidgets} segmentFilters={pcmCanvasSegmentFilters} onOpenHistory={onOpenHistory} onPrintCanvas={printPcmCanvas} toolbarContent={<label className="pcm-canvas__period" title="Filtrar indicadores por período"><span>Período</span><select value={days} onChange={event => setDays(event.target.value)} aria-label="Período dos indicadores"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">6 meses</option><option value="365">12 meses</option></select></label>} helpContent={<div className="pcm-canvas__help-content">
-            <p>Adicione indicadores pelo botão “+”, organize-os arrastando os cartões e use o botão direito em cada cartão para personalizar a aparência e os filtros próprios. Salve o layout para reutilizar sua organização.</p>
+      <PcmFixedDashboard categories={pcmCanvasCategories} widgets={pcmCanvasWidgets} segmentFilters={pcmCanvasSegmentFilters} onOpenHistory={onOpenHistory} onPrintCanvas={printPcmCanvas} toolbarContent={<label title="Filtrar indicadores por período"><span>Período</span><select value={days} onChange={event => setDays(event.target.value)} aria-label="Período dos indicadores"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="180">6 meses</option><option value="365">12 meses</option></select></label>} helpContent={<div className="pcm-fixed-dashboard__help-content">
+            <p>Os indicadores seguem uma organização fixa. Use os filtros para consultar ordens por setor, ativo, tipo, prioridade, status ou responsável.</p>
             <p>
               Os totais atuais incluem todos os registros abertos dos ativos ativos. O período selecionado
               filtra somente a confiabilidade e as falhas. As listas mostram até 10 registros; os totais não
@@ -2192,7 +2258,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                     <span><strong>Programar preventiva</strong></span>
                     <span aria-hidden="true">›</span>
                   </button>
-                  <button type="button" className="pcm-routine-action" onClick={() => void openCreateOrder()} disabled={demoMode || plansLoading || publishedPlans.length === 0}>
+                  <button type="button" className="pcm-routine-action" onClick={() => void openCreateOrder()} disabled={demoMode || plansLoading}>
                     <span className="pcm-routine-action__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7m-7 4h7"/></svg></span>
                     <span><strong>Criar ordem de serviço</strong></span>
                     <span aria-hidden="true">›</span>
@@ -2365,6 +2431,14 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                       <dd>{humanWorkType(selectedOrder.tipo)}</dd>
                     </div>
                     <div className="pcm-order-detail__fact">
+                      <dt>Roteiro de execução</dt>
+                      <dd>{selectedOrder.checklist_nome
+                        ? `${selectedOrder.checklist_nome}${selectedOrder.checklist_revisao ? ` · revisão ${selectedOrder.checklist_revisao}` : ''}`
+                        : Number(selectedOrder.checklist_itens?.length ?? selectedOrder.plano_itens_count ?? 0) > 0
+                          ? `Roteiro congelado · ${Number(selectedOrder.checklist_itens?.length ?? selectedOrder.plano_itens_count)} etapas`
+                          : 'Sem roteiro associado · OS executável sem checklist'}</dd>
+                    </div>
+                    <div className="pcm-order-detail__fact">
                       <dt>Modo</dt>
                       <dd>{humanExecutionMode(selectedOrder.modo_execucao)}</dd>
                     </div>
@@ -2484,7 +2558,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                 <div>
                   <span className="pcm-section-kicker">ORDEM DE SERVIÇO</span>
                   <h2 id="pcm-create-order-title" tabIndex={-1}>{createOrderMode === 'PREVENTIVE' ? 'Programar preventiva' : createOrderMode === 'IMPROVEMENT' ? 'Criar OS de melhoria' : 'Criar ordem de serviço'}</h2>
-                  <p id="pcm-create-order-description">{createOriginEntityId ? 'Revise os dados da ocorrência antes de criar a OS.' : createOrderMode === 'PREVENTIVE' ? 'Escolha um plano preventivo publicado e informe quando a OS deve ser executada.' : createOrderMode === 'IMPROVEMENT' ? 'Escolha o equipamento e classifique a melhoria sem criar burocracia adicional.' : 'Escolha um plano publicado para definir o equipamento e o tipo de manutenção.'}</p>
+                  <p id="pcm-create-order-description">{createOriginEntityId ? 'Revise os dados da ocorrência antes de criar a OS.' : createOrderMode === 'PREVENTIVE' ? 'Escolha um plano preventivo publicado e informe quando a OS deve ser executada.' : createOrderMode === 'IMPROVEMENT' ? 'Escolha o equipamento e classifique a melhoria sem criar burocracia adicional.' : 'Abra uma OS corretiva diretamente para o equipamento; o plano ou roteiro é opcional.'}</p>
                 </div>
                 <button className="pcm-create-order-modal__close" type="button" aria-label="Fechar criação da ordem de serviço" onClick={closeCreateOrder} disabled={createOrderBusy}>×</button>
               </header>
@@ -2501,7 +2575,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                     <div><dt>Tipo</dt><dd>{createOriginType ? humanStatus(createOriginType) : 'Não informado'}</dd></div>
                     <div><dt>Prioridade</dt><dd><span className={`pcm-create-order-modal__priority is-${normalize(createPriority).toLowerCase()}`}>{humanPriority(createPriority)}</span></dd></div>
                   </dl> : <p className="pcm-create-order-modal__empty">O equipamento da ocorrência ainda não foi localizado.</p>}
-                  {selectedCreatePlan ? <p className="pcm-create-order-modal__plan">Plano aplicável: <strong>{selectedCreatePlan.code} · {selectedCreatePlan.name}</strong></p> : createOriginAssetId ? <p className="pcm-create-order-modal__plan">Será criado um checklist corretivo padrão, auditado e vinculado a este equipamento.</p> : null}
+                  {selectedCreatePlan ? <p className="pcm-create-order-modal__plan">Plano aplicável: <strong>{selectedCreatePlan.code} · {selectedCreatePlan.name}</strong></p> : createOriginAssetId ? <p className="pcm-create-order-modal__plan">A OS será criada com o roteiro selecionado na origem, quando houver. Sem roteiro, o técnico registra a execução diretamente na ordem.</p> : null}
                 </section> : createOrderMode === 'IMPROVEMENT' ? <section className="pcm-create-order-modal__section" aria-labelledby="pcm-plan-title"><div className="pcm-create-order-modal__section-heading"><span>ORIGEM DA SOLICITAÇÃO</span><h3 id="pcm-plan-title">Equipamento da melhoria</h3></div><label>Equipamento<select value={createOriginAssetId} onChange={event => { const asset=assetCatalog.find(candidate => recordText(candidate.id)===event.target.value); setCreateOriginAssetId(event.target.value); setCreateOriginAssetTag(recordText(asset?.tag)); setCreateOriginAssetName(recordText(asset?.nome)) }}><option value="">Selecione o equipamento</option>{assetCatalog.map(asset => <option key={recordText(asset.id)} value={recordText(asset.id)}>{recordText(asset.tag)} · {recordText(asset.nome)}</option>)}</select></label></section> : <section className="pcm-create-order-modal__section" aria-labelledby="pcm-plan-title">
                   <div className="pcm-create-order-modal__section-heading"><span>ORIGEM DA SOLICITAÇÃO</span><h3 id="pcm-plan-title">Plano e equipamento</h3></div>
                   <label>Plano publicado
@@ -2511,7 +2585,8 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                     </select>
                   </label>
                   {selectedCreatePlan ? <p className="pcm-create-order-modal__context">Equipamento: <strong>{selectedCreatePlan.asset}</strong> · Tipo: <strong>{humanWorkType(selectedCreatePlan.workType)}</strong>{createOrderMode === 'PREVENTIVE' && selectedCreatePlan.recurrenceDays ? <> · Recorrência: <strong>{selectedCreatePlan.recurrenceDays} dias</strong></> : null}</p> : null}
-                  {!createPlansLoading && createPlans.length > 0 && executablePlans.length === 0 ? <p className="pcm-order-detail__error">{createOrderMode === 'PREVENTIVE' ? 'Não há plano preventivo ativo e publicado com checklist disponível.' : 'Não há plano ativo e publicado com checklist disponível.'}</p> : null}
+                  {!selectedCreatePlan && createOrderMode === 'WORK_ORDER' ? <label>Ativo<select value={createOriginAssetId} onChange={event => { const asset=assetCatalog.find(candidate => recordText(candidate.id)===event.target.value); setCreateOriginAssetId(event.target.value); setCreateOriginAssetTag(recordText(asset?.tag)); setCreateOriginAssetName(recordText(asset?.nome ?? asset?.name)) }} disabled={createOrderBusy || assetCatalogLoading}><option value="">{assetCatalogLoading ? 'Carregando ativos…' : 'Selecione o ativo'}</option>{assetCatalog.map(asset => <option key={recordText(asset.id)} value={recordText(asset.id)}>{recordText(asset.tag)} · {recordText(asset.nome ?? asset.name)}</option>)}</select></label> : null}
+                  {!createPlansLoading && createOrderMode === 'PREVENTIVE' && executablePlans.length === 0 ? <p className="pcm-order-detail__error">Não há plano preventivo ativo e publicado com checklist disponível.</p> : null}
                 </section>}
 
                 <section className="pcm-create-order-modal__section" aria-labelledby="pcm-order-data-title">
@@ -2555,7 +2630,7 @@ export function PcmDashboard({ onSessionExpired, partShortageFocusId = '', onOpe
                 {createOrderError && !createOrderError.includes('Selecione ao menos uma área responsável') ? <p className="pcm-order-detail__error" role="alert">{createOrderError}</p> : null}
               </div>
 
-              <footer className="pcm-create-order-modal__footer"><button className="pcm-create-order-modal__cancel" type="button" onClick={closeCreateOrder} disabled={createOrderBusy}>Cancelar</button><button className="pcm-create-order-modal__submit" type="button" onClick={() => void createWorkOrder()} disabled={createOrderBusy || createOriginLoading || createPlansLoading || (!selectedCreatePlan && !(createOrderMode === 'WORK_ORDER' && createOriginEntityId && createOriginAssetId) && !(createOrderMode === 'IMPROVEMENT' && createOriginAssetId))}>{createOrderBusy ? 'Criando…' : createOrderMode === 'PREVENTIVE' ? 'Programar preventiva' : 'Criar ordem de serviço'}</button></footer>
+              <footer className="pcm-create-order-modal__footer"><button className="pcm-create-order-modal__cancel" type="button" onClick={closeCreateOrder} disabled={createOrderBusy}>Cancelar</button><button className="pcm-create-order-modal__submit" type="button" onClick={() => void createWorkOrder()} disabled={createOrderBusy || createOriginLoading || createPlansLoading || assetCatalogLoading || (!selectedCreatePlan && !(createOrderMode === 'WORK_ORDER' && createOriginAssetId) && !(createOrderMode === 'IMPROVEMENT' && createOriginAssetId))}>{createOrderBusy ? 'Criando…' : createOrderMode === 'PREVENTIVE' ? 'Programar preventiva' : 'Criar ordem de serviço'}</button></footer>
           </section> : null}
         </>
       )}

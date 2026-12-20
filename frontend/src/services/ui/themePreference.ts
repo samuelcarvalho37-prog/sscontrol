@@ -1,23 +1,23 @@
 export type VorqixTheme = 'light' | 'dark'
 
-const STORAGE_KEY = 'vorqix.ui.theme'
+export function readVorqixTheme(_accountId?: string | null): VorqixTheme {
+  return 'light'
+}
 
-export function readVorqixTheme(): VorqixTheme {
+export function applyVorqixTheme(_theme: VorqixTheme, _accountId?: string | null): void {
+  document.documentElement.dataset.vorqixTheme = 'light'
+  document.documentElement.style.colorScheme = 'light'
+}
+
+export function saveVorqixTheme(_theme: VorqixTheme, accountId?: string | null): void {
+  if (!accountId) return
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark') return stored
+    window.localStorage.removeItem(`vorqix.ui.theme.account.${encodeURIComponent(accountId)}`)
   } catch {
-    // A preferência visual continua funcional apenas durante esta sessão.
+    // O tema claro é fixo mesmo quando o armazenamento está indisponível.
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-export function applyVorqixTheme(theme: VorqixTheme): void {
-  document.documentElement.dataset.vorqixTheme = theme
-  document.documentElement.style.colorScheme = theme
-  try { window.localStorage.setItem(STORAGE_KEY, theme) } catch { /* storage indisponível */ }
-}
-
-export function nextVorqixTheme(theme: VorqixTheme): VorqixTheme {
-  return theme === 'dark' ? 'light' : 'dark'
+export function nextVorqixTheme(_theme: VorqixTheme): VorqixTheme {
+  return 'light'
 }

@@ -69,6 +69,8 @@ export interface PlatformSupportRequest {
   updated_at: string;
   scheduled_at: string | null;
   service_mode: "REMOTE" | "ONSITE";
+  response_note?: string | null;
+  responded_at?: string | null;
   attachments?: Array<{ object_id: string; original_name: string; media_type: string }>;
 }
 
@@ -76,6 +78,7 @@ export interface PlatformSession {
   token: string;
   expires_at: string;
   operator: { id: string; login: string; name: string };
+  password_change_required?: boolean;
 }
 
 const API_TIMEOUT_MS = 20_000;
@@ -143,8 +146,23 @@ export function loginPlatform(
   });
 }
 
+export function changePlatformPassword(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ changed: boolean }> {
+  return request('/v1/platform/auth/change-password', {
+    method: 'POST',
+    token,
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
 export function getPlatformSession(token: string) {
-  return request<{ operator: PlatformSession["operator"] }>(
+  return request<{
+    operator: PlatformSession['operator'];
+    password_change_required: boolean;
+  }>(
     "/v1/platform/auth/session",
     { token },
   );
@@ -191,6 +209,18 @@ export function createPlatformTenantInitialAdmin(token: string, tenantId: string
   });
 }
 
+export function resetPlatformTenantInitialAdmin(token: string, tenantId: string): Promise<{
+  user_id: string;
+  login: string;
+  name: string;
+  email: string | null;
+  temporary_password: string;
+}> {
+  return request(`/v1/platform/tenants/${encodeURIComponent(tenantId)}/initial-admin/reset`, {
+    method: "POST", token, body: {},
+  });
+}
+
 export function listPlatformPlans(token: string) {
   return request<{ items: PlatformPlan[] }>("/v1/platform/plans", { token });
 }
@@ -225,6 +255,7 @@ export function readPlatformTelemetry(token: string): Promise<{
   window_minutes: number;
   source: string;
   tenants: Array<{ tenant_id: string; modules: PlatformModuleMetric[] }>;
+  backup_storage: Array<{ tenant_id: string; backups_count: number; bytes_total: string; latest_backup_at: string | null }>;
 }> {
   return request("/v1/platform/telemetry", { token });
 }
@@ -241,10 +272,11 @@ export function updatePlatformSupportRequest(
   status: PlatformSupportRequest["status"],
   scheduledAt?: string | null,
   serviceMode?: "REMOTE" | "ONSITE",
+  responseNote?: string | null,
 ): Promise<{ updated: boolean }> {
   return request(
     `/v1/platform/support-requests/${encodeURIComponent(requestId)}`,
-    { method: "PATCH", token, body: { status, scheduled_at: scheduledAt, service_mode: serviceMode } },
+    { method: "PATCH", token, body: { status, scheduled_at: scheduledAt, service_mode: serviceMode, response_note: responseNote } },
   );
 }
 
@@ -320,4 +352,23 @@ export function getPlatformPermissionCatalog(token: string, signal?: AbortSignal
 
 export function getPlatformPlanPermissions(token: string, planId: string, signal?: AbortSignal) {
   return request<PlatformPermissionPolicy>(`/v1/platform/plans/${encodeURIComponent(planId)}/permissions`, { token, signal });
+}
+
+export interface PlatformAuditEvent {
+  event_id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  tenant_id: string | null;
+  tenant_name: string | null;
+  operator_name: string | null;
+  request_id: string | null;
+  created_at: string;
+}
+
+export function listPlatformAuditEvents(token: string, limit = 100, signal?: AbortSignal) {
+  return request<{ items: PlatformAuditEvent[]; limit: number }>(
+    `/v1/platform/audit-events?limit=${encodeURIComponent(String(limit))}`,
+    { token, signal },
+  );
 }

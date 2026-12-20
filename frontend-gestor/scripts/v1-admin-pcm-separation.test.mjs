@@ -65,10 +65,9 @@ test('rota legada de homologação preserva restrições sem voltar à navegaç�
 test('sucesso da análise limpa o foco residual para não reabrir o modal após refresh', async () => {
   const workspace = await source('../src/pages/GestorAnalyticsWorkspace.tsx')
   const app = await source('../src/app/App.tsx')
-  const successHandler = workspace.slice(
-    workspace.indexOf('onChanged={async () => {'),
-    workspace.indexOf('</TechnicalAnalysisDialog>', workspace.indexOf('onChanged={async () => {')),
-  )
+  const changedStart = workspace.indexOf('onChanged={async (message) => {')
+  assert.notEqual(changedStart, -1, 'O callback de alteração deve estar conectado ao diálogo')
+  const successHandler = workspace.slice(changedStart, workspace.indexOf('</TechnicalAnalysisDialog>', changedStart))
   assert.match(successHandler, /setSelectedOccurrence\(null\)/)
   assert.match(successHandler, /onClearFocusOccurrence\?\.\(\)/)
   assert.match(successHandler, /await load\(undefined, true\)/)

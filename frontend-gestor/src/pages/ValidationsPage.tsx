@@ -305,7 +305,7 @@ export function ValidationsPage({
     setNotice(
       result.decisao === 'APROVAR'
         ? 'Checklist técnico aprovado.'
-        : 'Checklist devolvido ao Administrador.',
+        : 'Checklist devolvido ao PCM.',
     )
     await load(undefined, true)
   }
@@ -385,7 +385,7 @@ export function ValidationsPage({
           <div className="technical-identity-banner">
             <span>Seu escopo</span>
             <strong>
-              {technicalContext.identidade.area_nome || 'Gestor sem área definida'}
+              {technicalContext.identidade.area_nome || 'Área técnica não definida'}
             </strong>
             <small>
               {technicalContext.identidade.cargo_nome || 'Sem cargo específico'}
@@ -511,7 +511,7 @@ export function ValidationsPage({
                 <CheckIcon />
                 <span>
                   <strong>Nenhuma solicitação aguardando você</strong>
-                  <small>Quando o Administrador ou outra especialidade encaminhar algo para seu escopo, aparecerá aqui com o próximo passo indicado.</small>
+                    <small>Quando o TI ou outra especialidade encaminhar uma solicitação para seu escopo, ela aparecerá aqui com o próximo passo indicado.</small>
                 </span>
               </div>
             ) : null}
@@ -575,7 +575,7 @@ export function ValidationsPage({
           <section className="validation-grid" role="tabpanel">
             {loading ? <p className="panel-state">Carregando execuções…</p> : null}
             {!loading && filteredActions.length === 0 ? (
-              <p className="panel-state">Nenhuma execução aguarda auditoria. Itens concluídos pelo Operador aparecerão aqui.</p>
+              <p className="panel-state">Nenhuma execução aguarda auditoria. Itens concluídos pelo Técnico aparecerão aqui.</p>
             ) : null}
             {filteredActions.map((action) => (
               <article className="validation-card" key={action.id}>
@@ -620,7 +620,7 @@ export function ValidationsPage({
           <section className="validation-grid" role="tabpanel">
             {loading ? <p className="panel-state">Carregando checklists…</p> : null}
             {!loading && filteredModels.length === 0 ? (
-              <p className="panel-state">Nenhum checklist aguarda validação. Novos modelos enviados pelo Administrador aparecerão aqui.</p>
+              <p className="panel-state">Nenhum checklist aguarda validação. Novos modelos encaminhados pelo PCM aparecerão aqui.</p>
             ) : null}
             {filteredModels.map((model) => (
               <article className="validation-card" key={model.id}>

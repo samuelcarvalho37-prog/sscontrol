@@ -13,6 +13,7 @@ import { AdminDocumentsWorkspace } from '../components/AdminDocumentsWorkspace'
 import { AdminGovernanceWorkspace } from '../components/AdminGovernanceWorkspace'
 import { AdminBackupWorkspace } from '../components/AdminBackupWorkspace'
 import { TenantSupportWorkspace } from '../components/TenantSupportWorkspace'
+import { MorePage } from './MorePage'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { KeyIcon, PlusIcon, SearchIcon, SettingsIcon, ShieldIcon, StopIcon, UsersIcon } from '../components/Icons'
 import {
@@ -91,6 +92,7 @@ export type AdminModule =
   | 'additional-qr'
   | 'additional-tools'
   | 'overview'
+  | 'account'
   | 'imports'
   | 'imports-structure'
   | 'imports-technical'
@@ -148,7 +150,26 @@ const CAPABILITY_MODULE_BINDINGS: Array<{ matches: (code: string) => boolean; bi
   { matches: (code) => code.startsWith('analytics.'), binding: { module: 'analytics', label: 'Indicadores', feature: 'INDICADORES' } },
   { matches: (code) => code.startsWith('admin.identity.'), binding: { module: 'users', label: 'Identidades e usuários', feature: 'CADASTROS' } },
   { matches: (code) => code.startsWith('admin.governance.'), binding: { module: 'governance', label: 'Auditoria', feature: 'AUDITORIA' } },
+  { matches: (code) => code.startsWith('admin.backups.'), binding: { module: 'backup', label: 'Cópias de segurança', feature: 'CONTINUIDADE' } },
   { matches: (code) => code.startsWith('admin.configuration.'), binding: { module: 'configuration', label: 'Configurações avançadas', feature: 'MOTOR_LIMITADO' } },
+]
+
+const CATALOG_CAPABILITY_MODULE_BINDINGS: Array<{ matches: (code: string) => boolean; binding: CapabilityModuleBinding }> = [
+  { matches: (code) => code.includes('.admin.monitoring'), binding: { module: 'overview', label: 'Integridade do sistema', feature: 'AUDITORIA' } },
+  { matches: (code) => code.includes('.admin.audit'), binding: { module: 'governance', label: 'Auditoria', feature: 'AUDITORIA' } },
+  { matches: (code) => code.includes('.admin.backups'), binding: { module: 'backup', label: 'Cópias de segurança', feature: 'CONTINUIDADE' } },
+  { matches: (code) => code.includes('.admin.configuration') || code.includes('.platform.motor.catalog'), binding: { module: 'configuration', label: 'Configurações avançadas', feature: 'MOTOR_LIMITADO' } },
+  { matches: (code) => code.includes('.admin.users'), binding: { module: 'users', label: 'Identidades e usuários', feature: 'CADASTROS' } },
+  { matches: (code) => code.includes('.admin.permissions'), binding: { module: 'permissions', label: 'Configurações de acesso', feature: 'CADASTROS' } },
+  { matches: (code) => code.includes('.admin.technical_areas') || code.includes('.admin.technical_roles'), binding: { module: 'workforce', label: 'Equipes técnicas', feature: 'GESTAO_TECNICA' } },
+  { matches: (code) => code.includes('.admin.documents'), binding: { module: 'documents', label: 'Documentos', feature: 'DOCUMENTOS' } },
+  { matches: (code) => code.includes('.admin.imports') || code.includes('.pcm.imports'), binding: { module: 'imports', label: 'Importação e exportação', feature: 'IMPORTACOES' } },
+  { matches: (code) => code.includes('.cmms.structure') || /\.cmms\.(plants|sectors|lines)(\.|$)/.test(code), binding: { module: 'structure', label: 'Estrutura fabril', feature: 'CADASTROS' } },
+  { matches: (code) => code.includes('.cmms.assets') || code.includes('.cmms.components') || code.includes('.cmms.parameters') || code.includes('.cmms.qr_context'), binding: { module: 'assets', label: 'Cadastro técnico', feature: 'CADASTROS' } },
+  { matches: (code) => code.includes('.cmms.materials'), binding: { module: 'inventory', label: 'Materiais e peças', feature: 'CADASTROS' } },
+  { matches: (code) => code.includes('.maintenance.checklists'), binding: { module: 'checklists', label: 'Checklists', feature: 'CHECKLISTS' } },
+  { matches: (code) => code.includes('.maintenance.') || code.includes('.workflow.'), binding: { module: 'operations', label: 'Operação de manutenção', feature: 'GESTAO_TECNICA' } },
+  { matches: (code) => code.includes('.analytics.'), binding: { module: 'analytics', label: 'Indicadores', feature: 'INDICADORES' } },
 ]
 
 const MODULE_COMPOSITION: Partial<Record<AdminModule, string[]>> = {
@@ -177,7 +198,16 @@ const MODULE_COMPOSITION: Partial<Record<AdminModule, string[]>> = {
 }
 
 function capabilityModuleBinding(code: string): CapabilityModuleBinding | null {
-  return CAPABILITY_MODULE_BINDINGS.find((item) => item.matches(code))?.binding ?? null
+  return CAPABILITY_MODULE_BINDINGS.find((item) => item.matches(code))?.binding
+    ?? CATALOG_CAPABILITY_MODULE_BINDINGS.find((item) => item.matches(code))?.binding
+    ?? null
+}
+
+function presentTelemetryModule(module: string, capability: string): string {
+  if (capability.startsWith('workflow.notifications.') || capability.includes('.notifications')) return 'Avisos e notificações'
+  const catalogBinding = CATALOG_CAPABILITY_MODULE_BINDINGS.find((item) => item.matches(capability))?.binding
+  if (catalogBinding) return catalogBinding.label
+  return module === 'OUTROS' ? 'Outras capacidades' : module.replaceAll('_', ' ')
 }
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -378,6 +408,7 @@ export function AdminPage({
   const [statusDragActive, setStatusDragActive] = useState(false)
   const [bulkStatusPreview, setBulkStatusPreview] = useState<{ status: AdminUserStatus; ids: string[] } | null>(null)
   const [bulkStatusConfirm, setBulkStatusConfirm] = useState<{ status: AdminUserStatus; ids: string[] } | null>(null)
+  const [bulkStatusReason, setBulkStatusReason] = useState('')
   const userStatusDragRef = useRef<UserStatusDragSession | null>(null)
   const suppressStatusClickRef = useRef(false)
   const [expandedUserId, setExpandedUserId] = useState('')
@@ -406,7 +437,7 @@ export function AdminPage({
   }, [])
 
   useEffect(() => {
-    if (['configuration', 'imports', 'structure', 'assets', 'checklists', 'maintenance', 'plan-approvals', 'inventory', 'workforce', 'operations', 'analytics', 'documents', 'governance', 'backup'].includes(tab) || tab.startsWith('user-settings:')) {
+    if (['configuration', 'imports', 'structure', 'assets', 'checklists', 'maintenance', 'plan-approvals', 'inventory', 'workforce', 'operations', 'analytics', 'documents', 'governance', 'backup', 'account'].includes(tab) || tab.startsWith('user-settings:')) {
       setLoading(false)
       return undefined
     }
@@ -610,7 +641,7 @@ export function AdminPage({
       findings.set(telemetry.capability, {
         key: telemetry.capability,
         module: binding?.module ?? null,
-        moduleLabel: binding?.label ?? telemetry.module,
+        moduleLabel: binding?.label ?? presentTelemetryModule(telemetry.module, telemetry.capability),
         capabilityId: telemetry.capability,
         capability: capability?.nome ?? 'Capacidade monitorada',
         profiles,
@@ -757,6 +788,10 @@ export function AdminPage({
 
   async function resetUserPassword(user: AdminUser) {
     if (!canResetUserPassword) return
+    const prompt = user.recuperacao_pendente
+      ? `Redefinir a senha temporária de ${user.nome} e encerrar a recuperação pendente?`
+      : `Gerar uma senha temporária para ${user.nome}? A senha atual deixará de funcionar.`
+    if (!window.confirm(prompt)) return
     setActionUserId(user.id)
     setError('')
     setNotice('')
@@ -804,8 +839,12 @@ export function AdminPage({
     }
   }
 
-  async function applyUserStatusChanges(userIds: string[], nextStatus: AdminUserStatus) {
+  async function applyUserStatusChanges(userIds: string[], nextStatus: AdminUserStatus, reason: string) {
     if (!canEditUser) return
+    if (reason.trim().length < 8) {
+      setError('Informe um motivo de pelo menos 8 caracteres para ativar ou desativar as contas.')
+      return
+    }
     const targets = users.filter((user) => userIds.includes(user.id) && user.id !== session.user.id && user.status !== nextStatus)
     if (!targets.length) return
     setSavingUserStatuses(true)
@@ -827,6 +866,7 @@ export function AdminPage({
             cargo_id: user.cargo_id ?? '',
             especialidades: parseUserAssignments(user.especialidades_json),
             escopo_ids: parseUserAssignments(user.escopo_ids_json),
+            motivo: reason.trim(),
           })
           savedCount += 1
         } catch (cause) {
@@ -888,8 +928,8 @@ export function AdminPage({
       suppressStatusClickRef.current = true
       const request = { status: drag.desiredStatus, ids: [...drag.targetIds] }
       setBulkStatusPreview(request)
-      if (request.ids.length > 1) setBulkStatusConfirm(request)
-      else void applyUserStatusChanges(request.ids, request.status)
+      setBulkStatusReason('')
+      setBulkStatusConfirm(request)
     }
     const cancelPointer = (event: PointerEvent) => {
       if (userStatusDragRef.current?.pointerId !== event.pointerId) return
@@ -1004,6 +1044,10 @@ export function AdminPage({
   }
 
   function togglePermission(capabilityId: string, allowed: boolean) {
+    if (!selectedPermissions) return
+    const [, resourceId, levelId] = capabilityId.split('.')
+    const levels = ['ver', 'operar', 'gerenciar', 'sensivel']
+    const levelIndex = levels.indexOf(levelId ?? '')
     setPermissionMatrix((current) => {
       if (!current || current.editavel === false || !selectedPermissions?.editavel) return current
       return {
@@ -1013,16 +1057,35 @@ export function AdminPage({
             ? profile
             : {
                 ...profile,
-                capacidades: profile.capacidades.map((capability) => (
-                  capability.id === capabilityId && !capability.padrao && (!allowed || capability.disponivel_no_plano !== false)
-                    ? { ...capability, permitido: allowed }
-                    : capability
-                )),
+                capacidades: profile.capacidades.map((capability) => {
+                  const [, capabilityResource, capabilityLevel] = capability.id.split('.')
+                  const capabilityIndex = levels.indexOf(capabilityLevel ?? '')
+                  if (capabilityResource !== resourceId || capabilityIndex < 0 || levelIndex < 0 || capability.padrao) return capability
+                  if (allowed && capabilityIndex <= levelIndex && capability.disponivel_no_plano !== false) return { ...capability, permitido: true }
+                  if (!allowed && capability.id === capabilityId) {
+                    const inherited = profile.capacidades.some((candidate) => {
+                      const [, candidateResource, candidateLevel] = candidate.id.split('.')
+                      return candidateResource === resourceId && levels.indexOf(candidateLevel ?? '') > levelIndex && candidate.permitido
+                    })
+                    if (inherited) return capability
+                    return { ...capability, permitido: false }
+                  }
+                  return capability
+                }),
               }
         )),
       }
     })
-    setNotice('')
+    const profile = selectedPermissions
+    const higherEnabled = profile.capacidades.some((capability) => {
+      const [, candidateResource, candidateLevel] = capability.id.split('.')
+      return candidateResource === resourceId && levels.indexOf(candidateLevel ?? '') > levelIndex && capability.permitido
+    })
+    setNotice(!allowed && higherEnabled
+      ? 'Esta capacidade continua ligada porque um nível superior a inclui.'
+      : allowed
+        ? 'Os níveis inferiores desta capacidade foram ligados junto com o nível selecionado.'
+        : '')
   }
 
   async function savePermissions() {
@@ -1339,6 +1402,8 @@ export function AdminPage({
 
       {tab === 'configuration' ? <ConfigurationEnginePanel onSessionExpired={onSessionExpired} /> : null}
 
+      {tab === 'account' ? <MorePage session={session} view="account" /> : null}
+
       {tab === 'imports' ? <AdminImportCenter onSessionExpired={onSessionExpired} mode="hub" onOpenSection={onOpenImportSection} onOpenHistory={onOpenImportHistory} onDetachZone={onOpenImportZone} onRestoreZone={onRestoreImportZone} /> : null}
       {tab === 'imports-zone' ? <AdminImportCenter onSessionExpired={onSessionExpired} mode="import-zone" onOpenSection={onOpenImportSection} onOpenHistory={onOpenImportHistory} /> : null}
       {tab === 'exports-zone' ? <AdminImportCenter onSessionExpired={onSessionExpired} mode="export-zone" onOpenSection={onOpenImportSection} /> : null}
@@ -1403,7 +1468,7 @@ export function AdminPage({
 
       {tab === 'backup' ? <AdminBackupWorkspace onSessionExpired={onSessionExpired} /> : null}
 
-      {tab === 'support' ? <TenantSupportWorkspace session={session} /> : null}
+      {tab === 'support' ? <TenantSupportWorkspace session={session} canCreate={hasAction('POST', '/v1/platform/support-requests', 'platform.support.create')} /> : null}
 
       {tab === 'module-inspector' ? (
         <section className="command-module-inspector" role="tabpanel" aria-labelledby="command-module-inspector-title">
@@ -1560,7 +1625,10 @@ export function AdminPage({
                             suppressStatusClickRef.current = false
                             return
                           }
-                          void applyUserStatusChanges([user.id], user.status === 'ATIVO' ? 'INATIVO' : 'ATIVO')
+                          const request = { ids: [user.id], status: user.status === 'ATIVO' ? 'INATIVO' as const : 'ATIVO' as const }
+                          setBulkStatusPreview(request)
+                          setBulkStatusReason('')
+                          setBulkStatusConfirm(request)
                         }}
                       >{displayedStatus === 'ATIVO' ? 'ON' : 'OFF'}</button> : <span className="admin-user-status-label">{displayedStatus === 'ATIVO' ? 'ON' : 'OFF'}</span>}
                     </div>
@@ -1661,12 +1729,14 @@ export function AdminPage({
               <section className="admin-user-bulk-confirm" role="alertdialog" aria-modal="true" aria-labelledby="admin-user-bulk-title" aria-describedby="admin-user-bulk-description">
                 <h2 id="admin-user-bulk-title">{bulkStatusConfirm.status === 'ATIVO' ? 'Ativar' : 'Desativar'} {bulkStatusConfirm.ids.length} contas?</h2>
                 <p id="admin-user-bulk-description">A alteração será registrada individualmente. Contas protegidas pelas regras de acesso podem ser recusadas.</p>
+                <label className="admin-user-bulk-confirm__reason">Motivo obrigatório<input autoFocus maxLength={500} value={bulkStatusReason} onChange={(event) => setBulkStatusReason(event.target.value)} placeholder="Explique por que a situação das contas deve mudar" /></label>
                 <footer>
-                  <button type="button" className="secondary-button" onClick={() => { setBulkStatusConfirm(null); setBulkStatusPreview(null) }}>Voltar</button>
-                  <button type="button" className="primary-button" disabled={savingUserStatuses} onClick={() => {
+                  <button type="button" className="secondary-button" onClick={() => { setBulkStatusConfirm(null); setBulkStatusPreview(null); setBulkStatusReason('') }}>Voltar</button>
+                  <button type="button" className="primary-button" disabled={savingUserStatuses || bulkStatusReason.trim().length < 8} onClick={() => {
                     const request = bulkStatusConfirm
                     setBulkStatusConfirm(null)
-                    void applyUserStatusChanges(request.ids, request.status)
+                    void applyUserStatusChanges(request.ids, request.status, bulkStatusReason)
+                    setBulkStatusReason('')
                   }}>{savingUserStatuses ? 'Salvando…' : 'Confirmar alteração'}</button>
                 </footer>
               </section>
@@ -1758,7 +1828,7 @@ export function AdminPage({
                       {capability.permitido && unavailableDependencies ? <small className="permission-capability-impact">Há permissões necessárias desligadas. A operação continuará indisponível enquanto essas dependências não forem atendidas.</small> : null}
                     </div>
                     <label className={`permission-switch${capability.permitido ? ' is-on' : ' is-off'}`} title={protectedPermission ? 'Permissão protegida para preservar o controle de acesso' : blocked ? capability.bloqueio_motivo || 'Não incluída no plano' : capability.permitido ? 'Permissão ligada' : 'Permissão desligada'}>
-                      <input type="checkbox" checked={capability.permitido} disabled={protectedPermission || !selectedPermissions?.editavel || permissionMatrix?.editavel === false || savingPermissions || (blocked && !capability.permitido)} aria-label={`${capability.nome}: ${capability.permitido ? 'ligada' : 'desligada'}`} onChange={(event) => togglePermission(capability.id, event.target.checked)} />
+                      <input type="checkbox" checked={capability.permitido} disabled={protectedPermission || !selectedPermissions?.editavel || permissionMatrix?.editavel === false || savingPermissions || blocked} aria-label={`${capability.nome}: ${capability.permitido ? 'ligada' : 'desligada'}`} onChange={(event) => togglePermission(capability.id, event.target.checked)} />
                       <strong>{capability.permitido ? 'ON' : 'OFF'}</strong><i aria-hidden="true" />
                     </label>
                   </article>

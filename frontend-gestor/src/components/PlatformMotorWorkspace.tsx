@@ -318,7 +318,7 @@ export function PlatformMotorWorkspace({
     <main className="platform-motor-shell">
       <header className="platform-motor-topbar">
         <div className="platform-motor-brand">
-          <img className="vorqix-logo" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />
+          <img className="vorqix-logo" src="/vorqix-logo-transparent.svg" alt="VORQIX — Unidade Industrial" />
           <div>
             <strong>VORQIX</strong>
             <small>Núcleo protegido do Motor</small>

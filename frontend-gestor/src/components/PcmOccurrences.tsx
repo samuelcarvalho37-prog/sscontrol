@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getGestorOccurrences } from "../services/api/gestor";
 import { decidePcmOccurrence } from "../services/api/interventions";
 import type { GestorOccurrence } from "../types/gestor";
+import { operationalLabel } from "../../../frontend/src/components/operationalLabels";
 
 export function PcmOccurrences({
   onCreateOrder,
@@ -147,7 +148,7 @@ export function PcmOccurrences({
             return (
               <article key={item.id} className="pcm-occurrence-row">
                 <div>
-                  <strong>{item.titulo}</strong>{item.tipo_solicitado ? <p>Solicitação: {String(item.tipo_solicitado)} · Qualidade: {item.qualidade_solicitada ? "Sim" : "Não"} · Segurança: {item.seguranca_solicitada ? "Sim" : "Não"}{item.devolvida ? " · Devolvida para correção" : ""}</p> : null}
+                  <strong>{item.titulo}</strong>{item.tipo_solicitado ? <p>Solicitação: {operationalLabel(item.tipo_solicitado) ?? String(item.tipo_solicitado)} · Qualidade: {item.qualidade_solicitada ? "Sim" : "Não"} · Segurança: {item.seguranca_solicitada ? "Sim" : "Não"}{item.devolvida ? " · Devolvida para correção" : ""}</p> : null}
                   <p>
                     {[item.ativo_tag, item.ativo_nome]
                       .filter(Boolean)
@@ -162,8 +163,10 @@ export function PcmOccurrences({
                           ? `Tratamento: ${new Date(String(item.tratamento_agendado_para)).toLocaleString("pt-BR")}`
                           : item.status === "IN_TREATMENT"
                             ? "Em tratamento"
-                            : item.status === "AGUARDANDO_ANALISE"
-                              ? "Aguardando análise"
+                      : item.status === "AGUARDANDO_PCM"
+                        ? "Aguardando PCM"
+                        : item.status === "AGUARDANDO_ANALISE"
+                          ? "Aguardando análise"
                               : item.status}
                   </small>
                   {item.decisao_observacao ? (

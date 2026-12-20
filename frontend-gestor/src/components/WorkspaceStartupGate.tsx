@@ -87,7 +87,7 @@ export function WorkspaceStartupGate({
     <main className="workspace-startup-shell" aria-busy={!error}>
       <section className="workspace-startup-card" aria-live="polite">
         <div className="workspace-startup-brand">
-          <img className="vorqix-logo" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />
+          <img className="vorqix-logo" src="/vorqix-logo-transparent.svg" alt="VORQIX — Unidade Industrial" />
           <div>
             <span className="eyebrow">VORQIX</span>
             <strong>{role === 'ADMIN' ? 'Preparando Administração' : 'Preparando Gestão'}</strong>

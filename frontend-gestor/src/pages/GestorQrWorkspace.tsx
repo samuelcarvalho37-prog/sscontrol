@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { operationalLabel } from '../../../frontend/src/components/operationalLabels'
+import { createQrFrameDetector } from '../../../frontend/src/services/media/qrFrameDetector'
 import '../styles/qr-profile-adapters.css'
 import {
   AlertIcon,
@@ -26,13 +27,6 @@ import type {
   GestorParameterStatus,
 } from '../types/gestor'
 
-type BarcodeDetectorResult = { rawValue?: string }
-type BarcodeDetectorInstance = {
-  detect(source: HTMLVideoElement): Promise<BarcodeDetectorResult[]>
-}
-type BarcodeDetectorConstructor = new (options: {
-  formats: string[]
-}) => BarcodeDetectorInstance
 type DossierTab = 'overview' | 'parameters' | 'history'
 
 const FALLBACK_PARAMETERS = [
@@ -126,6 +120,7 @@ export function GestorQrWorkspace({
   const [notice, setNotice] = useState('')
   const [cameraActive, setCameraActive] = useState(true)
   const [cameraError, setCameraError] = useState('')
+  const [cameraRetry, setCameraRetry] = useState(0)
   const [parameterOpen, setParameterOpen] = useState(false)
   const [parameterTarget, setParameterTarget] =
     useState<GestorAssetParameterSummary | null>(null)
@@ -230,15 +225,6 @@ export function GestorQrWorkspace({
     let cancelled = false
 
     async function startCamera() {
-      const Detector = (
-        window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor }
-      ).BarcodeDetector
-      if (!Detector) {
-        setCameraError('A leitura nativa não está disponível neste navegador. Digite a TAG abaixo.')
-        setCameraActive(false)
-        return
-      }
-
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
@@ -252,7 +238,7 @@ export function GestorQrWorkspace({
         if (!videoRef.current) return
         videoRef.current.srcObject = stream
         await videoRef.current.play()
-        const detector = new Detector({ formats: ['qr_code'] })
+        const detector = await createQrFrameDetector()
 
         const scan = async () => {
           if (cancelled || !videoRef.current) return
@@ -287,7 +273,7 @@ export function GestorQrWorkspace({
       cancelled = true
       stopCamera(false)
     }
-  }, [cameraActive, journey, lookup, stopCamera])
+  }, [cameraActive, cameraRetry, journey, lookup, stopCamera])
 
   function openParameter(summary?: GestorAssetParameterSummary) {
     setParameterTarget(summary ?? null)
@@ -397,8 +383,8 @@ export function GestorQrWorkspace({
       setActiveTab('history')
       setNotice(
         requestType === 'CHECKLIST'
-          ? 'Solicitação enviada. O Administrador abrirá o construtor com este contexto preenchido.'
-          : 'Solicitação enviada ao Administrador com a leitura e a faixa técnica.',
+          ? 'Solicitação enviada. A equipe responsável abrirá o construtor com este contexto preenchido.'
+          : 'Solicitação enviada à equipe responsável com a leitura e a faixa técnica.',
       )
     } catch (cause) {
       if (isGestorAuthenticationError(cause)) {
@@ -442,15 +428,13 @@ export function GestorQrWorkspace({
 
       {!journey ? (
         <section className="manager-qr-scanner">
-          {cameraError && !cameraActive ? <p className="manager-qr-camera-error" role="status">{cameraError}</p> : null}
+          {cameraError && !cameraActive ? <div className="manager-qr-camera-warning" role="status"><p>{cameraError}</p><button className="secondary-button" type="button" onClick={() => { setCameraError(''); setCameraActive(true); setCameraRetry(value => value + 1) }}>Tentar mesmo assim</button></div> : null}
           {cameraActive ? (
             <div className="manager-qr-camera">
               <video ref={videoRef} muted playsInline aria-label="Leitor de QR Code" />
               <span aria-hidden="true"><i /><i /><i /><i /></span>
               {cameraError ? (
-                <p className="manager-qr-camera-error" role="alert">
-                  {cameraError}
-                </p>
+                <div className="manager-qr-camera-warning" role="alert"><p>{cameraError}</p><button className="secondary-button" type="button" onClick={() => { setCameraError(''); setCameraRetry(value => value + 1) }}>Tentar mesmo assim</button></div>
               ) : (
                 <b>Centralize o código</b>
               )}
@@ -741,7 +725,7 @@ export function GestorQrWorkspace({
                       {event.execucao ? (
                         <details>
                           <summary>
-                            Execução por {event.execucao.operador_nome || event.execucao.operador_id || 'Operador'}
+                            Execução por {event.execucao.operador_nome || event.execucao.operador_id || 'Técnico'}
                             {' · '}{event.execucao.checklist_respondidos ?? 0}/{event.execucao.checklist_total ?? 0} itens
                           </summary>
                           <div>
@@ -993,7 +977,7 @@ export function GestorQrWorkspace({
               <div className="manager-qr-request-flow">
                 <ShieldIcon />
                 <span>
-                  <strong>O Administrador receberá a leitura completa</strong>
+                  <strong>A equipe responsável receberá a leitura completa</strong>
                   <small>
                     Ativo, componente, valor, faixa, responsável e histórico permanecem vinculados.
                   </small>
@@ -1001,13 +985,13 @@ export function GestorQrWorkspace({
               </div>
             </div>
             <footer>
-              <span>O Gestor sugere; a configuração mestre continua protegida.</span>
+              <span>O perfil de Gestão sugere; a configuração mestre continua protegida.</span>
               <button
                 type="button"
                 disabled={saving || requestNote.trim().length < 5}
                 onClick={() => void sendParameterRequest()}
               >
-                {saving ? 'Enviando…' : 'Enviar ao Administrador'}
+                {saving ? 'Enviando…' : 'Enviar solicitação'}
               </button>
             </footer>
           </section>

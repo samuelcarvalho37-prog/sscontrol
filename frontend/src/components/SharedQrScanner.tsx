@@ -12,6 +12,7 @@ export function SharedQrScanner({
   const [error, setError] = useState(""),
     [manual, setManual] = useState(""),
     [busy, setBusy] = useState(false);
+  const [cameraRetry, setCameraRetry] = useState(0);
   const deliver = useRef(onCode);
   deliver.current = onCode;
   useEffect(() => {
@@ -97,7 +98,7 @@ export function SharedQrScanner({
       stop();
       if (video.current) video.current.srcObject = null;
     };
-  }, []);
+  }, [cameraRetry]);
   return (
     <section className="shared-work__scanner" aria-label="Leitor de QR Code">
       <h3>Ler QR Code do equipamento</h3>
@@ -111,7 +112,7 @@ export function SharedQrScanner({
         Aponte para a etiqueta do equipamento. O código identifica o local e não
         libera a OS.
       </p>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <div className="shared-work__scanner-warning" role="alert"><p>{error}</p><button type="button" className="shared-work__scanner-retry" disabled={busy} onClick={() => { setError(""); setCameraRetry(value => value + 1) }}>Tentar mesmo assim</button></div> : null}
       <label>
         Ou digite o código da etiqueta
         <input

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SharedRequestForm } from "./SharedRequestForm";
 import {
   assessmentQuestions,
+  normalizeWorkPriority,
   workDate as date,
   workLabels as labels,
   workText as text,
@@ -16,43 +17,61 @@ import { QualityOrderHistory } from './QualityOrderHistory';
 import "./SharedWorkPanel.css";
 
 type Tab = "requests" | "orders";
-type Status = "ALL" | "OPEN" | "CLOSED" | "COMPLETED";
+type Status = "ALL" | "OPEN" | "CLOSED" | "COMPLETED" | "SIGNATURES";
+export function canReadSharedDetail(capabilities: readonly string[], source: Tab): boolean {
+  return permitsAction(capabilities, "GET", `/v1/shared/${source}/:id`, "maintenance.shared.read");
+}
 export function SharedWorkPanel({
   apiUrl,
   token,
   capabilities = [],
   fixedTab,
+  initialTab = "orders",
   initialStatus = "ALL",
+  initialValidationQueueOnly = false,
   embedded = false,
   showProfileOverview = true,
   profile,
   focusedRequestId,
+  openRequestOnMount = false,
+  onRequestOpened,
   onOpenQr,
-  onOpenOrders,
   onOpenValidations,
+  onOpenSignatures,
+  onRequestCancel,
 }: {
   apiUrl: string;
   token: string;
   capabilities?: readonly string[];
   fixedTab?: Tab;
-  initialStatus?: "ALL" | "OPEN" | "CLOSED";
+  initialTab?: Tab;
+  initialStatus?: "ALL" | "OPEN" | "CLOSED" | "SIGNATURES";
+  initialValidationQueueOnly?: boolean;
   embedded?: boolean;
   /** Mantém o resumo no início; a aba "OS" sempre abre a lista completa. */
   showProfileOverview?: boolean;
   profile?: string;
   focusedRequestId?: string;
+  openRequestOnMount?: boolean;
+  onRequestOpened?: () => void;
   onOpenQr?: () => void;
   onOpenOrders?: (status?: "ALL" | "OPEN" | "CLOSED") => void;
   onOpenValidations?: () => void;
+  onOpenSignatures?: () => void;
+  onRequestCancel?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>(fixedTab ?? "orders"),
+  const [tab, setTab] = useState<Tab>(fixedTab ?? initialTab),
     [items, setItems] = useState<Row[]>([]),
     [page, setPage] = useState(1),
     [total, setTotal] = useState(0);
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [status, setStatus] = useState<Status>(initialStatus),
+    [preValidationQueueOnly, setPreValidationQueueOnly] = useState(initialValidationQueueOnly),
+    [preValidationPendingTotal, setPreValidationPendingTotal] = useState<number | undefined>(undefined),
+    [highPriorityTotal, setHighPriorityTotal] = useState<number | undefined>(undefined),
     [completedTotal, setCompletedTotal] = useState(0),
+    [signaturePendingTotal, setSignaturePendingTotal] = useState(0),
     [browsingCompleted, setBrowsingCompleted] = useState(false),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
@@ -63,6 +82,15 @@ export function SharedWorkPanel({
     [detailLoading, setDetailLoading] = useState(false),
     [detailError, setDetailError] = useState("");
   const [decisionError, setDecisionError] = useState("");
+  const [technicalSpecialties, setTechnicalSpecialties] = useState<{ id: string; nome: string; area_nome: string }[]>([]);
+  const [selectedTechnicalSpecialty, setSelectedTechnicalSpecialty] = useState("");
+  const [technicalSpecialtiesLoading, setTechnicalSpecialtiesLoading] = useState(false);
+  const [technicalSpecialtiesError, setTechnicalSpecialtiesError] = useState("");
+  const [preValidationNote, setPreValidationNote] = useState("");
+  const [finalSignatureNote, setFinalSignatureNote] = useState("");
+  const [finalSignatureMeaning, setFinalSignatureMeaning] = useState("");
+  const [finalSignatureForm, setFinalSignatureForm] = useState(false);
+  const [finalSignatureDecision, setFinalSignatureDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [observing, setObserving] = useState(false),
     [area, setArea] = useState("QUALITY"),
     [note, setNote] = useState(""),
@@ -75,10 +103,17 @@ export function SharedWorkPanel({
   useEffect(() => {
     heading.current?.closest(".app-content")?.scrollTo({ top: 0 });
   }, []);
-  const canRequest = capabilities.includes("maintenance.shared.request"),
+  useEffect(() => {
+    if (!openRequestOnMount) return;
+    begin();
+    onRequestOpened?.();
+  }, [openRequestOnMount, onRequestOpened]);
+  const canRequest = permitsAction(capabilities, "POST", "/v1/shared/requests", "maintenance.shared.request"),
     canQuality = capabilities.includes("maintenance.shared.observe.quality"),
     canSafety = capabilities.includes("maintenance.shared.observe.safety"),
     canManageWorkOrders = capabilities.includes("maintenance.work-orders.manage");
+  // A API só marca a pendência para o assinante elegível; o perfil pode variar por sessão moldável.
+  const canReadDetail = canReadSharedDetail(capabilities, fixedTab ?? tab);
   const canDecideRequest = canManageWorkOrders && permitsAction(
     capabilities, "POST", "/v1/maintenance/work-orders/:workOrderId/release", "maintenance.work-orders.release",
   ) && permitsAction(
@@ -90,7 +125,7 @@ export function SharedWorkPanel({
       ? 'safety'
       : null;
   const isProduction = profile === 'PRODUCAO';
-  const usesProfileOverview = Boolean(showProfileOverview && !browsingCompleted && (qualitySafetyArea || isProduction) && tab === 'orders');
+  const usesProfileOverview = Boolean(showProfileOverview && !browsingCompleted && status !== 'SIGNATURES' && (qualitySafetyArea || isProduction) && tab === 'orders');
   useEffect(() => {
     if (browsingCompleted) {
       heading.current?.focus({ preventScroll: true });
@@ -98,16 +133,32 @@ export function SharedWorkPanel({
     }
   }, [browsingCompleted]);
   function browseQualityOrders(filter: "ALL" | "OPEN" | "CLOSED" = "ALL") {
-    if (filter !== 'CLOSED') {
-      onOpenOrders?.(filter);
-      return;
-    }
+    setTab('orders');
+    setPreValidationQueueOnly(false);
     setItems([]);
-    setTotal(completedTotal);
-    setLoading(true);
     setPage(1);
-    setStatus('COMPLETED');
-    setBrowsingCompleted(true);
+    setStatus(filter === 'CLOSED' ? 'COMPLETED' : filter);
+    setBrowsingCompleted(filter === 'CLOSED');
+    setTotal(filter === 'CLOSED' ? completedTotal : 0);
+    setLoading(true);
+  }
+  function openPreValidationQueue() {
+    setBrowsingCompleted(false);
+    setPreValidationQueueOnly(true);
+    setStatus('OPEN');
+    setPage(1);
+    setItems([]);
+    setTotal(0);
+    setTab('requests');
+  }
+  function openFinalSignatureQueue() {
+    setBrowsingCompleted(false);
+    setPreValidationQueueOnly(false);
+    setStatus('SIGNATURES');
+    setPage(1);
+    setItems([]);
+    setTotal(0);
+    setTab('orders');
   }
   const api: SharedApi = useCallback(
     async <T,>(
@@ -134,20 +185,82 @@ export function SharedWorkPanel({
     },
     [base, token],
   );
+  useEffect(() => {
+    if (!canDecideRequest) return;
+    const controller = new AbortController();
+    setTechnicalSpecialtiesLoading(true);
+    setTechnicalSpecialtiesError("");
+    void fetch(`${base}/v1/maintenance/technical-specialties`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).then(async (response) => {
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error?.message ?? "Não foi possível carregar as especialidades técnicas.");
+      const specialties = Array.isArray(result.data?.especialidades) ? result.data.especialidades : [];
+      setTechnicalSpecialties(specialties);
+      if (specialties.length === 1) setSelectedTechnicalSpecialty(String(specialties[0].nome));
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setTechnicalSpecialtiesError(cause instanceof Error ? cause.message : "Não foi possível carregar as especialidades técnicas.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setTechnicalSpecialtiesLoading(false);
+    });
+    return () => controller.abort();
+  }, [base, token, canDecideRequest]);
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       try {
-        const result = await api<{ itens: Row[]; total: number; total_concluidas?: number }>(
-          `/${tab}?${new URLSearchParams({ busca: query, pagina: String(page), situacao: status })}`,
+        const result = await api<{ itens: Row[]; total: number; total_concluidas?: number; total_assinaturas_pendentes?: number; total_prioridade_alta?: number }>(
+          `/${tab}?${new URLSearchParams({
+            busca: query,
+            pagina: String(page),
+            situacao: status,
+            ...(tab === 'requests' && preValidationQueueOnly && qualitySafetyArea
+              ? { validacao_pendente: qualitySafetyArea === 'quality' ? 'QUALITY' : 'SAFETY' }
+              : {}),
+          })}`,
           undefined,
           "GET",
           signal,
         );
+        let profileRequests: Row[] = [];
+        let pendingValidationTotal: number | undefined;
+        if (usesProfileOverview && qualitySafetyArea) {
+          const requests = await api<{
+            itens: Row[];
+            total: number;
+            total_validacoes_qualidade_pendentes?: number;
+            total_validacoes_seguranca_pendentes?: number;
+          }>(
+            `/requests?${new URLSearchParams({
+              busca: query,
+              pagina: '1',
+              situacao: 'OPEN',
+              validacao_pendente: qualitySafetyArea === 'quality' ? 'QUALITY' : 'SAFETY',
+            })}`,
+            undefined,
+            'GET',
+            signal,
+          );
+          const requestSummary = await api<{ total_prioridade_alta?: number }>(
+            `/requests?${new URLSearchParams({ busca: query, pagina: '1', situacao: 'OPEN' })}`,
+            undefined,
+            'GET',
+            signal,
+          );
+          pendingValidationTotal = requests.total;
+          if (tab === 'orders' && status === 'ALL') {
+            setHighPriorityTotal((result.total_prioridade_alta ?? 0) + (requestSummary.total_prioridade_alta ?? 0));
+          }
+          profileRequests = requests.itens.map((item) => ({ ...item, pre_os_request: true }));
+        }
         if (!signal?.aborted) {
-          setItems(result.itens);
-          setTotal(result.total);
+          setItems([...profileRequests, ...result.itens]);
+          setTotal(result.total + profileRequests.length);
+          setPreValidationPendingTotal(pendingValidationTotal);
           if (tab === 'orders' && status === 'ALL') setCompletedTotal(result.total_concluidas ?? 0);
+          if (tab === 'orders' && status === 'ALL') setSignaturePendingTotal(result.total_assinaturas_pendentes ?? 0);
+          if (tab === 'orders' && status !== 'ALL') setHighPriorityTotal(undefined);
           setError("");
         }
       } catch (cause) {
@@ -159,7 +272,7 @@ export function SharedWorkPanel({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [api, tab, page, query, status],
+    [api, tab, page, query, status, usesProfileOverview, qualitySafetyArea, preValidationQueueOnly],
   );
   useEffect(() => {
     if (form) return;
@@ -180,9 +293,14 @@ export function SharedWorkPanel({
     dialog.current?.close();
     setDetail(null);
     setObserving(false);
+    setFinalSignatureForm(false);
     setDetailError("");
   }
   const inspect = useCallback(async (row: Row, source: Tab) => {
+    if (!canReadSharedDetail(capabilities, source)) {
+      setDetailError("Seu perfil pode consultar a lista, mas não tem acesso aos detalhes deste item.");
+      return;
+    }
     detailAbort.current?.abort();
     const abort = new AbortController();
     detailAbort.current = abort;
@@ -209,10 +327,10 @@ export function SharedWorkPanel({
     } finally {
       if (!abort.signal.aborted) setDetailLoading(false);
     }
-  }, [api]);
+  }, [api, capabilities]);
   useEffect(() => {
-    if (focusedRequestId) void inspect({ id: focusedRequestId }, "requests");
-  }, [focusedRequestId, inspect]);
+    if (focusedRequestId && canReadSharedDetail(capabilities, "requests")) void inspect({ id: focusedRequestId }, "requests");
+  }, [focusedRequestId, inspect, capabilities]);
   function begin(row?: Row) {
     close();
     setInitial(row);
@@ -243,17 +361,76 @@ export function SharedWorkPanel({
       setSaving(false);
     }
   }
+  async function decideFinalSignature(decision: "APPROVE" | "REJECT") {
+    if (!detail || detail.tab !== "orders" || !detail.row.assinatura_final_pendente) return;
+    const validation = detail.row.validacao as Record<string, unknown> | null | undefined;
+    const demandId = String(detail.row.demanda_tecnica_id ?? validation?.id ?? "");
+    if (!demandId) {
+      setDetailError("A OS não possui uma demanda de validação vinculada.");
+      return;
+    }
+    setSaving(true);
+    setDetailError("");
+    try {
+      const endpoint = decision === "APPROVE"
+        ? `/v1/workflow/technical-demands/${demandId}/sign`
+        : `/v1/workflow/technical-demands/${demandId}/request-changes`;
+      const body = decision === "APPROVE"
+        ? { declaracao: finalSignatureNote.trim(), significado: finalSignatureMeaning.trim() }
+        : { motivo: finalSignatureNote.trim() };
+      const response = await fetch(`${base}${endpoint}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw Error(result.error?.message ?? "Não foi possível registrar a validação final.");
+      const refreshed = await api<Row>(`/orders/${detail.row.id}`, undefined, "GET");
+      setDetail({ row: { ...detail.row, ...refreshed }, tab: "orders" });
+      setFinalSignatureForm(false);
+      setFinalSignatureNote("");
+      setFinalSignatureMeaning("");
+      setNotice(decision === "APPROVE" ? "Assinatura final registrada." : "OS devolvida ao PCM com a justificativa registrada.");
+      setRevision((value) => value + 1);
+    } catch (cause) {
+      setDetailError(cause instanceof Error ? cause.message : "Não foi possível registrar a validação final.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function submitPreOrderValidation(decision: "APPROVE" | "REJECT") {
+    if (!detail || detail.tab !== "requests") return;
+    const request = detail.row;
+    setSaving(true);
+    setDecisionError("");
+    try {
+      await api(`/requests/${request.id}/validation`, {
+        decisao: decision,
+        observacao: preValidationNote.trim(),
+      });
+      const refreshed = await api<Row>(`/requests/${request.id}`, undefined, "GET");
+      setDetail({ row: { ...request, ...refreshed }, tab: "requests" });
+      setPreValidationNote("");
+      setNotice(decision === "APPROVE" ? "Validação registrada." : "Solicitação recusada e devolvida ao solicitante.");
+      setRevision((value) => value + 1);
+    } catch (cause) {
+      setDecisionError(cause instanceof Error ? cause.message : "Não foi possível registrar a validação.");
+    } finally {
+      setSaving(false);
+    }
+  }
   async function confirmPcmDecision(decision: "RELEASE" | "VERIFY") {
     if (!detail || detail.tab !== "requests") return;
+    if (!selectedTechnicalSpecialty) {
+      setDecisionError("Selecione a especialidade técnica que corresponde ao serviço antes de liberar a OS.");
+      return;
+    }
     const request = detail.row;
     const requestedType = String(request.tipo ?? "CORRECTIVE").toUpperCase();
     const workType = ["CORRECTIVE", "PREVENTIVE", "LUBRICATION", "IMPROVEMENT"].includes(requestedType)
       ? requestedType
       : "CORRECTIVE";
-    const requestedPriority = String(request.prioridade ?? "MEDIUM").toUpperCase();
-    const priority = ["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(requestedPriority)
-      ? requestedPriority
-      : "MEDIUM";
+    const priority = normalizeWorkPriority(request.prioridade);
     setSaving(true);
     setDecisionError("");
     try {
@@ -281,6 +458,7 @@ export function SharedWorkPanel({
             justificativa_validacao: "Mantidas as validações finais indicadas pelo solicitante.",
             validacao_qualidade: request.qualidade === true,
             validacao_seguranca: request.seguranca === true,
+            especialidade: selectedTechnicalSpecialty,
           },
         }),
       });
@@ -314,6 +492,14 @@ export function SharedWorkPanel({
   const observed = Array.isArray(row?.acompanhamentos)
     ? (row.acompanhamentos as Record<string, unknown>[])
     : [];
+  const validation = row?.validacao && typeof row.validacao === 'object'
+    ? row.validacao as Record<string, unknown>
+    : {};
+  const recordedSignatures = Array.isArray(row?.assinaturas)
+    ? row.assinaturas as Record<string, unknown>[]
+    : Array.isArray(validation.assinaturas)
+      ? validation.assinaturas as Record<string, unknown>[]
+      : [];
   return (
     <section
       className={`shared-work${embedded ? " shared-work--embedded" : ""}`}
@@ -326,7 +512,16 @@ export function SharedWorkPanel({
           </h1>
           {!embedded ? <p>Consulte os trabalhos e pedidos da sua unidade.</p> : null}
         </div>
-        {browsingCompleted ? (
+        {fixedTab === 'orders' && qualitySafetyArea && (tab === 'requests' || status === 'SIGNATURES') ? (
+          <button type="button" onClick={() => {
+            setTab('orders');
+            setStatus('ALL');
+            setPreValidationQueueOnly(false);
+            setPage(1);
+            setItems([]);
+            setTotal(0);
+          }}>Voltar ao painel</button>
+        ) : browsingCompleted ? (
           <button type="button" onClick={() => {
             setItems([]);
             setLoading(true);
@@ -352,7 +547,8 @@ export function SharedWorkPanel({
           initial={initial}
           onCancel={() => {
             setForm(false);
-            heading.current?.focus();
+           if (profile === 'QUALIDADE' && onRequestCancel) onRequestCancel();
+           else heading.current?.focus();
           }}
           onSent={(id) => {
             setForm(false);
@@ -375,15 +571,20 @@ export function SharedWorkPanel({
           {usesProfileOverview && qualitySafetyArea ? <QualitySafetyOverview
             area={qualitySafetyArea}
             items={items}
-            completedTotal={qualitySafetyArea === 'quality' ? completedTotal : undefined}
+            pendingValidationTotal={preValidationPendingTotal}
+          completedTotal={completedTotal}
+            signaturePendingTotal={signaturePendingTotal}
+            highPriorityTotal={highPriorityTotal}
             loading={loading}
             canRequest={canRequest}
             onRequest={() => begin()}
             onRefresh={() => void load()}
-            onOpen={(item) => void inspect(item, 'orders')}
+            onOpen={(item) => void inspect(item, item.pre_os_request === true ? 'requests' : 'orders')}
+            canOpenDetails={canReadSharedDetail(capabilities, 'orders') || canReadSharedDetail(capabilities, 'requests')}
             onOpenQr={onOpenQr}
-            onOpenValidations={onOpenValidations}
-            onBrowseOrders={qualitySafetyArea === 'quality' ? browseQualityOrders : onOpenOrders}
+            onOpenValidations={onOpenValidations ?? openPreValidationQueue}
+            onOpenSignatures={onOpenSignatures ?? openFinalSignatureQueue}
+            onBrowseOrders={browseQualityOrders}
           /> : null}
           {usesProfileOverview && isProduction ? <ProductionOverview
             items={items}
@@ -392,6 +593,7 @@ export function SharedWorkPanel({
             onRequest={() => begin()}
             onRefresh={() => void load()}
             onOpen={(item) => void inspect(item, 'orders')}
+            canOpenDetails={canReadSharedDetail(capabilities, 'orders')}
             onOpenQr={onOpenQr}
           /> : null}
           {!usesProfileOverview && !fixedTab && !browsingCompleted ? <nav aria-label="Visões do acompanhamento">
@@ -407,8 +609,10 @@ export function SharedWorkPanel({
                 aria-pressed={tab === value}
                 onClick={() => {
                   setTab(value);
+                  setPreValidationQueueOnly(false);
                   setPage(1);
                   setItems([]);
+                  setStatus(value === 'orders' ? 'ALL' : 'OPEN');
                   // Evita exibir por alguns instantes o total da aba anterior.
                   setTotal(0);
                 }}
@@ -438,13 +642,14 @@ export function SharedWorkPanel({
               <select
                 value={status}
                 onChange={(event) => {
-                  setStatus(event.target.value as "ALL" | "OPEN" | "CLOSED");
+                  setStatus(event.target.value as Status);
                   setPage(1);
                 }}
               >
                 <option value="ALL">Todas, incluindo concluídas</option>
                 <option value="OPEN">Em aberto</option>
                 <option value="CLOSED">Concluídas ou encerradas</option>
+                {tab === 'orders' && qualitySafetyArea ? <option value="SIGNATURES">Assinaturas pendentes</option> : null}
               </select>
             </label> : null}
             <button>Buscar</button>
@@ -472,6 +677,7 @@ export function SharedWorkPanel({
                 type="button"
                 className="shared-work__row"
                 onClick={() => void inspect(item, tab)}
+                disabled={!canReadDetail}
                 aria-label={`Abrir ${item.codigo ?? "solicitação"}: ${item.titulo}`}
               >
                 <span>
@@ -631,28 +837,75 @@ export function SharedWorkPanel({
                       .filter(Boolean)
                       .join(" + ") || "Não indicada"}
                   </p>
+                  {Array.isArray(row.validacoes_pre_os) && row.validacoes_pre_os.length ? (
+                    <section className="shared-work__pre-validations" aria-label="Decisões pré-OS">
+                      <h3>Validações antes da OS</h3>
+                      {(row.validacoes_pre_os as Record<string, unknown>[]).map((validation) => (
+                        <p key={`${String(validation.area)}-${String(validation.decidida_em)}`}>
+                          <strong>{validation.area === "QUALITY" ? "Qualidade" : "Segurança"}: {validation.decisao === "APPROVED" ? "Validada" : "Recusada"}</strong>
+                          {" · "}{text(validation.nome)} · {date(validation.decidida_em)}
+                          {validation.observacao ? <><br />{text(validation.observacao)}</> : null}
+                        </p>
+                      ))}
+                    </section>
+                  ) : null}
                   <p>Pedido: {row.id}</p>
                   {row.os_codigo ? <p>OS vinculada: <strong>{text(row.os_codigo)}</strong> · {labels[String(row.os_status)] ?? text(row.os_status)}</p> : null}
                   {decisionError ? <p role="alert" className="shared-work__error">{decisionError}</p> : null}
+                  {detail?.tab === "requests" && !row.minha && !row.os_codigo && row.devolvida !== true &&
+                    !["CANCELLED", "CLOSED", "RESOLVED", "CHANGES_REQUESTED"].includes(String(row.status)) &&
+                    ((qualitySafetyArea === "quality" && row.qualidade === true) ||
+                      (qualitySafetyArea === "safety" && row.seguranca === true)) ? (() => {
+                        const areaCode = qualitySafetyArea === "quality" ? "QUALITY" : "SAFETY";
+                        const validation = (Array.isArray(row.validacoes_pre_os) ? row.validacoes_pre_os as Record<string, unknown>[] : [])
+                          .find((item) => item.area === areaCode);
+                        return validation ? null : (
+                          <section className="shared-work__pre-validation-action" aria-label={`Validação pré-OS de ${areaCode === "QUALITY" ? "Qualidade" : "Segurança"}`}>
+                            <label>
+                              Parecer da área
+                              <textarea value={preValidationNote} maxLength={4000} minLength={3} required
+                                onChange={(event) => setPreValidationNote(event.target.value)}
+                                placeholder="Registre a análise que fundamenta sua decisão." />
+                            </label>
+                            <div className="shared-work__decision">
+                              <button className="shared-work__approve" type="button" disabled={saving || preValidationNote.trim().length < 3}
+                                onClick={() => void submitPreOrderValidation("APPROVE")}>Validar solicitação</button>
+                              <button type="button" disabled={saving || preValidationNote.trim().length < 3}
+                                onClick={() => void submitPreOrderValidation("REJECT")}>Recusar solicitação</button>
+                            </div>
+                          </section>
+                        );
+                      })() : null}
                   {canDecideRequest &&
                   (!row.os_codigo || ["DRAFT", "APPROVED"].includes(String(row.os_status))) &&
                   row.devolvida !== true &&
                   !["CANCELLED", "CLOSED"].includes(String(row.status)) ? (
-                    <div className="shared-work__decision" role="group" aria-label="Decisão do PCM">
-                      <button
-                        className="shared-work__approve"
-                        type="button"
-                        disabled={saving}
-                        onClick={() => void confirmPcmDecision("RELEASE")}
-                      >
-                        {saving ? "Confirmando decisão…" : row.os_codigo ? "Liberar OS vinculada" : "Criar e liberar OS"}
-                      </button>
-                      {!row.os_codigo ? (
-                        <button type="button" disabled={saving} onClick={() => void confirmPcmDecision("VERIFY")}>
-                          Reavaliar
+                    <>
+                      <label className="shared-work__specialty">
+                        Especialidade técnica da execução
+                        <select value={selectedTechnicalSpecialty} onChange={(event) => setSelectedTechnicalSpecialty(event.target.value)} disabled={saving || technicalSpecialtiesLoading} required>
+                          <option value="">{technicalSpecialtiesLoading ? "Carregando especialidades…" : "Selecione a especialidade adequada"}</option>
+                          {technicalSpecialties.map((specialty) => <option key={specialty.id} value={specialty.nome}>{specialty.area_nome} · {specialty.nome}</option>)}
+                        </select>
+                        <small>A OS será direcionada a técnicos com esta especialidade e escopo no setor do ativo.</small>
+                        {technicalSpecialtiesError ? <span role="alert">{technicalSpecialtiesError}</span> : null}
+                      </label>
+                      <div className="shared-work__decision" role="group" aria-label="Decisão do PCM">
+                        <button
+                          className="shared-work__approve"
+                          type="button"
+                          disabled={saving || technicalSpecialtiesLoading || !selectedTechnicalSpecialty}
+                          onClick={() => void confirmPcmDecision("RELEASE")}
+                        >
+                          {saving ? "Confirmando decisão…" : row.os_codigo ? "Liberar OS vinculada" : "Criar e liberar OS"}
                         </button>
-                      ) : null}
-                    </div>
+                        {!row.os_codigo ? (
+                          <button type="button" disabled={saving || technicalSpecialtiesLoading || !selectedTechnicalSpecialty} onClick={() => void confirmPcmDecision("VERIFY")}>
+                            Reavaliar
+                          </button>
+                        ) : null}
+                      </div>
+                    </>
                   ) : null}
                   {row.devolvida === true &&
                   row.minha === true &&
@@ -676,6 +929,9 @@ export function SharedWorkPanel({
                         : "sem acompanhamento registrado"}
                     </p>
                   ))}
+                  <h3>Roteiro e plano da OS</h3>
+                  <p>Roteiro: {text(row.checklist_nome ?? row.roteiro_nome ?? row.checklist_codigo ?? (Array.isArray(row.checklist_itens) && row.checklist_itens.length ? "Roteiro congelado" : "Sem roteiro vinculado"))}{Array.isArray(row.checklist_itens) && row.checklist_itens.length ? ` · ${row.checklist_itens.length} etapa(s) congelada(s)` : ""}</p>
+                  <p>Plano: {text(row.plano_nome ?? row.plano_codigo ?? "OS sem plano associado")}</p>
                   {observed.map((ob, i) => (
                     <p key={i}>
                       <strong>
@@ -688,22 +944,49 @@ export function SharedWorkPanel({
                   ))}
                   <h3>Validações finais</h3>
                   <p>
-                    {row.assinaturas_exigidas
-                      ? `${text(row.assinaturas_realizadas)} de ${text(row.assinaturas_exigidas)} assinaturas · ${text(row.politica_assinatura).replaceAll("_", " ")}`
+                    {Number(row.assinaturas_exigidas ?? validation.assinaturas_exigidas ?? 0) > 0
+                      ? `${text(row.assinaturas_realizadas ?? validation.assinaturas_realizadas)} de ${text(row.assinaturas_exigidas ?? validation.assinaturas_exigidas)} assinaturas · ${text(row.politica_assinatura ?? validation.politica_assinatura)}`
                       : "Sem validação final exigida para esta OS."}
                   </p>
-                  {Array.isArray(row.assinaturas)
-                    ? row.assinaturas.map(
+                  {recordedSignatures.length
+                    ? recordedSignatures.map(
                         (signature: Record<string, unknown>, i: number) => (
                           <p key={i}>
-                            {text(signature.nome)} · {text(signature.perfil)} ·{" "}
-                            {date(signature.data)}
+                            {text(signature.nome ?? signature.usuario)} · {text(signature.perfil ?? signature.area)} ·{" "}
+                            {date(signature.data ?? signature.assinada_em)}
                             <br />
                             {text(signature.significado)}
                           </p>
                         ),
                       )
                     : null}
+                  {Array.isArray(row.auditoria) && row.auditoria.length ? <section className="shared-work__audit shared-work__pre-validations" aria-label="Auditoria da ordem de serviço">
+                    <h3>Auditoria da OS</h3>
+                    {(row.auditoria as Record<string, unknown>[]).map((event, index) => <p key={index}>
+                      <strong>{text(event.acao)}</strong>
+                      {' · '}{text(event.usuario)} · {text(event.perfil)} · {date(event.ocorreu_em)}
+                    </p>)}
+                  </section> : null}
+                  {row.assinatura_final_pendente === true ? (
+                    <section className="shared-work__final-signature" aria-label="Validação final da ordem de serviço">
+                      <h3>Validação final da sua área</h3>
+                      <p>A execução foi concluída. Assine a OS para encerrar ou devolva ao PCM com uma justificativa.</p>
+                      {!finalSignatureForm ? <div className="shared-work__actions">
+                        <button type="button" disabled={saving} onClick={() => { setFinalSignatureDecision("APPROVE"); setFinalSignatureForm(true); setFinalSignatureNote(""); setFinalSignatureMeaning("Validação final da execução da ordem de serviço."); }}>Assinar OS</button>
+                        <button type="button" disabled={saving} onClick={() => { setFinalSignatureDecision("REJECT"); setFinalSignatureForm(true); setFinalSignatureNote(""); setFinalSignatureMeaning(""); }}>Recusar e devolver ao PCM</button>
+                      </div> : <form className="shared-work__form" onSubmit={(event) => { event.preventDefault(); void decideFinalSignature(finalSignatureDecision); }}>
+                        <label>
+                          {finalSignatureDecision === "APPROVE" ? "Declaração da validação" : "Motivo da devolução"}
+                          <textarea required minLength={10} maxLength={4000} value={finalSignatureNote} disabled={saving} onChange={(event) => setFinalSignatureNote(event.target.value)} />
+                        </label>
+                        {finalSignatureDecision === "APPROVE" ? <label>Significado da assinatura<input required minLength={3} maxLength={240} value={finalSignatureMeaning} disabled={saving} onChange={(event) => setFinalSignatureMeaning(event.target.value)} /></label> : null}
+                        <div className="shared-work__actions">
+                          <button type="submit" disabled={saving || finalSignatureNote.trim().length < 10 || (finalSignatureDecision === "APPROVE" && finalSignatureMeaning.trim().length < 3)}>{saving ? "Registrando…" : finalSignatureDecision === "APPROVE" ? "Confirmar assinatura" : "Confirmar devolução"}</button>
+                          <button type="button" disabled={saving} onClick={() => { setFinalSignatureForm(false); setFinalSignatureNote(""); setFinalSignatureMeaning(""); }}>Cancelar</button>
+                        </div>
+                      </form>}
+                    </section>
+                  ) : null}
                   <h3>Histórico de execução</h3>
                   {Array.isArray(row.execucoes) && row.execucoes.length ? (
                     row.execucoes.map(

@@ -62,6 +62,11 @@
   background: #eaf4fc;
   color: #184c71;
 }
+html[data-vorqix-theme='dark'] .shared-work .shared-work__status {
+  border: 1px solid var(--vqx-border, #3b586b);
+  background: var(--vqx-surface-variant, #20394a);
+  color: var(--vqx-text, #edf4fa);
+}
 .shared-work__dialog {
   width: min(850px, calc(100vw - 24px));
   max-width: none;
@@ -118,18 +123,24 @@
   white-space: normal;
 }
 .shared-work__scanner {
-  border: 1px solid #bad0e1;
+  border: 1px solid var(--line, #bad0e1);
   border-radius: 12px;
   padding: 16px;
+  background: var(--surface, #fff);
+  color: var(--text, #18314f);
 }
 .shared-work__scanner video {
   display: block;
   width: 100%;
   max-height: 360px;
-  background: #102234;
+  background: var(--surface-soft, #e9eff4);
   border-radius: 10px;
   object-fit: cover;
 }
+.shared-work__scanner-warning { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; padding:10px 12px; border:1px solid #a65c00; border-radius:10px; background:#fff4dc; color:#573100; }
+.shared-work__scanner-warning p { margin:0; color:inherit; }
+.shared-work__scanner-retry { min-height:40px; padding:0 14px; border:1px solid currentColor; border-radius:9px; background:transparent; color:inherit; font-weight:800; cursor:pointer; }
+html[data-vorqix-theme='dark'] .shared-work__scanner-warning { border-color:#c48a31; background:#342914; color:#ffe4aa; }
 .shared-work__actions {
   display: flex;
   gap: 12px;
@@ -364,6 +375,33 @@ html body .app-shell--manager:has(.shared-work) > .app-content {
   color: #175d3e;
   padding: 14px;
   border-radius: 8px;
+}
+.shared-work__pre-validations,
+.shared-work__pre-validation-action {
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid #c8d9e8;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pcm-shared-panel, #fff) 92%, #dbeaf4);
+}
+.shared-work__pre-validations h3,
+.shared-work__pre-validation-action label {
+  margin-top: 0;
+  font-weight: 700;
+}
+.shared-work__pre-validation-action label {
+  display: grid;
+  gap: 8px;
+}
+.shared-work__pre-validation-action textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px 12px;
+  border: 1px solid #b8cbda;
+  border-radius: 8px;
+  background: var(--pcm-shared-panel, #fff);
+  color: inherit;
+  resize: vertical;
 }
 .shared-work__search label {
   flex: 1;

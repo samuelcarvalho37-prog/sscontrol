@@ -7,6 +7,7 @@ export interface PcmOccurrenceAssetContext {
   assetTag: string
   assetName: string
   occurrenceType: string
+  priority: string
 }
 
 type OccurrenceLoader = (occurrenceId: string) => Promise<GestorOccurrence>
@@ -44,6 +45,17 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function canonicalPriority(value: unknown): string {
+  const normalized = text(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+  if (['CRITICAL', 'CRITICA', 'CRITICO'].includes(normalized)) return 'CRITICAL'
+  if (['HIGH', 'ALTA', 'ALTO'].includes(normalized)) return 'HIGH'
+  if (['LOW', 'BAIXA', 'BAIXO'].includes(normalized)) return 'LOW'
+  return 'MEDIUM'
+}
+
 export function canonicalOccurrenceAsset(
   occurrence: GestorOccurrence,
 ): PcmOccurrenceAssetContext | null {
@@ -56,6 +68,7 @@ export function canonicalOccurrenceAsset(
     assetTag: text(occurrence.ativo_tag),
     assetName: text(occurrence.ativo_nome),
     occurrenceType: text(occurrence.tipo),
+    priority: canonicalPriority(occurrence.severidade ?? occurrence.prioridade),
   }
 }
 

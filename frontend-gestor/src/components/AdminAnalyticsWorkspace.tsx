@@ -6,6 +6,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import type { AdminEntityRecord } from '../types/catalog'
 import type { GestorTechnicalKpis } from '../types/gestor'
 import { AssetIcon, CheckIcon, ShieldIcon, StopIcon } from './Icons'
+import { plural } from '../../../frontend/src/services/ui/plural'
 
 interface AdminAnalyticsWorkspaceProps {
   onSessionExpired: () => void
@@ -186,8 +187,8 @@ export function AdminAnalyticsWorkspace({ onSessionExpired }: AdminAnalyticsWork
       </section>
 
       <section className="admin-analytics-kpis">
-        <article><StopIcon /><span><small>MTTR · tempo médio de reparo</small><strong>{duration(kpis.mttr_segundos)}</strong><i>{kpis.falhas_nao_planejadas} falha(s) não planejada(s)</i></span></article>
-        <article><AssetIcon /><span><small>MTBF · tempo entre falhas</small><strong>{duration(kpis.mtbf_segundos)}</strong><i>{kpis.ativos_considerados} ativo(s) considerados</i></span></article>
+        <article><StopIcon /><span><small>MTTR · tempo médio de reparo</small><strong>{duration(kpis.mttr_segundos)}</strong><i>{kpis.falhas_nao_planejadas} {plural(kpis.falhas_nao_planejadas, 'falha não planejada', 'falhas não planejadas')}</i></span></article>
+        <article><AssetIcon /><span><small>MTBF · tempo entre falhas</small><strong>{duration(kpis.mtbf_segundos)}</strong><i>{kpis.ativos_considerados} {plural(kpis.ativos_considerados, 'ativo considerado', 'ativos considerados')}</i></span></article>
         <article><ShieldIcon /><span><small>Lead time de OS</small><strong>{duration(kpis.lead_time_os_segundos)}</strong><i>abertura até finalização</i></span></article>
         <article><CheckIcon /><span><small>Lead time técnico</small><strong>{duration(kpis.lead_time_demanda_segundos)}</strong><i>envio até decisão</i></span></article>
       </section>
@@ -204,7 +205,7 @@ export function AdminAnalyticsWorkspace({ onSessionExpired }: AdminAnalyticsWork
         </section>
 
         <section className="admin-analytics-oee admin-analytics-reliability">
-          <header><span className="eyebrow">CONFIABILIDADE</span><h2>Comportamento da manutenção</h2><strong>{kpis.falhas_nao_planejadas} falha(s)</strong><small>Somente dados técnicos registrados no período</small></header>
+          <header><span className="eyebrow">CONFIABILIDADE</span><h2>Comportamento da manutenção</h2><strong>{kpis.falhas_nao_planejadas} {plural(kpis.falhas_nao_planejadas, 'falha', 'falhas')}</strong><small>Somente dados técnicos registrados no período</small></header>
           <div>
             <article><span>Tempo em operação</span><b>{duration(kpis.tempo_operacao_segundos)}</b></article>
             <article><span>Tempo em parada</span><b>{duration(kpis.tempo_parada_segundos)}</b></article>

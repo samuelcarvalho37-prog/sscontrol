@@ -51,6 +51,10 @@ export function SharedRequestForm({
     [preparing, setPreparing] = useState(false),
     [scanner, setScanner] = useState(false),
     [qrNotice, setQrNotice] = useState("");
+  useEffect(() => {
+    if (answers.impacto_qualidade) setQuality(true);
+    if (answers.risco_seguranca) setSafety(true);
+  }, [answers.impacto_qualidade, answers.risco_seguranca]);
   const [related, setRelated] = useState<{
       requests: SharedRow[];
       orders: SharedRow[];

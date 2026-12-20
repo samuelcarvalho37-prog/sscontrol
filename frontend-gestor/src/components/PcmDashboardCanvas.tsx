@@ -445,7 +445,6 @@ function createExecutiveLayout(widgets: PcmCanvasWidget[], theme: 'light' | 'ice
   return source
 }
 const storageKey = 'vorqix.pcm.dashboard-canvas.v4'
-const dashboardThemeStorageKey = 'vorqix.pcm.dashboard-theme.v1'
 const previousStorageKeys = ['vorqix.pcm.dashboard-canvas.v3', 'vorqix.pcm.dashboard-canvas.v2']
 const namedLayoutsStorageKey = 'vorqix.pcm.dashboard-canvas.presets.v1'
 const selectedLayoutStorageKey = 'vorqix.pcm.dashboard-canvas.selected-layout.v1'
@@ -481,6 +480,7 @@ function withOpacity(color: string, opacity: number): string {
 }
 
 function readSavedLayouts(): SavedCanvasLayout[] {
+  return []
   try {
     const parsed = JSON.parse(window.localStorage.getItem(namedLayoutsStorageKey) ?? '[]') as unknown
     if (!Array.isArray(parsed)) return []
@@ -501,6 +501,7 @@ function readSavedLayouts(): SavedCanvasLayout[] {
 }
 
 function readSelectedLayoutId(): string {
+  return ''
   try {
     return window.localStorage.getItem(selectedLayoutStorageKey) ?? ''
   } catch {
@@ -629,6 +630,7 @@ function createDefaultLayout(widgets: PcmCanvasWidget[]): CanvasLayout {
 }
 
 function readInitialLayout(widgets: PcmCanvasWidget[]): CanvasLayout {
+  return createDefaultLayout(widgets)
   const selectedId = readSelectedLayoutId()
   if (selectedId === professionalLayoutId) return createProfessionalLayout()
   if (!window.localStorage.getItem(storageKey) && !selectedId) return createProfessionalLayout()
@@ -637,6 +639,7 @@ function readInitialLayout(widgets: PcmCanvasWidget[]): CanvasLayout {
 }
 
 function readInitialSelectedLayoutId(widgets: PcmCanvasWidget[], savedLayouts: SavedCanvasLayout[]): string {
+  return professionalLayoutId
   const storedId = readSelectedLayoutId()
   if (storedId === professionalLayoutId || storedId in executiveThemes || storedId === 'preset-blank' || storedId === 'preset-reliability' || savedLayouts.some(item => item.id === storedId)) return storedId
   if (storedId === 'preset-compact' || storedId === 'preset-operations') return professionalLayoutId
@@ -646,6 +649,7 @@ function readInitialSelectedLayoutId(widgets: PcmCanvasWidget[], savedLayouts: S
 
 function readLayout(widgets: PcmCanvasWidget[]): CanvasLayout {
   const defaults = createDefaultLayout(widgets)
+  return defaults
   try {
     const raw = window.localStorage.getItem(storageKey) ?? previousStorageKeys.map(key => window.localStorage.getItem(key)).find(Boolean)
     const parsed = JSON.parse(raw ?? 'null') as (Omit<Partial<CanvasLayout>, 'version'> & { version?: number }) | null
@@ -870,12 +874,12 @@ function nextMode(mode: PcmCanvasMode, modes: PcmCanvasWidget['modes']) {
 }
 
 export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segmentFilters = [], helpContent, toolbarContent, onOpenHistory, onPrintCanvas }: { categories: PcmCanvasCategory[]; widgets: PcmCanvasWidget[]; segmentFilters?: PcmCanvasSegmentFilter[]; helpContent?: ReactNode; toolbarContent?: ReactNode; onOpenHistory?: () => void; onPrintCanvas?: (board: HTMLElement, filters: string[]) => void }) {
-  const [duplicateIds, setDuplicateIds] = useState<string[]>(() => { try { const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? "null"); return Object.keys(saved?.placements ?? {}).filter(id => id.includes("::copy::")) } catch { return [] } })
+  const [duplicateIds, setDuplicateIds] = useState<string[]>([])
   const widgets = useMemo(() => [...sourceWidgets, ...duplicateIds.flatMap(id => { const source = sourceWidgets.find(widget => widget.id === id.split("::copy::")[0]); return source ? [{ ...source, id }] : [] })], [sourceWidgets, duplicateIds])
   const [layout, setLayout] = useState(() => readInitialLayout(widgets))
   const [savedLayout, setSavedLayout] = useState(() => readInitialLayout(widgets))
-  const [savedLayouts, setSavedLayouts] = useState<SavedCanvasLayout[]>(() => readSavedLayouts())
-  const [selectedLayoutId, setSelectedLayoutId] = useState(() => readInitialSelectedLayoutId(widgets, readSavedLayouts()))
+  const [savedLayouts, setSavedLayouts] = useState<SavedCanvasLayout[]>([])
+  const [selectedLayoutId, setSelectedLayoutId] = useState(professionalLayoutId)
   const [layoutName, setLayoutName] = useState('')
   const [savingNamedLayout, setSavingNamedLayout] = useState(false)
   const layoutImportRef = useRef<HTMLInputElement>(null)
@@ -903,14 +907,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renamingGroupLabel, setRenamingGroupLabel] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
-  const [dashboardTheme, setDashboardTheme] = useState<'light' | 'ice' | 'dark'>(() => {
-    try {
-      const saved = window.localStorage.getItem(dashboardThemeStorageKey)
-      return saved === 'light' || saved === 'ice' || saved === 'dark' ? saved : 'dark'
-    } catch {
-      return 'dark'
-    }
-  })
+  const [dashboardTheme, setDashboardTheme] = useState<'light' | 'ice' | 'dark'>(() => document.documentElement.dataset.vorqixTheme === 'dark' ? 'dark' : 'light')
   const [paletteWidgetId, setPaletteWidgetId] = useState<string | null>(null)
   const [movingActionWidgetId, setMovingActionWidgetId] = useState<string | null>(null)
   const [actionGroupPrompt, setActionGroupPrompt] = useState<{ sourceId: string; targetId: string; left: number; top: number } | null>(null)
@@ -920,30 +917,11 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   const [libraryChoice, setLibraryChoice] = useState<CanvasLibraryStyle | null>(null)
   const libraryEditorRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { if (editingLibraryStyle) libraryEditorRef.current?.scrollIntoView({ block: 'nearest' }) }, [editingLibraryStyle?.id])
-  const [savedStyleProperties, setSavedStyleProperties] = useState<Record<string, CanvasLibraryStyle>>(() => {
-    try { const value = JSON.parse(window.localStorage.getItem('vorqix.pcm.library-styles.v1') ?? '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {} } catch { return {} }
-  })
-  const [panelAppearance, setPanelAppearance] = useState(() => {
-    const defaults = { background: 'transparent', border: '#cbd8e3', width: 0 }
-    try {
-      const saved = JSON.parse(window.localStorage.getItem('vorqix.pcm.panel-appearance.v1') ?? 'null')
-      return saved && (saved.background === 'transparent' || isHexColor(saved.background)) && isHexColor(saved.border) && Number.isInteger(saved.width) && saved.width >= 0 && saved.width <= 6 ? { background: String(saved.background), border: String(saved.border), width: Number(saved.width) } : defaults
-    } catch { return defaults }
-  })
-  const [areaBackground, setAreaBackground] = useState(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem('vorqix.pcm.panel-appearance.v1') ?? 'null'); return isHexColor(saved?.areaBackground) ? String(saved.areaBackground) : '' } catch { return '' }
-  })
-  const [toolbarHidden, setToolbarHidden] = useState<string[]>(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem('vorqix.pcm.panel-appearance.v1') ?? 'null')?.toolbarHidden; return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string' && toolbarFeatures.some(feature => feature.id === id)) : [] } catch { return [] }
-  })
-  const [panelOptions, setPanelOptions] = useState(() => {
-    const defaults = { text: '', noticeBackground: '', noticeText: '', showNotices: true, showUpdated: true, showGroupTitles: true }
-    try {
-      const saved = JSON.parse(window.localStorage.getItem('vorqix.pcm.panel-appearance.v1') ?? 'null')?.options
-      if (!saved || typeof saved !== 'object') return defaults
-      return { text: isHexColor(saved.text) ? String(saved.text) : '', noticeBackground: isHexColor(saved.noticeBackground) ? String(saved.noticeBackground) : '', noticeText: isHexColor(saved.noticeText) ? String(saved.noticeText) : '', showNotices: saved.showNotices !== false, showUpdated: saved.showUpdated !== false, showGroupTitles: saved.showGroupTitles !== false }
-    } catch { return defaults }
-  })
+  const [savedStyleProperties, setSavedStyleProperties] = useState<Record<string, CanvasLibraryStyle>>({})
+  const [panelAppearance, setPanelAppearance] = useState({ background: 'transparent', border: '#cbd8e3', width: 0 })
+  const [areaBackground, setAreaBackground] = useState('')
+  const [toolbarHidden, setToolbarHidden] = useState<string[]>([])
+  const [panelOptions, setPanelOptions] = useState({ text: '', noticeBackground: '', noticeText: '', showNotices: true, showUpdated: true, showGroupTitles: true })
   useEffect(() => {
     const dashboard = boardRef.current?.closest<HTMLElement>('.pcm-dashboard')
     if (!dashboard) return
@@ -959,9 +937,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
     dashboard.dataset.hideGroupTitles = String(!panelOptions.showGroupTitles)
     return () => { surfaces.forEach((element, index) => { element.style.background = previous[index] }); ['--pcm-area-text','--pcm-notice-background','--pcm-notice-text'].forEach(key => dashboard.style.removeProperty(key)); delete dashboard.dataset.hideNotices; delete dashboard.dataset.hideUpdated; delete dashboard.dataset.hideGroupTitles }
   }, [areaBackground, panelOptions, dashboardTheme])
-  const [panelShadow, setPanelShadow] = useState(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem('vorqix.pcm.panel-appearance.v1') ?? 'null'); return typeof saved?.shadow === 'number' && Number.isFinite(saved.shadow) ? Math.max(0, Math.min(24, saved.shadow)) : 0 } catch { return 0 }
-  })
+  const [panelShadow, setPanelShadow] = useState(0)
   const [styleLibraryScope, setStyleLibraryScope] = useState<'selected' | 'all'>('all')
   useEffect(() => {
     if (selectedIds.length > 0) setStyleLibraryScope('selected')
@@ -1021,18 +997,21 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   const widgetMoveDrag = useRef<CanvasWidgetMove | null>(null)
 
   useEffect(() => {
+    const root = document.documentElement
+    const synchronize = () => setDashboardTheme(root.dataset.vorqixTheme === 'dark' ? 'dark' : 'light')
+    const observer = new MutationObserver(synchronize)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-vorqix-theme'] })
+    synchronize()
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     const dashboard = boardRef.current?.closest<HTMLElement>('.pcm-dashboard')
     if (!dashboard) return
     dashboard.dataset.pcmTheme = dashboardTheme
     const appShell = dashboard.closest<HTMLElement>('.app-shell--manager')
     if (appShell) appShell.dataset.pcmTheme = dashboardTheme
     document.documentElement.dataset.pcmDashboardTheme = dashboardTheme
-    try {
-      window.localStorage.setItem(dashboardThemeStorageKey, dashboardTheme)
-      window.dispatchEvent(new CustomEvent('vorqix:pcm-theme', { detail: dashboardTheme }))
-    } catch {
-      // O tema continua ativo nesta sessão se o armazenamento local estiver indisponível.
-    }
     return () => {
       if (dashboard.dataset.pcmTheme === dashboardTheme) delete dashboard.dataset.pcmTheme
 
@@ -1290,9 +1269,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
       return { ...current, placements }
     })
     if (styleLibraryCategory === 'card' && styleLibraryScope === 'all') {
-      const surface = { cardBackground: style.background, contentColor: style.contentColor, titleColor: style.titleColor, cardEffect: style.effect }
-      try { localStorage.setItem('vorqix.pcm.workspace-style.v1', JSON.stringify(surface)) } catch { /* Estilo disponível nesta sessão. */ }
-      window.dispatchEvent(new CustomEvent('vorqix:pcm-style', { detail: surface }))
+      setSaveMessage('A aparência global segue o tema da conta.')
     }
     setSaveMessage(styleLibraryCategory === 'effects' ? `Efeito “${style.label}” aplicado a ${targetIds.length} card(s) compatíveis.` : styleLibraryCategory === 'chart'
       ? `Paleta “${style.label}” aplicada a ${targetIds.length === 1 ? '1 gráfico' : `${targetIds.length} gráficos`}.`
@@ -1412,7 +1389,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   }
 
   function startWidgetMove(event: ReactPointerEvent<HTMLElement>, widgetId: string, groupId: string, isAction = false) {
-    if (selectionMode) return
+    if (document.documentElement.dataset.pcmCanvasEditable !== 'true' || selectionMode) return
     const actionTarget = (event.target as HTMLElement).closest('.pcm-canvas__action')
     if (event.button !== 0 || ((event.target as HTMLElement).closest('button, input, select, textarea, a') && !(isAction && actionTarget))) return
     const card = event.currentTarget.closest<HTMLElement>('.pcm-canvas__widget')
@@ -1544,6 +1521,7 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
   }
 
   function startResize(event: ReactPointerEvent<HTMLButtonElement>, kind: 'widget' | 'group', id: string, span: number, edge: 'se' | 'top' | 'left' | 'right' | 'bottom' = 'se') {
+    if (document.documentElement.dataset.pcmCanvasEditable !== 'true') return
     event.preventDefault()
     event.stopPropagation()
     const container = kind === 'widget'
@@ -2244,7 +2222,8 @@ export function PcmDashboardCanvas({ categories, widgets: sourceWidgets, segment
     </section>
   }
 
-  return <section style={{ backgroundColor: panelAppearance.background, boxShadow: `inset 0 0 0 ${panelAppearance.width}px ${panelAppearance.border}, 0 ${panelShadow}px ${panelShadow * 3}px #10223430`, padding: '10px', borderRadius: '8px' }} className={`pcm-canvas${layout.magnetEnabled ? ' is-magnetized' : ''}`} aria-label="Lousa configurável do PCM">
+  return <section className="pcm-canvas pcm-canvas--fixed" aria-label="Painel de indicadores do PCM">
+    <style>{`.pcm-canvas--fixed .pcm-canvas__select-mode,.pcm-canvas--fixed .pcm-canvas__layout-menu,.pcm-canvas--fixed .pcm-canvas__style-library-trigger,.pcm-canvas--fixed .pcm-canvas__heading-toggle,.pcm-canvas--fixed .pcm-canvas__save-button,.pcm-canvas--fixed .pcm-canvas__resize-handle,.pcm-canvas--fixed .pcm-canvas__group-controls,.pcm-canvas--fixed .pcm-canvas__widget-controls,.pcm-canvas--fixed .pcm-canvas__widget-handle,.pcm-canvas--fixed .pcm-canvas__select-handle,.pcm-canvas--fixed .pcm-canvas__drop-preview,.pcm-canvas--fixed .pcm-canvas__group-editor,.pcm-canvas--fixed .pcm-canvas__palette-menu,.pcm-canvas--fixed .pcm-canvas__palette-editor,.pcm-canvas--fixed .pcm-canvas__style-library,.pcm-canvas--fixed .pcm-canvas__library-editor,.pcm-canvas--fixed .pcm-canvas__panel-editor,.pcm-canvas--fixed .pcm-canvas__context-menu,.pcm-canvas--fixed .pcm-canvas__paste-backdrop,.pcm-canvas--fixed .pcm-canvas__action-group-backdrop,.pcm-canvas--fixed .pcm-canvas__theme-menu,.pcm-canvas--fixed .pcm-canvas__preset-editor,.pcm-canvas--fixed .pcm-canvas__empty-state button,.pcm-canvas--fixed .pcm-canvas__toolbar-tools>button[title='Adicionar indicador'],.pcm-canvas--fixed .pcm-canvas__toolbar-tools>button[title='Organizar indicadores'],.pcm-canvas--fixed .pcm-canvas__toolbar-title > button,.pcm-canvas--fixed .pcm-canvas__toolbar-title > .pcm-canvas__button{display:none!important}.pcm-canvas--fixed .pcm-canvas__widget{cursor:default!important;touch-action:auto!important}`}</style>
     <style>{toolbarFeatures.filter(feature => toolbarHidden.includes(feature.id)).map(feature => `.pcm-canvas > .pcm-canvas__toolbar ${feature.selector} { display: none !important; }`).join(' ')}</style>
     <PcmHeaderContent slot="pcm-toolbar-slot" tools><header className="pcm-canvas__toolbar">
       <div className="pcm-canvas__toolbar-title">{helpContent ? <div className="pcm-canvas__help-placement"><button type="button" className="pcm-canvas__icon-button pcm-canvas__help-trigger" aria-label="Ajuda sobre a lousa" aria-expanded={helpOpen} onClick={() => setHelpOpen(value => !value)}><CircleHelp size={15} /></button>{helpOpen ? <div className="pcm-canvas__help-popover" role="dialog" aria-label="Ajuda sobre a lousa">{helpContent}</div> : null}</div> : null}<h2>Lousa do PCM</h2><span>{visibleWidgetIds.length}</span><button type="button" className="pcm-canvas__button pcm-canvas__select-mode" aria-pressed={selectionMode} onClick={() => setSelectionMode(value => !value)}><Check size={14} />{selectionMode ? `Concluir seleção · ${selectedIds.length}` : 'Selecionar cards'}</button>{selectionMode ? <button type="button" className="pcm-canvas__button" onClick={() => setSelectedIds([...visibleWidgetIds])}>Selecionar todos</button> : null}{selectedIds.length > 0 ? <><button type="button" className="pcm-canvas__button" onClick={() => { setStyleLibraryScope('selected'); setStyleLibraryOpen(true); setSelectionMode(false) }}>Estilo dos selecionados · {selectedIds.length}</button><button type="button" className="pcm-canvas__button" onClick={() => setSelectedIds([])}>Limpar seleção</button></> : null}</div>

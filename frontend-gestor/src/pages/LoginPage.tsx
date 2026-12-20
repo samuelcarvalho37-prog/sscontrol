@@ -267,7 +267,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
         }
 
         if (cause.code === 'USER_INACTIVE') {
-          setError('Conta inativa. Solicite a regularização ao administrador.')
+          setError('Conta inativa. Solicite a regularização ao TI da empresa.')
           return
         }
 
@@ -349,7 +349,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
       const result = await requestPasswordRecovery(normalizedRegistration)
       setRecoveryReference(result.request_id)
       setMessage(
-        result.message ?? 'Solicitação registrada. Informe a referência ao administrador.',
+        result.message ?? 'Solicitação registrada. Informe a referência ao TI da empresa.',
       )
     } catch (cause) {
       setError(
@@ -366,7 +366,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
     return (
       <main className="auth-shell auth-shell--startup vorqix-login">
         <section className="auth-startup" aria-live="polite" aria-busy="true">
-          <img className="vorqix-logo" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />
+          <img className="vorqix-logo" src="/vorqix-logo-transparent.svg" alt="VORQIX — Unidade Industrial" />
           <div className="auth-startup__spinner" aria-hidden="true" />
           <h1>VORQIX</h1>
           <p>{startupLabel}</p>
@@ -393,7 +393,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
       <aside className="login-context" aria-label="Sobre este ambiente" onPointerMove={moveLoginOrbs} onPointerLeave={resetLoginOrbs}>
         <div className="admin-ambient" data-paused={motionPaused} aria-hidden="true"><i className="admin-light admin-light--one" /><i className="admin-light admin-light--two" />{portal.profile === 'ADMIN' && <i className="admin-light admin-light--three" />}<div className="admin-planes" /></div>
         <div className="admin-brand-reveal">
-          <img className="login-official-logo" src="/vorqix-logo.png" alt="VORQIX — Unidade Industrial" />
+          <img className="login-official-logo" src="/vorqix-logo-transparent.svg" alt="VORQIX — Unidade Industrial" />
         </div>
         <div className="login-context__body">
           <span className="login-kicker">{portal.profile === 'ADMIN' ? 'ESTRUTURA & GOVERNANÇA' : 'PESSOAS & PROCESSOS'}</span>
@@ -561,7 +561,7 @@ export function LoginPage({ onAuthenticated }: LoginPageProps) {
         {view === 'recovery' ? (
           <form className="auth-form" onSubmit={submitRecovery}>
             <div className="first-access-summary">
-              Registre a solicitação para que um administrador valide sua identidade e defina uma senha temporária.
+              Registre a solicitação para que o TI da empresa valide sua identidade e defina uma senha temporária.
             </div>
 
             <label>

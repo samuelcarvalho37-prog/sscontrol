@@ -11,17 +11,38 @@ import {
 import {
   releaseMaintenanceWorkOrder,
   requestWorkOrderUpdate,
+  listWorkOrderSpecialties,
 } from "../services/api/maintenanceAssignments";
 import { listAdminEntity } from "../services/api/catalog";
+import { promoteWorkOrderToPlan } from "../services/api/maintenanceAssignments";
 import { listAdminChecklistModels } from "../services/api/checklists";
 import type { AdminChecklistPlan } from "../types/checklists";
 import { getGestorActionDetail } from "../services/api/gestor";
 import type { AdminIntervention } from "../types/interventions";
 import type { AdminEntityRecord } from "../types/catalog";
 import type { GestorActionDetail } from "../types/gestor";
+import type { WorkOrderSpecialty } from "../services/api/maintenanceAssignments";
 import type { GestorOccurrence } from "../types/gestor";
 import { PcmOccurrences } from "./PcmOccurrences";
 import { isTrackingLate, type TrackingFilter } from "./pcmTrackingModel";
+import { operationalLabel } from "../../../frontend/src/components/operationalLabels";
+
+function priorityToken(value: unknown): "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" {
+  const normalized = String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
+  if (["CRITICAL", "CRITICA", "CRITICO"].includes(normalized)) return "CRITICAL";
+  if (["HIGH", "ALTA", "ALTO"].includes(normalized)) return "HIGH";
+  if (["LOW", "BAIXA", "BAIXO"].includes(normalized)) return "LOW";
+  return "MEDIUM";
+}
+
+function priorityChoice(value: unknown): "BAIXA" | "MEDIA" | "ALTA" | "CRITICA" {
+  const token = priorityToken(value);
+  return token === "CRITICAL" ? "CRITICA" : token === "HIGH" ? "ALTA" : token === "LOW" ? "BAIXA" : "MEDIA";
+}
 
 const FILTERS: { id: TrackingFilter; label: string }[] = [
   { id: "all", label: "Todas" },
@@ -54,7 +75,7 @@ const STATUS_LABELS: Record<string, string> = {
   CANCELADA: "Cancelada",
 };
 const label = (value: unknown) =>
-  STATUS_LABELS[String(value ?? "")] ||
+  operationalLabel(value) || STATUS_LABELS[String(value ?? "")] ||
   String(value ?? "")
     .replaceAll("_", " ")
     .toLocaleLowerCase("pt-BR");
@@ -65,21 +86,29 @@ const date = (value?: string) =>
 
 export function PcmTrackingWorkspace({
   onSessionExpired,
+  canReadOrders = true,
+  canReadOccurrences = true,
+  canRequestShared = false,
   initialChecklistId,
   initialOrderId,
   canManage = true,
   requestsContent,
   initialView = "orders",
+  initialFilter = "all",
 }: {
   onSessionExpired: () => void;
   initialChecklistId?: string;
   initialOrderId?: string;
   canManage?: boolean;
   requestsContent?: ReactNode;
-  initialView?: "orders" | "requests";
+  canReadOrders?: boolean;
+  canReadOccurrences?: boolean;
+  canRequestShared?: boolean;
+  initialView?: "orders" | "occurrences" | "requests";
+  initialFilter?: TrackingFilter;
 }) {
   const [orders, setOrders] = useState<AdminIntervention[]>([]);
-  const [filter, setFilter] = useState<TrackingFilter>("all");
+  const [filter, setFilter] = useState<TrackingFilter>(initialFilter);
   const [search, setSearch] = useState("");
   const [sector, setSector] = useState("");
   const [page, setPage] = useState(0);
@@ -91,20 +120,36 @@ export function PcmTrackingWorkspace({
   const [selected, setSelected] = useState<AdminIntervention | null>(null);
   const [detail, setDetail] = useState<GestorActionDetail | null>(null);
   const [creating, setCreating] = useState(false);
-  const [view, setView] = useState<"orders" | "occurrences" | "requests">(initialView);
+  const [view, setView] = useState<"orders" | "occurrences" | "requests">(() => initialView === 'requests' && requestsContent ? 'requests' : initialView === 'occurrences' && canReadOccurrences ? 'occurrences' : canReadOrders ? 'orders' : canReadOccurrences ? 'occurrences' : 'requests');
+  useEffect(() => {
+    if (view === 'orders' && !canReadOrders || view === 'occurrences' && !canReadOccurrences || view === 'requests' && !requestsContent) {
+      setView(canReadOrders ? 'orders' : canReadOccurrences ? 'occurrences' : 'requests')
+      setSelected(null)
+      setError('')
+    }
+  }, [view, canReadOrders, canReadOccurrences, Boolean(requestsContent)])
   const [qualityValidation, setQualityValidation] = useState(false);
   const [safetyValidation, setSafetyValidation] = useState(false);
   const [validationReason, setValidationReason] = useState('');
   const [origin, setOrigin] = useState<GestorOccurrence | null>(null);
   const [plans, setPlans] = useState<AdminEntityRecord[]>([]);
+  const [assets, setAssets] = useState<AdminEntityRecord[]>([]);
+  const [specialties, setSpecialties] = useState<WorkOrderSpecialty[]>([]);
   const [checklists, setChecklists] = useState<AdminChecklistPlan[]>([]);
   const [planId, setPlanId] = useState("");
+  const [assetId, setAssetId] = useState("");
+  const [workType, setWorkType] = useState("CORRETIVA");
+  const [workSpecialty, setWorkSpecialty] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("MEDIA");
   const [scheduled, setScheduled] = useState("");
   const [busy, setBusy] = useState(false);
   const [followup, setFollowup] = useState("");
+  const [promotingPlan, setPromotingPlan] = useState(false);
+  const [planCode, setPlanCode] = useState("");
+  const [planName, setPlanName] = useState("");
+  const [planRecurrence, setPlanRecurrence] = useState("30");
   const generation = useRef(0);
   const initialSource = useRef(initialChecklistId);
   useEffect(() => {
@@ -138,6 +183,7 @@ export function PcmTrackingWorkspace({
   );
   const load = useCallback(
     async (signal?: AbortSignal) => {
+      if (!canReadOrders || view !== 'orders') { setLoading(false); return }
       setLoading(true);
       try {
         const result = await getPcmTracking(
@@ -165,7 +211,7 @@ export function PcmTrackingWorkspace({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [fail, filter, search, sector, page],
+    [fail, filter, search, sector, page, canReadOrders, view],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -204,11 +250,11 @@ export function PcmTrackingWorkspace({
     }
   }
   useEffect(() => {
-    if (!initialOrderId) return;
+    if (!initialOrderId || !canReadOrders) return;
     let cancelled = false;
     void getAdminIntervention(initialOrderId).then(record => { if (!cancelled) void open(record) }).catch(cause => { if (!cancelled) fail(cause) });
     return () => { cancelled = true; generation.current += 1 };
-  }, [initialOrderId, fail]);
+  }, [initialOrderId, fail, canReadOrders]);
   async function beginCreate(
     occurrence: GestorOccurrence | null = null,
     checklistId?: string,
@@ -226,21 +272,39 @@ export function PcmTrackingWorkspace({
     setTitle(occurrence?.titulo || "");
     setDescription(occurrence?.descricao || "");
     setPlanId("");
+    setAssetId(occurrence?.ativo_id || "");
+    setWorkType("CORRETIVA");
+    setWorkSpecialty("");
     setScheduled("");
-    setPriority("MEDIA");
+    setPriority(priorityChoice(occurrence?.severidade ?? occurrence?.criticidade ?? occurrence?.prioridade));
     try {
-      const [catalog, models] = await Promise.all([
+      const [catalog, models, assetCatalog, specialtyCatalog] = await Promise.all([
         listAdminEntity("planos"),
         listAdminChecklistModels(),
+        listAdminEntity("ativos"),
+        listWorkOrderSpecialties(),
       ]);
+      setSpecialties(specialtyCatalog);
+      const activeAssets = assetCatalog.rows.filter((asset) => ["ACTIVE", "ATIVO"].includes(String(asset.status_ciclo_vida || asset.lifecycle_status || "").toUpperCase()));
+      const occurrenceAsset = occurrence?.ativo_id
+        ? activeAssets.find((asset) => String(asset.id) === occurrence.ativo_id) ?? {
+            id: occurrence.ativo_id,
+            tag: occurrence.ativo_tag || occurrence.ativo_id,
+            nome: occurrence.ativo_nome || "Equipamento da solicitação",
+            status_ciclo_vida: "ACTIVE",
+          }
+        : null;
+      setAssets(occurrenceAsset && !activeAssets.some((asset) => String(asset.id) === String(occurrenceAsset.id))
+        ? [occurrenceAsset, ...activeAssets]
+        : activeAssets);
       setPlans(
         catalog.rows.filter(
           (plan) =>
             String(plan.versao_status).toUpperCase() === "PUBLISHED" &&
+            plan.is_synthetic !== true &&
             ["ACTIVE", "ATIVO"].includes(String(plan.status).toUpperCase()) &&
             Boolean(plan.versao_id) &&
-            (!occurrence?.ativo_id ||
-              String(plan.ativo_id) === occurrence.ativo_id),
+          (!occurrence?.ativo_id || String(plan.ativo_id) === occurrence.ativo_id),
         ),
       );
       setChecklists(
@@ -258,6 +322,7 @@ export function PcmTrackingWorkspace({
         );
         if (model?.versao_id) {
           setPlanId(`checklist:${String(model.versao_id)}`);
+          setAssetId(model.ativo_id);
           setTitle(model.nome);
           setDescription(`Executar o checklist ${model.nome}.`);
         }
@@ -271,9 +336,12 @@ export function PcmTrackingWorkspace({
   async function dispatch(order: AdminIntervention) {
     let current = order;
     if (["RASCUNHO", "DRAFT"].includes(current.status)) {
+      const analysis = current.analise_tecnica && typeof current.analise_tecnica === "object" ? current.analise_tecnica : {};
+      const quality = analysis.validacao_qualidade === true;
+      const safety = analysis.validacao_seguranca === true;
       await sendAdminInterventionForValidation({
         intervencao_id: current.id,
-        politica_assinatura: "QUALIDADE_OU_SEGURANCA",
+        politica_assinatura: quality && safety ? "QUALIDADE_E_SEGURANCA" : quality ? "QUALIDADE" : safety ? "SEGURANCA" : "QUALIDADE_OU_SEGURANCA",
         comentario:
           "Encaminhamento operacional do PCM com validações conforme análise da solicitação.",
         exige_segregacao: "NAO",
@@ -293,17 +361,68 @@ export function PcmTrackingWorkspace({
       );
     return current;
   }
+  async function promoteSelectedWorkOrder(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selected?.ativo_id || !planCode.trim() || !planName.trim()) {
+      setError("Informe o código, o nome do plano e confirme o ativo da OS.");
+      return;
+    }
+    const recurrenceDays = Number(planRecurrence);
+    if (!Number.isInteger(recurrenceDays) || recurrenceDays < 1 || recurrenceDays > 36_500) {
+      setError("A periodicidade deve estar entre 1 e 36.500 dias.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await promoteWorkOrderToPlan(selected.id, {
+        codigo: planCode.trim().toUpperCase(),
+        nome: planName.trim(),
+        ativo_id: selected.ativo_id,
+        componente_id: selected.componente_id ?? null,
+        tipo: "PREVENTIVE",
+        checklist_versao_id: null,
+        criticidade: priorityToken(selected.prioridade),
+        recorrencia_dias: recurrenceDays,
+        duracao_estimada_minutos: null,
+        exige_loto: false,
+        exige_evidencia: false,
+        maximo_sessoes: 1,
+        modo_parada: "EXECUTOR_DECISION",
+        analise_tecnica: selected.analise_tecnica ?? {},
+        area_tecnica_id: null,
+      });
+      setPromotingPlan(false);
+      setNotice("OS encerrada promovida a plano de manutenção. Repetir a promoção não cria outro plano.");
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function create(event: React.FormEvent) {
     event.preventDefault();
     const checklist = planId.startsWith("checklist:")
       ? checklists.find((item) => String(item.versao_id) === planId.slice(10))
       : undefined;
-    const plan =
-      checklist || plans.find((item) => String(item.versao_id) === planId);
-    if (!plan || title.trim().length < 3 || description.trim().length < 3) {
+    const plan = plans.find((item) => String(item.versao_id) === planId);
+    const selectedAssetId = String(origin?.ativo_id || assetId || checklist?.ativo_id || plan?.ativo_id || "");
+    if (workType === "PREVENTIVA" && !plan) {
+      setError("Uma OS preventiva precisa ser gerada por um plano de manutenção.");
+      return;
+    }
+    if (plan && !scheduled) {
+      setError("Informe o vencimento da OS programada a partir do plano.");
+      return;
+    }
+    if (!selectedAssetId || title.trim().length < 3 || description.trim().length < 3) {
       setError(
-        "Selecione um plano e preencha título e descrição com pelo menos três caracteres.",
+        "Selecione o ativo e preencha título e descrição com pelo menos três caracteres.",
       );
+      return;
+    }
+    if (!workSpecialty.trim()) {
+      setError("Selecione a especialidade necessária para encaminhar a OS a um técnico elegível.");
       return;
     }
     setBusy(true);
@@ -311,18 +430,13 @@ export function PcmTrackingWorkspace({
     let saved: AdminIntervention | null = null;
     try {
       saved = await saveAdminIntervention({
-        origem: origin ? "OCCURRENCE" : "PCM",
+        origem: plan ? "PROGRAMACAO" : origin ? "OCCURRENCE" : "PCM",
         entidade_origem_id: origin?.id,
+        ativo_id: selectedAssetId,
         ...(checklist
           ? { checklist_versao_id: String(checklist.versao_id) }
-          : { plano_versao_id: planId }),
-        tipo: ["CORRETIVA", "CORRECTIVE"].includes(String(plan.tipo))
-          ? "CORRETIVA"
-          : ["MELHORIA", "IMPROVEMENT"].includes(String(plan.tipo))
-            ? "MELHORIA"
-            : ["PREDITIVA", "PREDICTIVE"].includes(String(plan.tipo))
-              ? "PREDITIVA"
-              : "PREVENTIVA",
+          : plan ? { plano_versao_id: planId } : {}),
+        tipo: workType,
         titulo: title.trim(),
         descricao: description.trim(),
         prioridade: priority,
@@ -330,17 +444,16 @@ export function PcmTrackingWorkspace({
           ? new Date(scheduled).toISOString()
           : undefined,
         modo_parada_manutencao: String(
-          plan.modo_parada_manutencao ||
-            plan.modo_parada ||
+          plan?.modo_parada_manutencao ||
+            plan?.modo_parada ||
             "EXECUTOR_DECISION",
         ),
         exige_liberacao_pos_intervencao: qualityValidation || safetyValidation,
-        analise_tecnica: { validacao_qualidade: qualityValidation, validacao_seguranca: safetyValidation, justificativa_validacao: validationReason },
+        analise_tecnica: { validacao_qualidade: qualityValidation, validacao_seguranca: safetyValidation, justificativa_validacao: validationReason, especialidade: workSpecialty },
       });
-      await dispatch(saved);
       setCreating(false);
       setNotice(
-        `OS ${saved.codigo} liberada para a equipe de manutenção. O técnico que assumir a OS será registrado como executor.`,
+        `OS ${saved.codigo} criada em rascunho. Revise e aprove antes de programar ou liberar para execução.`,
       );
       await load();
     } catch (cause) {
@@ -358,6 +471,17 @@ export function PcmTrackingWorkspace({
     }
   }
   const visible = orders;
+  const originAssetOption: AdminEntityRecord | null = origin?.ativo_id
+    ? {
+        id: origin.ativo_id,
+        tag: origin.ativo_tag || origin.ativo_id,
+        nome: origin.ativo_nome || 'Equipamento da solicitação',
+        status_ciclo_vida: 'ACTIVE',
+      }
+    : null;
+  const assetOptions = originAssetOption && !assets.some(asset => String(asset.id) === String(originAssetOption.id))
+    ? [originAssetOption, ...assets]
+    : assets;
   return (
     <main
       className="content pcm-maintenance-workspace pcm-tracking"
@@ -378,11 +502,16 @@ export function PcmTrackingWorkspace({
           <button
             type="button"
             onClick={() => void beginCreate()}
-            disabled={busy || !canManage}
+            disabled={busy}
+            hidden={!canManage}
           >
             <Plus size={16} />
             Criar OS
           </button>
+          {!canManage && canRequestShared && requestsContent ? <button type="button" onClick={() => { setView("requests"); setCreating(false); setSelected(null); }}>
+            <Plus size={16} />
+            Solicitar OS
+          </button> : null}
 
         </div>
       </header>
@@ -390,6 +519,7 @@ export function PcmTrackingWorkspace({
         <nav className="pcm-tracking-tabs" aria-label="Visão do acompanhamento">
           <button
             type="button"
+            hidden={!canReadOrders}
             aria-pressed={view === "orders"}
             disabled={busy}
             onClick={() => {
@@ -402,6 +532,7 @@ export function PcmTrackingWorkspace({
           </button>
           <button
             type="button"
+            hidden={!canReadOccurrences}
             aria-pressed={view === "occurrences"}
             disabled={busy}
             onClick={() => {
@@ -429,14 +560,26 @@ export function PcmTrackingWorkspace({
           >
             <h2>Nova ordem de serviço</h2>
             <label>
-              Plano ou checklist publicado
+              Ativo
+              <select value={origin?.ativo_id || assetId} onChange={(event) => setAssetId(event.target.value)} disabled={busy || Boolean(origin?.ativo_id)} required>
+                <option value="">Selecione o ativo</option>
+                {assetOptions.map((asset) => <option key={asset.id} value={asset.id}>{String(asset.tag || asset.id)} · {String(asset.nome || asset.name || "")}</option>)}
+              </select>
+            </label>
+            <label>
+              Tipo de trabalho
+              <select value={workType} onChange={(event) => setWorkType(event.target.value)} disabled={busy}>
+                <option value="CORRETIVA">Corretiva</option><option value="PREVENTIVA">Preventiva</option><option value="MELHORIA">Melhoria</option>
+              </select>
+            </label>
+            <label className="wide">
+              Plano ou roteiro (opcional)
               <select
-                required
                 value={planId}
                 onChange={(event) => setPlanId(event.target.value)}
                 disabled={busy}
               >
-                <option value="">Selecione o roteiro do trabalho</option>
+                <option value="">Sem plano ou checklist</option>
                 <optgroup label="Checklists prontos para execução">
                   {checklists.map((model) => (
                     <option
@@ -458,10 +601,17 @@ export function PcmTrackingWorkspace({
                 ))}
               </select>
             </label>
-            {!busy && !plans.length && !checklists.length ? (
+            <label className="wide">
+              Especialidade técnica necessária
+              <select value={workSpecialty} onChange={(event) => setWorkSpecialty(event.target.value)} disabled={busy || specialties.length === 0} required>
+                <option value="">Selecione a especialidade</option>
+                {specialties.map((specialty) => <option key={specialty.id} value={specialty.nome}>{specialty.area_nome} · {specialty.nome}</option>)}
+              </select>
+              {!busy && !specialties.length ? <small role="status">Não há cargos técnicos ativos no catálogo. Cadastre uma especialidade em TI antes de liberar execução interna.</small> : <small>A especialidade é conferida com os cargos e as especialidades dos técnicos atribuídos no TI.</small>}
+            </label>
+            {!busy && !assets.length ? (
               <p>
-                Publique um checklist ou disponibilize um plano na área de
-                Manutenção.
+                Cadastre um ativo antes de criar uma ordem de serviço.
               </p>
             ) : null}
             <label>
@@ -510,7 +660,7 @@ export function PcmTrackingWorkspace({
                 disabled={busy}
               />
             </label>
-            <p className="wide">A OS será disponibilizada à equipe de manutenção. O técnico elegível assume a execução pelo próprio perfil e informa os técnicos auxiliares na conclusão.</p>
+            <p className="wide">A OS corretiva pode ser criada sem plano ou checklist. Se escolher um roteiro publicado, a versão será congelada quando a OS for liberada.</p>
             <footer className="wide">
               <button
                 type="button"
@@ -520,10 +670,10 @@ export function PcmTrackingWorkspace({
                 Cancelar
               </button>
               <button
-                disabled={busy || (!plans.length && !checklists.length)}
+                disabled={busy || !assetOptions.length || !String(origin?.ativo_id || assetId).trim()}
                 type="submit"
               >
-                {busy ? "Processando…" : "Salvar e enviar para execução"}
+                {busy ? "Processando…" : "Criar OS em rascunho"}
               </button>
             </footer>
           </form>
@@ -560,7 +710,9 @@ export function PcmTrackingWorkspace({
                     .filter(Boolean)
                     .join(" · ") || "Sem pausa registrada",
                 Programação: date(selected.planejada_para),
-                Checklist: selected.plano_nome || "Não informado",
+                  Checklist: selected.checklist_nome || selected.plano_nome || (Number(selected.checklist_itens?.length ?? selected.plano_itens_count ?? 0) > 0
+                    ? `Roteiro congelado · ${Number(selected.checklist_itens?.length ?? selected.plano_itens_count)} etapas`
+                    : "Sem roteiro vinculado"),
               }).map(([name, value]) => (
                 <div key={name}>
                   <dt>{name}</dt>
@@ -569,6 +721,34 @@ export function PcmTrackingWorkspace({
               ))}
             </dl>
             <p>{selected.descricao}</p>
+            {canManage && ["CONCLUIDA", "COMPLETED"].includes(selected.status) ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setPlanCode(`PL-${selected.codigo}`.toUpperCase().replace(/[^A-Z0-9-]/g, "-").slice(0, 80));
+                  setPlanName(`${selected.titulo} · Plano recorrente`);
+                  setPlanRecurrence("30");
+                  setPromotingPlan(true);
+                  setError("");
+                }}
+              >
+                Promover OS encerrada a plano
+              </button>
+            ) : null}
+            {promotingPlan ? (
+              <form className="pcm-tracking-form" onSubmit={(event) => void promoteSelectedWorkOrder(event)}>
+                <h3>Novo plano a partir de {selected.codigo}</h3>
+                <p>O plano mantém a OS de origem. Roteiro é opcional e só é congelado em cada OS quando liberada.</p>
+                <label>Código<input required minLength={2} maxLength={80} value={planCode} onChange={(event) => setPlanCode(event.target.value)} disabled={busy} /></label>
+                <label>Nome<input required minLength={3} maxLength={160} value={planName} onChange={(event) => setPlanName(event.target.value)} disabled={busy} /></label>
+                <label>Periodicidade (dias)<input required type="number" min={1} max={36500} step={1} value={planRecurrence} onChange={(event) => setPlanRecurrence(event.target.value)} disabled={busy} /></label>
+                <footer className="wide">
+                  <button type="button" onClick={() => setPromotingPlan(false)} disabled={busy}>Cancelar</button>
+                  <button type="submit" disabled={busy}>{busy ? "Salvando…" : "Criar plano"}</button>
+                </footer>
+              </form>
+            ) : null}
             {canManage &&
             ["RASCUNHO", "DRAFT", "AGUARDANDO_LIBERACAO", "APPROVED"].includes(
               selected.status,
@@ -673,13 +853,13 @@ export function PcmTrackingWorkspace({
                           `Etapa ${index + 1}`}
                       </strong>
                       <span>
-                        {item.resposta ||
-                          String(
-                            item.valor ??
-                              item.resultado ??
-                              item.status ??
-                              "Pendente",
-                          )}
+                        {label(
+                          item.resposta ||
+                            item.valor ||
+                            item.resultado ||
+                            item.status ||
+                            "Pendente",
+                        )}
                       </span>
                     </li>
                   ))}
@@ -788,7 +968,12 @@ export function PcmTrackingWorkspace({
               ))}
             </div>
             {!loading && !visible.length ? (
-              <p>Nenhuma ordem corresponde a esta seleção.</p>
+              <div className="pcm-tracking-empty" role="status">
+                <strong>{(counts[filter] ?? 0) === 0 ? "Fila sem ordens no momento" : "Nenhuma ordem nesta página"}</strong>
+                <p>{(counts[filter] ?? 0) === 0
+                  ? "Quando uma ordem for criada ou encaminhada para acompanhamento, ela aparecerá aqui. Ajuste os filtros para consultar outra situação."
+                  : "Ajuste os filtros ou avance para consultar outras ordens."}</p>
+              </div>
             ) : null}
             <div className="pcm-tracking-pagination">
               <span>Página {page + 1}</span>
