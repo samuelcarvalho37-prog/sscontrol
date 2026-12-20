@@ -1,18 +1,29 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$EnvironmentRoot)
-$ErrorActionPreference='Stop'
-Import-Module (Join-Path $PSScriptRoot 'LocalRuntime.psm1') -Force
-$paths=Get-VorqixLocalPaths $EnvironmentRoot
-$apiReady=Test-VorqixApi
-$schema=$null
-if($apiReady){$schema=(Invoke-RestMethod 'http://127.0.0.1:3334/health/ready' -TimeoutSec 3).data.schema_version}
-$interfaces=@(5183,5184,5185,5186)|ForEach-Object {[pscustomobject]@{port=$_;ready=(Test-VorqixWeb $_)}}
-$backups=Get-ChildItem (Join-Path $paths.Runtime 'backups') -Directory -ErrorAction SilentlyContinue|Sort-Object Name -Descending
-$lastComplete=$null;$lastRestored=$null
-foreach($folder in $backups){$marker=Join-Path $folder.FullName 'complete.json';if(Test-Path -LiteralPath $marker){try{$data=Get-Content -LiteralPath $marker -Raw|ConvertFrom-Json;if(-not $lastComplete){$lastComplete=$data};if($data.restore_verified -and -not $lastRestored){$lastRestored=$data}}catch{}}}
-$startup=Join-Path ([Environment]::GetFolderPath('Startup')) 'VORQIX Homologacao.lnk'
-$backupFresh=$lastComplete -and ([DateTime]::UtcNow-([DateTime]$lastComplete.completed_at).ToUniversalTime()).TotalHours -le 36
-$restoreRecent=$lastRestored -and ([DateTime]::UtcNow-([DateTime]$lastRestored.completed_at).ToUniversalTime()).TotalDays -le 7
-$checks=[ordered]@{checked_at=[DateTime]::UtcNow.ToString('o');api_ready=$apiReady;schema=$schema;interfaces=$interfaces;backup_completed_at=if($lastComplete){$lastComplete.completed_at}else{$null};backup_fresh=[bool]$backupFresh;restore_verified_at=if($lastRestored){$lastRestored.completed_at}else{$null};restore_recent=[bool]$restoreRecent;start_at_user_login=(Test-Path -LiteralPath $startup);ok=($apiReady -and @($interfaces|Where-Object {-not $_.ready}).Count -eq 0 -and $backupFresh -and $restoreRecent)}
-$checks|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $paths.Runtime 'diagnostic-status.json')
-$checks|ConvertTo-Json -Depth 5
+param([string]$EnvironmentRoot)
+
+$ErrorActionPreference = 'Stop'
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$nodeCommand = (Get-Command node.exe -ErrorAction Stop).Source
+$addressingCheck = Join-Path $repositoryRoot 'tools\check-addressing.mjs'
+
+if ($EnvironmentRoot) {
+  Write-Warning 'EnvironmentRoot legado será ignorado. A conferência atual usa .env na raiz do checkout.'
+}
+
+& $nodeCommand $addressingCheck
+if ($LASTEXITCODE -ne 0) {
+  throw 'A conferência de endereçamento falhou.'
+}
+
+$apiUrl = (Get-Content -LiteralPath (Join-Path $repositoryRoot '.env') | Where-Object { $_ -match '^VORQIX_API_URL=' } | Select-Object -First 1) -replace '^VORQIX_API_URL=', ''
+$readyUrl = [Uri]::new([Uri]$apiUrl, '/health/ready')
+$ready = Invoke-RestMethod -Uri $readyUrl.AbsoluteUri -TimeoutSec 8
+if (-not $ready.data.ok -or -not $ready.data.database.ready) {
+  throw 'API ou banco não está pronto segundo /health/ready.'
+}
+
+[pscustomobject]@{
+  ApiReady = $true
+  SchemaVersion = $ready.data.schema_version
+  DatabaseReady = $ready.data.database.ready
+} | Format-List

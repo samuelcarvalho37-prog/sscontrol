@@ -1,4 +1,6 @@
-# Estado atual observado
+# Snapshot histórico — estado observado em 14/12/2026
+
+Este relatório é um registro datado da auditoria de 14/12/2026, não a fonte do estado atual. Perfis e portas registrados aqui foram substituídos desde então. Use [VORQIX — estrutura atual](VORQIX-ATUAL-16-12-2026.md) para a estrutura vigente. Preserve este snapshot apenas como histórico até revisão documental própria; não use seus endereços nem seus perfis para configurar o ambiente atual.
 
 Auditoria somente leitura em 14/12/2026 no checkout `codex/correcao-tema-escuro-homologacao`, HEAD `026f30cee6c458aa5330ffb63ea913756b236a7a`. As alterações locais já existentes foram preservadas. Este registro distingue código local, execução observada e banco ativo; não certifica produção.
 

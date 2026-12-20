@@ -4,89 +4,107 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$rootEnvironmentFile = Join-Path $repositoryRoot '.env'
 $apiDirectory = Join-Path $repositoryRoot 'backend\node-api'
 $runtimeDirectory = Join-Path $repositoryRoot '.homologation-runtime\node'
-$databaseRecord = Join-Path $env:LOCALAPPDATA 'FabControl\last-node-api-test-db.txt'
 $runtimeCredentialStore = Join-Path $env:LOCALAPPDATA 'FabControl\node-api-dev-credential.xml'
 
-foreach ($requiredPath in @($databaseRecord, $runtimeCredentialStore)) {
+foreach ($requiredPath in @($runtimeCredentialStore)) {
   if (-not (Test-Path -LiteralPath $requiredPath)) {
     throw "Dependência local não encontrada: $requiredPath"
   }
 }
 
-$databaseName = (Get-Content -LiteralPath $databaseRecord -Raw).Trim()
-if ($databaseName -notmatch '^fab_control_node_test_[0-9]{8}_[0-9]{6}$') {
-  throw 'O registro do banco local não possui um nome de homologação válido.'
+if (-not (Test-Path -LiteralPath $rootEnvironmentFile)) {
+  throw 'Configure a fonte única .env na raiz antes de iniciar a API.'
+}
+
+$rootEnvironmentValues = @{}
+foreach ($line in Get-Content -LiteralPath $rootEnvironmentFile) {
+  if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+    $value = $Matches[2]
+    if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+      $value = $value.Substring(1, $value.Length - 2)
+    }
+    $rootEnvironmentValues[$Matches[1]] = $value
+  }
+}
+
+$requiredConfiguration = @(
+  'PORT', 'HOST', 'LOG_LEVEL', 'CORS_ALLOWED_ORIGINS', 'APP_ENVIRONMENT',
+  'APP_RELEASE_VERSION', 'API_VERSION', 'SCHEMA_VERSION', 'CONTRACT_VERSION',
+  'FRONTEND_VERSION', 'DEFAULT_TENANT_ID', 'AUTH_PASSWORD_PEPPER',
+  'AUTH_RECOVERY_HMAC_SECRET', 'AUTH_MAINTENANCE_HMAC_SECRET',
+  'VORQIX_DATABASE_HOST', 'VORQIX_DATABASE_PORT', 'VORQIX_DATABASE_NAME',
+  'VORQIX_CORS_ALLOWED_ORIGINS'
+)
+$missingConfiguration = @($requiredConfiguration | Where-Object { -not $rootEnvironmentValues.ContainsKey($_) -or [string]::IsNullOrWhiteSpace($rootEnvironmentValues[$_]) })
+if ($missingConfiguration.Count -gt 0) {
+  throw "Configuração ausente em .env: $($missingConfiguration -join ', ')."
+}
+if ([int]$rootEnvironmentValues.PORT -ne [int]$rootEnvironmentValues.VORQIX_API_PORT) {
+  throw "API: PORT=$($rootEnvironmentValues.PORT) diverge de VORQIX_API_PORT=$($rootEnvironmentValues.VORQIX_API_PORT)."
+}
+foreach ($key in @('VORQIX_API_PORT', 'VORQIX_DATABASE_PORT')) {
+  $port = 0
+  if (-not [int]::TryParse([string]$rootEnvironmentValues[$key], [ref]$port) -or $port -lt 1 -or $port -gt 65535) {
+    throw "${key}: porta inválida '$($rootEnvironmentValues[$key])'."
+  }
+}
+if ($rootEnvironmentValues.CORS_ALLOWED_ORIGINS -ne $rootEnvironmentValues.VORQIX_CORS_ALLOWED_ORIGINS) {
+  throw 'CORS_ALLOWED_ORIGINS diverge do registro VORQIX_CORS_ALLOWED_ORIGINS em .env.'
+}
+
+$databaseName = [string]$rootEnvironmentValues.VORQIX_DATABASE_NAME
+if ($databaseName -notmatch '^[a-z][a-z0-9_]{0,62}$') {
+  throw 'VORQIX_DATABASE_NAME deve ser um identificador PostgreSQL válido.'
 }
 
 $runtimeSecurePassword = Import-Clixml -LiteralPath $runtimeCredentialStore
 $runtimeCredential = [System.Net.NetworkCredential]::new('', $runtimeSecurePassword)
 $runtimePasswordEncoded = [Uri]::EscapeDataString($runtimeCredential.Password)
-$databaseUrl = "postgresql://fab_control_api_local:${runtimePasswordEncoded}@127.0.0.1:55432/${databaseName}"
+$databaseHost = [string]$rootEnvironmentValues.VORQIX_DATABASE_HOST
+$databasePort = [int]$rootEnvironmentValues.VORQIX_DATABASE_PORT
+$apiPort = [int]$rootEnvironmentValues.VORQIX_API_PORT
+$apiHost = [string]$rootEnvironmentValues.HOST
+$apiHealthUrl = "http://${apiHost}:${apiPort}/health"
+$apiReadyUrl = "http://${apiHost}:${apiPort}/health/ready"
+$databaseUrl = "postgresql://fab_control_api_local:${runtimePasswordEncoded}@${databaseHost}:${databasePort}/${databaseName}"
 
-$portOwner = Get-NetTCPConnection -State Listen -LocalPort 3333 -ErrorAction SilentlyContinue |
+$portOwner = Get-NetTCPConnection -State Listen -LocalPort $apiPort -ErrorAction SilentlyContinue |
   Select-Object -First 1
 
 if ($portOwner) {
   $process = Get-CimInstance Win32_Process -Filter "ProcessId = $($portOwner.OwningProcess)"
   $commandLine = [string]$process.CommandLine
-  if (-not $process -or -not $commandLine.Contains('dist/server.js')) {
-    throw "A porta 3333 está ocupada por um processo não reconhecido: PID $($portOwner.OwningProcess)."
+  $apiIdentity = $null
+  try {
+    $apiIdentity = Invoke-RestMethod -Uri $apiHealthUrl -TimeoutSec 3
+  } catch {
+    throw "A porta API $apiPort está ocupada por um processo não reconhecido: PID $($portOwner.OwningProcess)."
+  }
+  if (-not $process -or $process.Name -notmatch '^node(?:\.exe)?$' -or $commandLine -notmatch 'src/server\.ts|dist/server\.js' -or $apiIdentity.data.service -ne 'vorqix-api') {
+    throw "A porta API $apiPort está ocupada por um processo não reconhecido: PID $($portOwner.OwningProcess)."
   }
 
   Stop-Process -Id $portOwner.OwningProcess -Force
   $deadline = [DateTime]::UtcNow.AddSeconds(15)
   while (
-    (Get-NetTCPConnection -State Listen -LocalPort 3333 -ErrorAction SilentlyContinue) -and
+    (Get-NetTCPConnection -State Listen -LocalPort $apiPort -ErrorAction SilentlyContinue) -and
     [DateTime]::UtcNow -lt $deadline
   ) {
     Start-Sleep -Milliseconds 200
   }
 }
 
-if (Get-NetTCPConnection -State Listen -LocalPort 3333 -ErrorAction SilentlyContinue) {
-  throw 'A porta 3333 não foi liberada.'
+if (Get-NetTCPConnection -State Listen -LocalPort $apiPort -ErrorAction SilentlyContinue) {
+  throw "A porta API $apiPort não foi liberada."
 }
 
-$environmentValues = [ordered]@{
-  NODE_ENV = 'development'
-  HOST = '127.0.0.1'
-  PORT = '3333'
-  LOG_LEVEL = 'info'
-  TRUST_PROXY = 'false'
-  BODY_LIMIT_BYTES = '1048576'
-  CORS_ALLOWED_ORIGINS = 'http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175,http://localhost:5175'
-  OPENAPI_ENABLED = 'true'
-  STORAGE_LOCAL_ROOT = (Join-Path $runtimeDirectory 'private-storage')
-  STORAGE_MAX_EVIDENCE_BYTES = '6291456'
-  DATABASE_URL = $databaseUrl
-  DATABASE_SSL_MODE = 'disable'
-  DATABASE_POOL_MAX = '10'
-  DATABASE_IDLE_TIMEOUT_MS = '30000'
-  DATABASE_CONNECTION_TIMEOUT_MS = '5000'
-  DATABASE_STATEMENT_TIMEOUT_MS = '15000'
-  DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001'
-  APP_ENVIRONMENT = 'HOMOLOGATION'
-  APP_RELEASE_VERSION = '1.4.0'
-  API_VERSION = '2.0.0'
-  SCHEMA_VERSION = 'postgres-0017'
-  CONTRACT_VERSION = '2.0.0'
-  FRONTEND_VERSION = '1.4.0'
-  AUTH_SESSION_HOURS = '8'
-  AUTH_FIRST_ACCESS_MINUTES = '15'
-  AUTH_MAINTENANCE_SESSION_MINUTES = '30'
-  AUTH_MAX_FAILED_ATTEMPTS = '5'
-  AUTH_LOCK_MINUTES = '15'
-  AUTH_RECOVERY_COOLDOWN_MINUTES = '10'
-  AUTH_PASSWORD_PEPPER = 'local-test-password-pepper-never-used-in-production'
-  AUTH_RECOVERY_HMAC_SECRET = 'local-test-recovery-secret-never-used-in-production'
-  AUTH_MAINTENANCE_HMAC_SECRET = 'local-test-maintenance-secret-never-used-in-production'
-}
-
-foreach ($entry in $environmentValues.GetEnumerator()) {
+foreach ($entry in $rootEnvironmentValues.GetEnumerator()) {
   [Environment]::SetEnvironmentVariable($entry.Key, [string]$entry.Value, 'Process')
 }
+[Environment]::SetEnvironmentVariable('DATABASE_URL', $databaseUrl, 'Process')
 
 New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -95,7 +113,7 @@ $standardError = Join-Path $runtimeDirectory "api.restart.$timestamp.stderr.log"
 $nodeCommand = (Get-Command node.exe -ErrorAction Stop).Source
 
 $apiProcess = Start-Process -FilePath $nodeCommand `
-  -ArgumentList @('--enable-source-maps', 'dist/server.js') `
+  -ArgumentList @('--enable-source-maps', '--import', 'tsx/esm', 'src/server.ts') `
   -WorkingDirectory $apiDirectory `
   -WindowStyle Hidden `
   -RedirectStandardOutput $standardOutput `
@@ -103,11 +121,11 @@ $apiProcess = Start-Process -FilePath $nodeCommand `
   -PassThru
 
 $ready = $false
-$deadline = [DateTime]::UtcNow.AddSeconds(35)
+$deadline = [DateTime]::UtcNow.AddSeconds(180)
 while ([DateTime]::UtcNow -lt $deadline) {
   try {
     $response = Invoke-WebRequest `
-      -Uri 'http://127.0.0.1:3333/health/ready' `
+      -Uri $apiReadyUrl `
       -UseBasicParsing `
       -TimeoutSec 2
     if ($response.StatusCode -eq 200) {

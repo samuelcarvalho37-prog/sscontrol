@@ -13,7 +13,27 @@ function Test-VorqixPort {
   try{$task=$client.ConnectAsync('127.0.0.1',$Port);return ($task.Wait(350) -and $client.Connected)}catch{return $false}finally{$client.Dispose()}
 }
 function Test-VorqixApi {
-  try{$result=Invoke-RestMethod 'http://127.0.0.1:3334/health/ready' -TimeoutSec 3;return ($result.ok -eq $true -and $result.data.app -eq 'fab-control-api' -and $result.data.database.ready -eq $true)}catch{return $false}
+  try {
+    $repository = Split-Path (Split-Path $PSScriptRoot)
+    $environmentFile = Join-Path $repository '.env'
+    if (-not (Test-Path -LiteralPath $environmentFile)) { return $false }
+
+    $settings = @{}
+    foreach ($line in Get-Content -LiteralPath $environmentFile) {
+      if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+        $settings[$Matches[1]] = $Matches[2].Trim('"', "'")
+      }
+    }
+    if ([string]::IsNullOrWhiteSpace($settings.VORQIX_API_URL)) { return $false }
+
+    $healthUrl = [Uri]::new([Uri]$settings.VORQIX_API_URL, '/health/ready')
+    $result = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3
+    return (
+      $result.ok -eq $true -and
+      $result.data.database.ready -eq $true -and
+      $result.data.version -eq $settings.API_VERSION
+    )
+  } catch { return $false }
 }
 function Test-VorqixWeb {
   param([int]$Port)

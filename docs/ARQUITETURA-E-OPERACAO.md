@@ -1,42 +1,59 @@
-# Arquitetura e operação observadas
+# Arquitetura e operação
 
-## Em poucas linhas
+Esta página resume a estrutura atual. O fluxo, os perfis e os endereços de referência estão em [VORQIX — estrutura atual](VORQIX-ATUAL-16-12-2026.md). O aceite das alterações recentes continua com o BOB; presença de código ou endpoint não representa aceite de tela.
 
-VORQIX é um CMMS web para manutenção industrial. Plataforma gerencia tenants e planos; TI administra uma empresa; PCM conduz programação e controle da manutenção; Produção e Qualidade podem abrir solicitações conforme acesso; Qualidade e Segurança validam quando a regra aplicável exige; Técnicos executam OS; Operador acessa o fluxo de execução próprio. Agro é uma possível integração futura, ainda **NÃO ENCONTRADA** no código.
+## Produto e perfis
 
-## Arquitetura
+VORQIX é um CMMS web para manutenção industrial. A integração com VORQIX Agro é futura e **NÃO ENCONTRADA** neste checkout.
+
+- **Plataforma** administra empresas, planos, módulos e o catálogo estrutural de capacidades.
+- **TI** administra usuários, áreas, cargos, escopos e capacidades liberadas para a empresa.
+- **Gestão** é uma frente moldável por capacidades: PCM, Técnico, Qualidade e Segurança.
+- **Produção** usa a frente operacional para registrar ocorrências e solicitações.
+
+Operador, Gestor e Administrador não são perfis atuais independentes. Menções a esses nomes em interfaces, rotas ou documentos são legado; não provisionar novas contas com esses perfis.
+
+## Componentes
 
 ```text
-frontend-gestor (React / TypeScript / Vite)
-  ├─ Plataforma: /plataforma
-  ├─ TI, PCM, Qualidade, Segurança, Técnico e Produção
-  └─ cliente HTTP autenticado ──> API Fastify / TypeScript
-                                  └─ PostgreSQL (schemas platform, iam,
-                                     cmms, maintenance, workflow, governance,
-                                     audit e migration)
-
-frontend (React / TypeScript / Vite) ──> API para a experiência Operador
+frontend-gestor (React, TypeScript, Vite)
+  Plataforma (/plataforma), TI e Gestão (PCM, Técnico, Qualidade, Segurança)
+                         │
+frontend (React, TypeScript, Vite) ──┤
+  Produção                │
+                         ▼
+backend/node-api (Fastify, TypeScript) ── PostgreSQL
 ```
 
-As permissões são verificadas no servidor por capacidades; os menus também condicionam a visibilidade por perfil e acesso. A autorização efetiva depende da sessão, tenant, plano, capacidades e escopos do usuário; a implementação deve ser consultada no código, não inferida por nomes antigos de perfis.
+As frentes usam a API Node. O servidor decide a autorização por tenant, sessão, capacidades e escopo; a interface também condiciona a navegação ao perfil e às capacidades disponíveis. Não inferir autorização pelo nome de uma tela ou pelo menu.
 
-## Fluxo de OS implementado no estado observado
+## Fluxo de manutenção
 
-O modelo atual da base ativa ainda exige `maintenance_plan_version_id` em `maintenance.work_orders`. A migration local não aplicada propõe torná-lo opcional e criar origem explícita. Portanto, a decisão de produto “corretiva sem plano” **não está comprovada como implantada** no banco ativo.
+1. Produção, Qualidade ou Segurança registra ocorrência/solicitação, equipamento e triagem.
+2. As áreas validadoras marcadas avaliam a revisão atual; o solicitante não valida a própria solicitação.
+3. PCM decide e cria a OS corretiva/manual. A OS é a unidade concreta de trabalho e não depende de checklist publicado.
+4. PCM programa ou libera a OS para a fila elegível por especialidade e setor.
+5. Técnico assume, executa e registra parecer.
+6. Qualidade e/ou Segurança assinam a validação final exigida; o fechamento atualiza o histórico, indicadores e auditoria.
 
-O contrato real de estados e operações está em `backend/node-api/src/modules/operations` e `planning`. A constraint ativa contém `DRAFT`, `IN_TECHNICAL_REVIEW`, `CHANGES_REQUESTED`, `APPROVED`, `RELEASED`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`, `CANCELLED`, `QUARANTINED`; `origin_type` é obrigatório e `scheduled_for` pode ser nulo. Isso não comprova sozinho toda a sequência de negócio nem cada tela.
+Checklist é roteiro reutilizável, versionado e opcional. Sua publicação não cria OS nem plano; quando selecionado, a OS deve manter snapshot da revisão. Plano é promovido de uma OS encerrada e gera OS programadas. Para o estado exato de implementação e aceite, consulte a documentação atual e aguarde o reteste do BOB.
 
-O fluxo completo ponta a ponta (solicitação → validação → aprovação → liberação → execução → parecer → assinatura → encerramento) fica **PARCIALMENTE VERIFICADO** nesta auditoria. Não declarar fluxo integral homologado. Checklists versionados, planos e ordens são entidades distintas no código e nas tabelas, mas o comportamento de promoção de OS para plano permanece **A CONFIRMAR COM NMCS** enquanto as alterações locais não forem integradas e aplicadas.
+## Endereçamento local de homologação
 
-## Como subir em instalação nova
+| Serviço | Porta |
+| --- | ---: |
+| API | 3333 |
+| Produção | 5183 |
+| Gestão (PCM, Técnico, Qualidade, Segurança) | 5184 |
+| TI e Plataforma | 5185 |
+| PostgreSQL | 55432 |
 
-O repositório contém scripts locais, mas uma receita independente de máquina limpa (instalação PostgreSQL, banco, roles, credenciais, migrações compatíveis e dados iniciais sem material local) está **NÃO ENCONTRADA**. Não usar o seguinte como procedimento de produção.
+Banco de homologação local: `fab_control_node_test_20261027_010804`. Tenant usado: `vorqix-homologacao`. A configuração de endereços fica no `.env` raiz. Não copie credenciais ou outros valores secretos para a documentação.
 
-Referências operacionais existentes:
+## Instalação do zero
 
-- `scripts/start-node-homologation.ps1` usa API 3333, frontends 5173/5174/5175 e arquivos locais protegidos sob `%LOCALAPPDATA%\FabControl`.
-- `tools/windows/Start-VorqixLocal.ps1` é outro launcher: API 3334, frontends 5183–5186 e runtime preparado em `EnvironmentRoot`.
-- O ambiente observado nesta sessão tinha API 3333, gestor 5175 e PostgreSQL 55432. O serviço respondeu pronto; não é uma instalação limpa reproduzível.
-- Pacotes: consulte `backend/node-api/package.json`, `frontend/package.json` e `frontend-gestor/package.json`. Não existe pacote raiz.
+**Procedimento de máquina limpa: NÃO ENCONTRADO como fluxo validado.** Há scripts de desenvolvimento e homologação no repositório, mas sua existência não comprova uma instalação reproduzível em máquina limpa nem substitui a revisão das configurações locais. Use os `package.json` de cada frente e da API como referência de dependências; não copie arquivos de ambiente, credenciais, contas ou dados de homologação.
 
-Os dois launchers usam configurações/portas distintas. Para um setup limpo, requisitos, destino de banco e launcher canônico precisam de decisão e procedimento reproduzível revisado por NMCS. Não copie arquivos de ambiente, credenciais, dados, snapshots ou arquivos de homologação para o Git.
+## Evidência e limites
+
+Rotas estão listadas em [API-ENDPOINTS.md](API-ENDPOINTS.md); tabelas e migrações são descritas em [DADOS-E-MIGRACOES.md](DADOS-E-MIGRACOES.md). O estado de funcionamento de um perfil, integração ou fluxo precisa de evidência de execução correspondente. Nenhuma aprovação de produção decorre desta documentação.
