@@ -66,13 +66,11 @@ test(
       await operations.saveExternalBudget(actor, report.mes_atual, 1000, audit);
       await operations.saveExternalBudget(actor, report.mes_atual, 1200, audit);
       const budgetReport = await loadPcmManagement(c, q);
-      assert.equal(
-        Number(
-          budgetReport.orcamentos_externos.find((b: { mes: string }) => b.mes === report.mes_atual)
-            .valor,
-        ),
-        1200,
+      const savedBudget = budgetReport.orcamentos_externos.find(
+        (budget) => budget.mes === report.mes_atual,
       );
+      assert.ok(savedBudget);
+      assert.equal(Number(savedBudget.valor), 1200);
       const internal = await c.query(
         "SELECT id FROM maintenance.work_orders WHERE tenant_id=$1 AND execution_mode='INTERNAL' AND status<>'CANCELLED' LIMIT 1",
         [tenant],
@@ -139,18 +137,19 @@ test(
       });
       assert.ok(
         eventsReport.lancamentos.some(
-          (row: { provider: string; category: string; amount: number }) =>
+          (row) =>
             row.provider === 'Prestador de teste transacional' &&
             row.category === 'EXTERNAL_LABOR' &&
             Number(row.amount) === 123.45,
         ),
       );
       const currentExternal = eventsReport.externos_mensais.find(
-        (m: { mes: string }) => m.mes === report.mes_atual,
+        (month) => month.mes === report.mes_atual,
       );
       const previousExternal = report.externos_mensais.find(
-        (m: { mes: string }) => m.mes === report.mes_atual,
+        (month) => month.mes === report.mes_atual,
       );
+      assert.ok(currentExternal);
       assert.ok(
         Math.abs(
           Number(currentExternal.mao_obra) - Number(previousExternal?.mao_obra ?? 0) - 123.45,

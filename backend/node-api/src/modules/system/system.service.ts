@@ -7,10 +7,27 @@ export class SystemService {
     private readonly database: Database,
   ) {}
 
+  async health() {
+    const readiness = await this.readiness();
+    return {
+      service: 'vorqix-api',
+      name: 'VORQIX API',
+      port: this.environment.port,
+      environment: this.environment.release.environment,
+      tenant: this.environment.tenantResolution.developmentTenantSlug ?? 'multi-tenant',
+      version: this.environment.release.api,
+      release_version: this.environment.release.app,
+      readiness,
+    };
+  }
+
   liveness() {
     return {
       ok: true,
-      app: 'fab-control-api',
+      app: 'vorqix-api',
+      name: 'VORQIX API',
+      port: this.environment.port,
+      environment: this.environment.release.environment,
       version: this.environment.release.api,
       release_version: this.environment.release.app,
       server_time: new Date().toISOString(),
@@ -21,13 +38,18 @@ export class SystemService {
     const database = await this.database.healthcheck();
     return {
       ok: true,
-      app: 'fab-control-api',
+      app: 'vorqix-api',
+      name: 'VORQIX API',
+      port: this.environment.port,
+      environment: this.environment.release.environment,
       version: this.environment.release.api,
       release_version: this.environment.release.app,
       schema_version: this.environment.release.schema,
       database: {
         ready: true,
         latency_ms: database.latencyMs,
+        server_port: database.serverPort,
+        database_name: database.databaseName,
       },
       server_time: new Date().toISOString(),
     };
@@ -35,8 +57,11 @@ export class SystemService {
 
   bootstrap() {
     return {
-      app: 'fab-control-api',
+      app: 'vorqix-api',
+      name: 'VORQIX API',
+      port: this.environment.port,
       environment: this.environment.release.environment,
+      version: this.environment.release.api,
       release_version: this.environment.release.app,
       api_version: this.environment.release.api,
       schema_version: this.environment.release.schema,

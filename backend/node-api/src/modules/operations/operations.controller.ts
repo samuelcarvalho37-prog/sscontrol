@@ -91,6 +91,7 @@ interface ImprovementRequestBody {
   readonly categoria: ImprovementCategory;
   readonly sugestao: string;
   readonly motivo: string;
+  readonly ganho?: string;
   readonly objeto_evidencia_id?: string | null;
 }
 interface SubmitBody {
@@ -442,11 +443,52 @@ export class OperationsController {
         category: request.body.categoria,
         suggestion: request.body.sugestao,
         reason: request.body.motivo,
+        gainSummary: request.body.ganho?.trim() || null,
         evidenceStorageObjectId: request.body.objeto_evidencia_id ?? null,
       },
       audit(request),
     ),
   );
+
+  createImprovementRequestWithEvidence = async (request: FastifyRequest) => {
+    const fields: Record<string, unknown> = {};
+    let uploadedFile: { readonly filename: string; readonly mimetype: string; readonly buffer: Buffer } | null = null;
+    for await (const part of request.parts({
+      limits: { fileSize: request.server.environment.storage.maxEvidenceBytes + 1, files: 1, fields: 6, parts: 7 },
+    })) {
+      if (part.type === 'file') {
+        const buffer = await part.toBuffer();
+        if (part.file.truncated || buffer.byteLength > request.server.environment.storage.maxEvidenceBytes) {
+          throw new AppError({ code: 'FILE_TOO_LARGE', message: 'A foto excede o tamanho máximo permitido.', statusCode: 413 });
+        }
+        uploadedFile = { filename: part.filename, mimetype: part.mimetype, buffer };
+      } else fields[part.fieldname] = { value: part.value };
+    }
+    if (!uploadedFile) throw new AppError({ code: 'IMPROVEMENT_PHOTO_REQUIRED', message: 'Selecione uma foto para a melhoria.', statusCode: 400 });
+    const category = multipartText(fields, 'categoria');
+    if (!['MODIFICATION', 'MANUFACTURE', 'INSTALLATION', 'ADEQUACY', 'OTHER'].includes(category ?? '')) {
+      throw new AppError({ code: 'IMPROVEMENT_CATEGORY_INVALID', message: 'A categoria da melhoria não é válida.', statusCode: 422 });
+    }
+    return successEnvelope(request, 'maintenance.improvement-requests.create', await this.service.createImprovementRequest(
+      user(request),
+      {
+        assetId: multipartText(fields, 'ativo_id') ?? '',
+        category: category as ImprovementCategory,
+        suggestion: multipartText(fields, 'sugestao') ?? '',
+        reason: multipartText(fields, 'motivo') ?? '',
+        gainSummary: multipartText(fields, 'ganho'),
+        evidenceStorageObjectId: null,
+      },
+      audit(request),
+      {
+        originalName: uploadedFile.filename,
+        mediaType: uploadedFile.mimetype,
+        stream: Readable.from(uploadedFile.buffer),
+        observation: multipartText(fields, 'motivo'),
+        capturedAt: null,
+      },
+    ));
+  };
 
   correctWorkOrder = async (
     request: FastifyRequest<{ Params: Params; Body: WorkOrderCorrectionBody }>,
@@ -545,6 +587,9 @@ export class OperationsController {
 
   listActiveTechnicians = async (request: FastifyRequest) =>
     successEnvelope(request, 'maintenance.technicians.list', await this.service.listActiveTechnicians(user(request)));
+
+  listWorkOrderSpecialties = async (request: FastifyRequest) =>
+    successEnvelope(request, 'maintenance.work-order-specialties.list', await this.service.listWorkOrderSpecialties(user(request)));
 
   assignMaintenanceAction = async (
     request: FastifyRequest<{ Params: Params; Body: AssignActionBody }>,
@@ -938,6 +983,15 @@ export class OperationsController {
       .header('Content-Type', file.mediaType)
       .header('ETag', `"sha256-${file.checksumSha256}"`)
       .header('X-Content-Type-Options', 'nosniff');
+    return reply.send(file.stream);
+  };
+
+  openImprovementEvidence = async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) => {
+    const file = await this.service.openImprovementEvidence(user(request), id(request.params, 'requestId'));
+    reply.header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Disposition', contentDisposition(file.originalName))
+      .header('Content-Length', String(file.byteSize)).header('Content-Type', file.mediaType)
+      .header('ETag', `"sha256-${file.checksumSha256}"`).header('X-Content-Type-Options', 'nosniff');
     return reply.send(file.stream);
   };
 

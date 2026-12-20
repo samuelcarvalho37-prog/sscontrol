@@ -11,6 +11,7 @@ import {
   createPlanBodySchema,
   planningIdentifierParamsSchema,
   planListQuerySchema,
+  promoteWorkOrderToPlanBodySchema,
   reorderChecklistItemsBodySchema,
   reviewChecklistBodySchema,
   submitChecklistConfiguredBodySchema,
@@ -220,9 +221,20 @@ export function createPlanningRoutes(controller: PlanningController): FastifyPlu
       schema: {
         ...securedResponse,
         body: createPlanBodySchema,
-        summary: 'Cria um plano vinculado a um checklist publicado.',
+        summary: 'Cria um plano a partir de uma ordem de serviço encerrada.',
       },
       handler: controller.createPlan,
+    });
+
+    app.post('/v1/maintenance/work-orders/:workOrderId/promote-to-plan', {
+      preHandler: async (request) => app.authorize(request, 'maintenance.plans.manage'),
+      schema: {
+        ...securedResponse,
+        params: Type.Object({ workOrderId: Type.String({ format: 'uuid' }) }),
+        body: promoteWorkOrderToPlanBodySchema,
+        summary: 'Promove uma OS encerrada a plano de manutenção idempotente.',
+      },
+      handler: controller.promoteWorkOrderToPlan,
     });
 
     app.get('/v1/maintenance/plans/:planId', {

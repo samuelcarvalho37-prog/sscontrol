@@ -1,4 +1,4 @@
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryResultRow } from 'pg';
 import { AppError } from '../../core/errors/app-error.js';
 
 export interface HourlyRateInput {
@@ -7,8 +7,24 @@ export interface HourlyRateInput {
   effectiveFrom: string | null;
 }
 
-export async function listHourlyRates(client: PoolClient) {
-  const result = await client.query(`SELECT r.id,r.user_id AS usuario_id,u.name AS nome,
+export interface HourlyRateRow extends QueryResultRow {
+  readonly id: string;
+  readonly usuario_id: string;
+  readonly nome: string;
+  readonly custo_hora: number | string;
+  readonly vigente_desde: Date | string;
+}
+
+export interface RecordedHourlyRateRow extends QueryResultRow {
+  readonly id: string;
+  readonly usuario_id: string;
+  readonly custo_hora: number | string;
+  readonly vigente_desde: Date | string;
+}
+
+export async function listHourlyRates(client: PoolClient): Promise<readonly HourlyRateRow[]> {
+  const result =
+    await client.query<HourlyRateRow>(`SELECT r.id,r.user_id AS usuario_id,u.name AS nome,
     r.hourly_cost AS custo_hora,r.effective_from AS vigente_desde
     FROM maintenance.technician_hourly_rates r
     JOIN iam.users u ON u.id=r.user_id AND u.tenant_id=r.tenant_id
@@ -22,7 +38,7 @@ export async function recordHourlyRate(
   recordedBy: string,
   input: HourlyRateInput,
 ) {
-  const result = await client.query(
+  const result = await client.query<RecordedHourlyRateRow>(
     `INSERT INTO maintenance.technician_hourly_rates
     (tenant_id,user_id,hourly_cost,effective_from,recorded_by)
     SELECT $1,u.id,$3,COALESCE($4::timestamptz,clock_timestamp()),$5 FROM iam.users u

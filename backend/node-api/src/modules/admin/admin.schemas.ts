@@ -38,6 +38,7 @@ export const saveUserBodySchema = Type.Object(
     cargo_id: Type.Optional(Type.Union([Type.String({ format: 'uuid' }), Type.Null()])),
     especialidades: Type.Optional(Type.Array(Type.String({ maxLength: 100 }), { maxItems: 50 })),
     escopo_ids: Type.Optional(Type.Array(Type.String({ maxLength: 100 }), { maxItems: 200 })),
+    motivo: Type.Optional(Type.String({ minLength: 8, maxLength: 500 })),
   },
   { additionalProperties: false },
 );
@@ -159,6 +160,21 @@ export const configurationDraftBodySchema = Type.Object(
       configurationValueSchema,
     ),
     base_versao_id: Type.String({ maxLength: 100 }),
+  },
+  { additionalProperties: false },
+);
+
+export const workflowPolicyBodySchema = Type.Object(
+  {
+    politica_validacao: Type.Union([
+      Type.Literal('QUALIDADE_OU_SEGURANCA'),
+      Type.Literal('QUALIDADE'),
+      Type.Literal('SEGURANCA'),
+      Type.Literal('QUALIDADE_E_SEGURANCA'),
+    ]),
+    exige_segregacao: Type.Boolean(),
+    assinaturas_exigidas: Type.Integer({ minimum: 1, maximum: 5 }),
+    motivo: Type.Optional(Type.String({ minLength: 8, maxLength: 500 })),
   },
   { additionalProperties: false },
 );

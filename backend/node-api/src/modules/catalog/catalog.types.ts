@@ -24,6 +24,7 @@ export interface RequestAuditMetadata {
   readonly userAgent: string | null;
   readonly ipAddress: string;
   readonly roleSnapshot: string;
+  readonly reason?: string;
 }
 
 export interface PlantInput {

@@ -6,6 +6,7 @@ export interface AdminAuditMetadata {
   readonly ipAddress: string;
   readonly userAgent: string | null;
   readonly roleSnapshot: string;
+  readonly reason?: string;
 }
 
 export interface UserListQuery {

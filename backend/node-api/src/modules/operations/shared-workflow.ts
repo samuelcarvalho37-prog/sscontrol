@@ -15,6 +15,47 @@ export async function assertSharedAsset(client: PoolClient, assetId: string, use
     });
 }
 
+export async function missingCurrentRequestValidations(
+  client: PoolClient,
+  tenantId: string,
+  occurrenceId: string,
+): Promise<{ revision: number; areas: Array<'QUALITY' | 'SAFETY'> }> {
+  const occurrence = await client.query<{
+    request_revision: number;
+    requested_quality: boolean;
+    requested_safety: boolean;
+  }>(
+    `SELECT request_revision,requested_quality,requested_safety
+     FROM maintenance.operational_occurrences
+     WHERE tenant_id=$1 AND id=$2 AND request_kind IS NOT NULL
+     FOR UPDATE`,
+    [tenantId, occurrenceId],
+  );
+  const current = occurrence.rows[0];
+  if (!current) {
+    throw new AppError({
+      code: 'SHARED_REQUEST_NOT_FOUND',
+      message: 'A solicitação não existe na empresa atual.',
+      statusCode: 404,
+    });
+  }
+  const result = await client.query<{ area: 'QUALITY' | 'SAFETY' }>(
+    `SELECT required.area
+     FROM (VALUES
+       ('QUALITY'::text,$3::boolean),('SAFETY'::text,$4::boolean)
+     ) AS required(area,requested)
+     WHERE required.requested AND NOT EXISTS (
+       SELECT 1 FROM maintenance.shared_request_validations validation
+       WHERE validation.tenant_id=$1 AND validation.occurrence_id=$2
+         AND validation.request_revision=$5 AND validation.area=required.area
+         AND validation.decision='APPROVED'
+     )
+     ORDER BY required.area`,
+    [tenantId, occurrenceId, current.requested_quality, current.requested_safety, current.request_revision],
+  );
+  return { revision: current.request_revision, areas: result.rows.map((row) => row.area) };
+}
+
 // Both events run in the same transaction as the operation. Repeated attempts
 // cannot duplicate the notification, and an observer never releases an OS.
 export async function notifySharedObservers(
@@ -66,12 +107,14 @@ export async function notifySharedObservers(
       JSON.stringify({ userIds: recipients.rows.map((item) => item.id) }),
     ],
   );
+  const notificationId = notification.rows[0]?.id;
+  if (!notificationId) throw new Error('O aviso de acompanhamento não retornou seu identificador.');
   for (const recipient of recipients.rows)
     await client.query(
       `INSERT INTO workflow.notification_recipients
     (tenant_id,notification_id,user_id,delivery_status,delivered_at,last_notified_at,delivery_attempts)
     VALUES($1,$2,$3,'DELIVERED',clock_timestamp(),clock_timestamp(),1) ON CONFLICT DO NOTHING`,
-      [tenantId, notification.rows[0]!.id, recipient.id],
+      [tenantId, notificationId, recipient.id],
     );
 }
 

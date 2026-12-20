@@ -13,7 +13,6 @@ interface Fixture {
   readonly userId: string;
   readonly assetId: string;
   readonly componentId: string;
-  readonly planVersionId: string;
 }
 
 function digest(value: string): string {
@@ -38,15 +37,10 @@ async function expectDatabaseRejection(
 async function createFixture(client: PoolClient, label: string): Promise<Fixture> {
   const fixture = {
     tenantId: randomUUID(), userId: randomUUID(), assetId: randomUUID(), componentId: randomUUID(),
-    planVersionId: randomUUID(),
   };
   const plantId = randomUUID();
   const sectorId = randomUUID();
   const lineId = randomUUID();
-  const checklistId = randomUUID();
-  const checklistVersionId = randomUUID();
-  const checklistItemId = randomUUID();
-  const planId = randomUUID();
 
   await client.query('BEGIN');
   try {
@@ -76,38 +70,6 @@ async function createFixture(client: PoolClient, label: string): Promise<Fixture
        VALUES ($1,$2,$3,$4,$5,$6,'TEST','MEDIUM','ACTIVE')`,
       [fixture.componentId, fixture.tenantId, fixture.assetId, `CMP-${label}`, `TEST:CMP:${label}`, `Componente ${label}`],
     );
-    await client.query(
-      `INSERT INTO maintenance.checklist_templates
-       (id,tenant_id,code,name,asset_id,component_id,checklist_type,criticality,created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,'PREVENTIVE','MEDIUM',$7)`,
-      [checklistId, fixture.tenantId, `CHK-${label}`, `Checklist ${label}`, fixture.assetId, fixture.componentId, fixture.userId],
-    );
-    await client.query(
-      `INSERT INTO maintenance.checklist_template_versions
-       (id,tenant_id,checklist_template_id,revision,status,signature_policy,required_signatures,segregation_required,content_hash_sha256,created_by,submitted_at)
-       VALUES ($1,$2,$3,1,'DRAFT','QUALIDADE',1,false,$4,$5,clock_timestamp())`,
-      [checklistVersionId, fixture.tenantId, checklistId, digest(`checklist-${label}`), fixture.userId],
-    );
-    await client.query(
-      `INSERT INTO maintenance.checklist_items
-       (id,tenant_id,checklist_template_version_id,sequence,title,instruction,response_type_code,required,evidence_required,blocks_completion)
-       VALUES ($1,$2,$3,1,'Confirmar','Confirmar execução.','CONFIRMACAO',true,false,true)`,
-      [checklistItemId, fixture.tenantId, checklistVersionId],
-    );
-    await client.query(`UPDATE maintenance.checklist_template_versions SET status='APPROVED' WHERE id=$1`, [checklistVersionId]);
-    await client.query(`UPDATE maintenance.checklist_template_versions SET status='PUBLISHED',published_at=clock_timestamp() WHERE id=$1`, [checklistVersionId]);
-    await client.query(
-      `INSERT INTO maintenance.maintenance_plans (id,tenant_id,code,name,asset_id,component_id,plan_type,created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,'PREVENTIVE',$7)`,
-      [planId, fixture.tenantId, `PLN-${label}`, `Plano ${label}`, fixture.assetId, fixture.componentId, fixture.userId],
-    );
-    await client.query(
-      `INSERT INTO maintenance.maintenance_plan_versions
-       (id,tenant_id,maintenance_plan_id,checklist_template_version_id,revision,status,trigger_type,recurrence_days,
-        estimated_duration_minutes,content_hash_sha256,created_by,published_at)
-       VALUES ($1,$2,$3,$4,1,'PUBLISHED','PERIODICITY',30,30,$5,$6,clock_timestamp())`,
-      [fixture.planVersionId, fixture.tenantId, planId, checklistVersionId, digest(`plan-${label}`), fixture.userId],
-    );
     await client.query('COMMIT');
     return fixture;
   } catch (error) {
@@ -123,12 +85,12 @@ async function insertOrder(pool: Pool, fixture: Fixture, code: string, type = 'P
     await client.query(`SELECT set_config('app.tenant_id',$1,true),set_config('app.user_id',$2,true)`, [fixture.tenantId, fixture.userId]);
     const result = await client.query<{ id: string; operational_number: string; operational_code: string }>(
       `INSERT INTO maintenance.work_orders
-       (tenant_id,code,asset_id,component_id,maintenance_plan_version_id,origin_type,work_type,execution_mode,
+       (tenant_id,code,asset_id,component_id,origin_type,work_type,execution_mode,
         improvement_category,title,description,priority,requester_id,content_hash_sha256)
-       VALUES ($1,$2,$3,$4,$5,'TEST',$6,$7,CASE WHEN $6='IMPROVEMENT' THEN 'OTHER' ELSE NULL END,
-               'Teste de numeração','Teste concorrente e multiempresa.','LOW',$8,$9)
+       VALUES ($1,$2,$3,$4,'TEST',$5,$6,CASE WHEN $5='IMPROVEMENT' THEN 'OTHER' ELSE NULL END,
+               'Teste de numeração','Teste concorrente e multiempresa.','LOW',$7,$8)
        RETURNING id,operational_number::text,operational_code`,
-      [fixture.tenantId, code, fixture.assetId, fixture.componentId, fixture.planVersionId, type, mode, fixture.userId, digest(code)],
+      [fixture.tenantId, code, fixture.assetId, fixture.componentId, type, mode, fixture.userId, digest(code)],
     );
     await client.query('COMMIT');
     return { id: result.rows[0]!.id, number: Number(result.rows[0]!.operational_number), code: result.rows[0]!.operational_code };
@@ -175,10 +137,10 @@ test('numeração operacional é atômica, independente por tenant, transacional
     await rollbackClient.query(`SELECT set_config('app.tenant_id',$1,true)`, [tenantA.tenantId]);
     const rolledBack = await rollbackClient.query<{ operational_number: string }>(
       `INSERT INTO maintenance.work_orders
-       (tenant_id,code,asset_id,component_id,maintenance_plan_version_id,origin_type,work_type,title,description,priority,requester_id,content_hash_sha256)
-       VALUES ($1,$2,$3,$4,$5,'TEST','PREVENTIVE','Rollback','Rollback seguro.','LOW',$6,$7)
+       (tenant_id,code,asset_id,component_id,origin_type,work_type,title,description,priority,requester_id,content_hash_sha256)
+       VALUES ($1,$2,$3,$4,'TEST','PREVENTIVE','Rollback','Rollback seguro.','LOW',$5,$6)
        RETURNING operational_number::text`,
-      [tenantA.tenantId, `ROLLBACK-${randomUUID()}`, tenantA.assetId, tenantA.componentId, tenantA.planVersionId, tenantA.userId, digest('rollback')],
+      [tenantA.tenantId, `ROLLBACK-${randomUUID()}`, tenantA.assetId, tenantA.componentId, tenantA.userId, digest('rollback')],
     );
     await rollbackClient.query('ROLLBACK');
     rollbackClient.release();
@@ -193,11 +155,11 @@ test('numeração operacional é atômica, independente por tenant, transacional
     const beforeRetry = await retryClient.query<{ next_number: string }>(`SELECT next_number::text FROM maintenance.work_order_number_counters WHERE tenant_id=$1`, [tenantA.tenantId]);
     const retried = await retryClient.query<{ operational_number: string }>(
       `INSERT INTO maintenance.work_orders
-       (tenant_id,code,asset_id,component_id,maintenance_plan_version_id,origin_type,work_type,title,description,priority,requester_id,content_hash_sha256)
-       VALUES ($1,$2,$3,$4,$5,'TEST','PREVENTIVE','Retry','Retry idempotente.','LOW',$6,$7)
+       (tenant_id,code,asset_id,component_id,origin_type,work_type,title,description,priority,requester_id,content_hash_sha256)
+       VALUES ($1,$2,$3,$4,'TEST','PREVENTIVE','Retry','Retry idempotente.','LOW',$5,$6)
        ON CONFLICT (tenant_id,code) DO UPDATE SET updated_at=clock_timestamp()
        RETURNING operational_number::text`,
-      [tenantA.tenantId, retryCode, tenantA.assetId, tenantA.componentId, tenantA.planVersionId, tenantA.userId, digest(retryCode)],
+      [tenantA.tenantId, retryCode, tenantA.assetId, tenantA.componentId, tenantA.userId, digest(retryCode)],
     );
     const afterRetry = await retryClient.query<{ next_number: string }>(`SELECT next_number::text FROM maintenance.work_order_number_counters WHERE tenant_id=$1`, [tenantA.tenantId]);
     await retryClient.query('COMMIT');
@@ -223,9 +185,9 @@ test('numeração operacional é atômica, independente por tenant, transacional
     const usageId = randomUUID();
     await costClient.query(
       `INSERT INTO maintenance.work_order_actions
-       (id,tenant_id,work_order_id,asset_id,component_id,maintenance_plan_version_id,origin,action_type,title,description,priority,status)
-       VALUES ($1,$2,$3,$4,$5,$6,'TEST','MAINTENANCE','Ação de custo','Ação para validar custo.','LOW','READY')`,
-      [actionId, tenantA.tenantId, workOrderId, tenantA.assetId, tenantA.componentId, tenantA.planVersionId],
+       (id,tenant_id,work_order_id,asset_id,component_id,origin,action_type,title,description,priority,status)
+       VALUES ($1,$2,$3,$4,$5,'TEST','MAINTENANCE','Ação de custo','Ação para validar custo.','LOW','READY')`,
+      [actionId, tenantA.tenantId, workOrderId, tenantA.assetId, tenantA.componentId],
     );
     await costClient.query(
       `INSERT INTO maintenance.executions

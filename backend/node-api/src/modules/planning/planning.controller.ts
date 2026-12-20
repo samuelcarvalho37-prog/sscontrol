@@ -120,12 +120,13 @@ interface PlanListQuery {
 }
 
 interface PlanBody {
+  readonly origem_os_id: string;
   readonly codigo: string;
   readonly nome: string;
   readonly ativo_id: string;
   readonly componente_id: string | null;
   readonly tipo: PlanInputType;
-  readonly checklist_versao_id: string;
+  readonly checklist_versao_id: string | null;
   readonly criticidade: Criticality;
   readonly tipo_disparo: TriggerType;
   readonly valor_disparo: number | null;
@@ -140,11 +141,13 @@ interface PlanBody {
   readonly area_tecnica_id: string | null;
 }
 
+type PlanPromotionBody = Omit<PlanBody, 'origem_os_id'>;
+
 interface PlanPatchBody {
   readonly codigo?: string;
   readonly nome?: string;
   readonly status_ciclo_vida?: LifecycleStatus;
-  readonly checklist_versao_id?: string;
+  readonly checklist_versao_id?: string | null;
   readonly criticidade?: Criticality;
   readonly tipo_disparo?: TriggerType;
   readonly valor_disparo?: number | null;
@@ -535,6 +538,7 @@ export class PlanningController {
       await this.service.createPlan(
         user(request),
         {
+          originWorkOrderId: request.body.origem_os_id,
           code: request.body.codigo,
           name: request.body.nome,
           assetId: request.body.ativo_id,
@@ -557,6 +561,41 @@ export class PlanningController {
         auditMetadata(request),
       ),
     );
+
+  promoteWorkOrderToPlan = async (
+    request: FastifyRequest<{ Params: { workOrderId: string }; Body: PlanPromotionBody }>,
+  ) => {
+    const body = request.body;
+    return successEnvelope(
+      request,
+      'maintenance.work-orders.promote-to-plan',
+      await this.service.promoteWorkOrderToPlan(
+        user(request),
+        request.params.workOrderId,
+        {
+          code: body.codigo,
+          name: body.nome,
+          assetId: body.ativo_id,
+          componentId: body.componente_id,
+          planType: body.tipo,
+          checklistTemplateVersionId: body.checklist_versao_id,
+          criticality: body.criticidade,
+          triggerType: body.tipo_disparo,
+          triggerValue: body.valor_disparo,
+          triggerUnit: body.unidade_disparo,
+          recurrenceDays: body.recorrencia_dias,
+          estimatedDurationMinutes: body.duracao_estimada_minutos,
+          lockoutRequired: body.exige_loto,
+          evidenceRequired: body.exige_evidencia,
+          maximumSessions: body.maximo_sessoes,
+          stopMode: body.modo_parada,
+          technicalAnalysis: body.analise_tecnica,
+          technicalAreaId: body.area_tecnica_id,
+        },
+        auditMetadata(request),
+      ),
+    );
+  };
 
   updatePlan = async (
     request: FastifyRequest<{ Params: IdentifierParams; Body: PlanPatchBody }>,

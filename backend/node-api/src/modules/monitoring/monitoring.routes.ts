@@ -122,7 +122,7 @@ export function createMonitoringRoutes(
       schema: {
         ...secured,
         params: monitoringIdentifierParamsSchema,
-        summary: 'Abre de forma idempotente o tratamento de uma parada tÃ©cnica.',
+        summary: 'Abre de forma idempotente o tratamento de uma parada técnica.',
       },
       handler: controller.createStopTreatment,
     });

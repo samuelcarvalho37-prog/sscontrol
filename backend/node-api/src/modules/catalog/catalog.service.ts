@@ -411,7 +411,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const rows = await this.repository.listAssets(client, query);
+        const rows = await this.repository.listAssets(client, query, user.id);
         const hasMore = rows.length > query.limit;
         const items = hasMore ? rows.slice(0, query.limit) : rows;
         const last = items.at(-1);
@@ -428,12 +428,12 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const asset = await this.repository.findAsset(client, assetId);
+        const asset = await this.repository.findAsset(client, assetId, false, user.id);
         if (!asset) throw notFound('Ativo');
         const components = permitsRequest(user,'GET','/v1/cmms/assets/:assetId/components','cmms.assets.read') ? await this.repository.listComponents(client, assetId) : [];
         const parameters = permitsRequest(user,'GET','/v1/cmms/parameters/:parameterId/readings','cmms.parameters.read') ? await this.repository.getAssetParameters(client, assetId) : [];
         const alerts = permitsRequest(user,'GET','/v1/maintenance/alerts','maintenance.alerts.read') ? await this.repository.getAssetAlerts(client, assetId) : [];
-        const history = permitsRequest(user,'GET','/v1/cmms/assets/:assetId/history','cmms.assets.read') ? await this.repository.getAssetHistory(client, assetId) : [];
+        const history = permitsRequest(user,'GET','/v1/cmms/assets/:assetId/history','cmms.assets.read') ? await this.repository.getAssetHistory(client, assetId, user.id) : [];
         return {
           ativo: asset,
           componentes: components,
@@ -465,7 +465,7 @@ export class CatalogService {
 
         const assetId = text(resolved, 'ativo_id');
         const componentId = nullableText(resolved, 'componente_id');
-        const asset = await this.repository.findAsset(client, assetId);
+        const asset = await this.repository.findAsset(client, assetId, false, user.id);
         if (!asset) throw notFound('Ativo');
         const component = componentId
           ? await this.repository.findComponent(client, componentId)
@@ -494,6 +494,7 @@ export class CatalogService {
           componentId,
           null,
           4,
+          user.id,
         ) : [];
         const stop = permitsRequest(user,'GET','/v1/maintenance/stops','maintenance.stops.read') ? await this.repository.getQrOpenStop(client, assetId) : null;
         const occurrences = permitsRequest(user,'GET','/v1/maintenance/occurrences','maintenance.occurrences.read') ? await this.repository.getQrOpenOccurrences(
@@ -556,7 +557,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        if (!(await this.repository.findAsset(client, assetId))) throw notFound('Ativo');
+        if (!(await this.repository.findAsset(client, assetId, false, user.id))) throw notFound('Ativo');
         if (componentId) {
           const component = await this.repository.findComponent(client, componentId);
           if (!component || text(component, 'ativo_id') !== assetId) {
@@ -569,6 +570,7 @@ export class CatalogService {
           componentId,
           before,
           limit,
+          user.id,
         );
         const hasMore = rows.length > limit;
         const items = hasMore ? rows.slice(0, limit) : rows;
@@ -641,9 +643,16 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
-        const current = await this.repository.findAsset(client, assetId, true);
+        const current = await this.repository.findAsset(client, assetId, true, user.id);
         if (!current) throw notFound('Ativo');
         const merged = this.mergeAsset(current, patch);
+        if (merged.lifecycleStatus !== text(current, 'status_ciclo_vida') && !audit.reason?.trim()) {
+          throw new AppError({
+            code: 'ASSET_STATUS_CHANGE_REASON_REQUIRED',
+            message: 'Informe o motivo da desativação ou reativação do ativo.',
+            statusCode: 422,
+          });
+        }
         await this.requireActiveLine(client, merged.lineId);
         if (
           ['DECOMMISSIONED', 'ARCHIVED'].includes(merged.lifecycleStatus) &&
@@ -691,7 +700,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        if (!(await this.repository.findAsset(client, assetId))) throw notFound('Ativo');
+        if (!(await this.repository.findAsset(client, assetId, false, user.id))) throw notFound('Ativo');
         return { itens: await this.repository.listComponents(client, assetId) };
       },
     );
@@ -715,7 +724,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
-        await this.requireActiveAsset(client, input.assetId);
+        await this.requireActiveAsset(client, input.assetId, user.id);
         const id = randomUUID();
         const normalized = this.normalizeComponent(input);
         const created = await this.repository.createComponent(
@@ -764,7 +773,7 @@ export class CatalogService {
         const current = await this.repository.findComponent(client, componentId, true);
         if (!current) throw notFound('Componente');
         const merged = this.mergeComponent(current, patch);
-        await this.requireActiveAsset(client, merged.assetId);
+        await this.requireActiveAsset(client, merged.assetId, user.id);
         const updated = await this.repository.updateComponent(client, componentId, merged);
         await this.repository.writeHistory(
           client,
@@ -876,7 +885,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
-        await this.requireActiveAsset(client, input.assetId);
+        await this.requireActiveAsset(client, input.assetId, user.id);
         if (input.componentId) {
           const component = await this.repository.findComponent(client, input.componentId);
           if (!component) throw notFound('Componente');
@@ -1107,7 +1116,7 @@ export class CatalogService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
-        const asset = await this.repository.findAsset(client, assetId);
+        const asset = await this.repository.findAsset(client, assetId, false, user.id);
         if (!asset) throw notFound('Ativo');
         if (componentId) {
           const component = await this.repository.findComponent(client, componentId);
@@ -1232,8 +1241,8 @@ export class CatalogService {
     }
   }
 
-  private async requireActiveAsset(client: PoolClient, assetId: string): Promise<CatalogRow> {
-    const asset = await this.repository.findAsset(client, assetId);
+  private async requireActiveAsset(client: PoolClient, assetId: string, scopeUserId: string): Promise<CatalogRow> {
+    const asset = await this.repository.findAsset(client, assetId, false, scopeUserId);
     if (!asset) throw notFound('Ativo');
     if (asset.status_ciclo_vida !== 'ACTIVE') {
       throw conflict('PARENT_RESOURCE_INACTIVE', 'O ativo informado não está ativo.');

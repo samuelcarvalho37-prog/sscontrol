@@ -22,7 +22,7 @@ const profilesSchema = z.array(
 );
 
 test(
-  'roles: login real, CUSTOM futuro, precedência, DENY e administração por tenant',
+  'perfis atuais: TI, PCM, Produção e Gestão, precedência, DENY e administração por tenant',
   {
     skip: !process.env.TEST_DATABASE_URL,
     timeout: 120_000,
@@ -37,14 +37,12 @@ test(
     const ids = new Map<string, string>();
     const users = new Map<string, string>();
     const codes = [
-      'ADMIN',
+      'TI',
       'PCM',
       'PRODUCAO',
       'TECNICO',
       'QUALIDADE',
       'SEGURANCA',
-      'GESTOR_TECNICO',
-      'OPERADOR',
       'ENGENHARIA_FUTURA',
     ];
     async function transaction<T>(action: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -74,15 +72,13 @@ test(
         ids.set(code, roleId);
         users.set(code, userId);
         const roleType =
-          code === 'ADMIN'
+          code === 'TI'
             ? 'ADMIN'
-            : code === 'GESTOR_TECNICO'
-              ? 'MANAGER'
               : code === 'PCM'
                 ? 'MANAGER'
-              : code === 'OPERADOR'
-                ? 'OPERATOR'
-                : 'CUSTOM';
+                : code === 'PRODUCAO' || code === 'TECNICO'
+                  ? 'OPERATOR'
+                  : 'CUSTOM';
         await client.query(
           `INSERT INTO iam.roles (id,tenant_id,code,name,description,role_type)
         VALUES ($1,$2,$3,$3,'Role test',$4)`,
@@ -105,7 +101,7 @@ test(
         await client.query(
           `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id)
         SELECT $1,$2,id FROM iam.capabilities WHERE code='cmms.structure.read'
-          OR ($3='ADMIN' AND code IN ('admin.identity.read','admin.identity.manage'))`,
+          OR ($3='TI' AND code IN ('admin.identity.read','admin.identity.manage'))`,
           [tenantId, roleId, code],
         );
         if (code === 'PCM') {
@@ -124,7 +120,7 @@ test(
          SELECT $1,$2,id,'ALLOW' FROM iam.capabilities
          WHERE code IN ('maintenance.occurrences.triage','maintenance.work-orders.manage',
            'maintenance.work-orders.release')`,
-        [tenantId, users.get('ADMIN')],
+        [tenantId, users.get('TI')],
       );
     });
     const app = await buildApp({ environment, logger: false });
@@ -132,8 +128,8 @@ test(
       await app.close();
       await pool.end();
     });
-    let adminToken = '';
-    let legacyManagerToken = '';
+    let tiToken = '';
+    let productionToken = '';
     let technicianToken = '';
     for (const code of codes) {
       const response = await app.inject({
@@ -148,7 +144,7 @@ test(
       assert.equal(user.primaryRoleCode, code);
       assert.deepEqual(user.roleCodes, [code]);
       assert.ok(user.capacidades.includes('cmms.structure.read'));
-      if (code === 'ADMIN') {
+      if (code === 'TI') {
         assert.ok(user.capacidades.includes('maintenance.work-orders.release'));
       }
       if (code === 'PCM') {
@@ -157,8 +153,8 @@ test(
         assert.ok(user.capacidades.includes('maintenance.plans.manage'));
         assert.ok(user.capacidades.includes('maintenance.checklists.manage'));
       }
-      if (code === 'ADMIN') adminToken = data.access_token;
-      if (code === 'GESTOR_TECNICO') legacyManagerToken = data.access_token;
+      if (code === 'TI') tiToken = data.access_token;
+      if (code === 'PRODUCAO') productionToken = data.access_token;
       if (code === 'TECNICO') technicianToken = data.access_token;
       const session = await app.inject({
         method: 'GET',
@@ -172,15 +168,15 @@ test(
         url: '/v1/admin/users',
         headers: { authorization: `Bearer ${data.access_token}` },
       });
-      assert.equal(denied.statusCode, code === 'ADMIN' ? 200 : 403, denied.body);
+      assert.equal(denied.statusCode, code === 'TI' ? 200 : 403, denied.body);
     }
-    const headers = { authorization: `Bearer ${adminToken}` };
-    const adminOperationalAttempt = await app.inject({
+    const headers = { authorization: `Bearer ${tiToken}` };
+    const tiOperationalAttempt = await app.inject({
       method: 'POST',
       url: `/v1/maintenance/occurrences/${randomUUID()}/technical-analysis`,
       headers,
       payload: {
-        titulo: 'Tentativa administrativa',
+        titulo: 'Tentativa TI',
         diagnostico: 'Teste de autorização sem alteração funcional.',
         risco: 'Nenhum.',
         causa_provavel: null,
@@ -191,18 +187,18 @@ test(
         relatorio: {},
       },
     });
-    assert.equal(adminOperationalAttempt.statusCode, 403, adminOperationalAttempt.body);
-    assert.equal(adminOperationalAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
-    const adminCreateWorkOrderAttempt = await app.inject({
+    assert.equal(tiOperationalAttempt.statusCode, 403, tiOperationalAttempt.body);
+    assert.equal(tiOperationalAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
+    const tiCreateWorkOrderAttempt = await app.inject({
       method: 'POST',
       url: '/v1/maintenance/work-orders',
       headers,
       payload: {
-        tipo_origem: 'ADMIN_TEST',
+        tipo_origem: 'TI_TEST',
         entidade_origem_id: null,
         tipo_trabalho: 'CORRECTIVE',
         modo_execucao: 'INTERNAL',
-        titulo: 'Tentativa administrativa de criar OS',
+        titulo: 'Tentativa TI de criar OS',
         descricao: 'Deve ser bloqueada antes de qualquer gravação.',
         prioridade: 'MEDIUM',
         responsavel_id: null,
@@ -210,15 +206,15 @@ test(
         analise_tecnica: {},
       },
     });
-    assert.equal(adminCreateWorkOrderAttempt.statusCode, 403, adminCreateWorkOrderAttempt.body);
-    assert.equal(adminCreateWorkOrderAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
-    const adminReleaseWorkOrderAttempt = await app.inject({
+    assert.equal(tiCreateWorkOrderAttempt.statusCode, 403, tiCreateWorkOrderAttempt.body);
+    assert.equal(tiCreateWorkOrderAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
+    const tiReleaseWorkOrderAttempt = await app.inject({
       method: 'POST',
       url: `/v1/maintenance/work-orders/${randomUUID()}/release`,
       headers,
     });
-    assert.equal(adminReleaseWorkOrderAttempt.statusCode, 403, adminReleaseWorkOrderAttempt.body);
-    assert.equal(adminReleaseWorkOrderAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
+    assert.equal(tiReleaseWorkOrderAttempt.statusCode, 403, tiReleaseWorkOrderAttempt.body);
+    assert.equal(tiReleaseWorkOrderAttempt.json().error.code, 'AUTH_ROLE_OPERATION_FORBIDDEN');
     const pcmToken = (await app.inject({
       method: 'POST',
       url: '/v1/auth/login',
@@ -241,12 +237,12 @@ test(
       },
     });
     assert.equal(pcmOperationalRequest.statusCode, 404, pcmOperationalRequest.body);
-    const legacyManagerOperationalRequest = await app.inject({
+    const productionOperationalRequest = await app.inject({
       method: 'POST',
       url: `/v1/maintenance/occurrences/${randomUUID()}/technical-analysis`,
-      headers: { authorization: `Bearer ${legacyManagerToken}` },
+      headers: { authorization: `Bearer ${productionToken}` },
       payload: {
-        titulo: 'Tentativa sem capability',
+        titulo: 'Tentativa Produção',
         diagnostico: 'Teste de bloqueio.',
         risco: 'Nenhum.',
         causa_provavel: null,
@@ -257,7 +253,7 @@ test(
         relatorio: {},
       },
     });
-    assert.equal(legacyManagerOperationalRequest.statusCode, 403, legacyManagerOperationalRequest.body);
+    assert.equal(productionOperationalRequest.statusCode, 403, productionOperationalRequest.body);
     const matrix = await app.inject({ method: 'GET', url: '/v1/admin/permissions', headers });
     assert.equal(matrix.statusCode, 200, matrix.body);
     const profiles = profilesSchema.parse(matrix.json().data.perfis);
@@ -306,7 +302,7 @@ test(
     await transaction(async (client) => {
       await client.query(
         'INSERT INTO iam.user_roles (tenant_id,user_id,role_id) VALUES ($1,$2,$3)',
-        [tenantId, users.get('TECNICO'), ids.get('ADMIN')],
+        [tenantId, users.get('TECNICO'), ids.get('TI')],
       );
       await client.query(
         `INSERT INTO iam.user_capabilities (tenant_id,user_id,capability_id,effect)
@@ -320,8 +316,8 @@ test(
       headers: { authorization: `Bearer ${technicianToken}` },
     });
     assert.equal(multi.statusCode, 200, multi.body);
-    assert.equal(multi.json().data.user.primaryRoleCode, 'ADMIN');
-    assert.deepEqual(multi.json().data.user.roleCodes, ['ADMIN', 'TECNICO']);
+    assert.equal(multi.json().data.user.primaryRoleCode, 'TI');
+    assert.deepEqual(multi.json().data.user.roleCodes, ['TI', 'TECNICO']);
     assert.ok(
       !roleUserSchema.parse(multi.json().data.user).capacidades.includes('admin.identity.manage'),
     );
@@ -342,7 +338,7 @@ test(
       method: 'PATCH',
       url: '/v1/admin/permissions/QUALIDADE',
       headers,
-      payload: { permissoes: { 'cmms.structure.read': false } },
+      payload: { permissoes: { 'cap.estrutura.ver': false } },
     });
     assert.equal(permissions.statusCode, 200, permissions.body);
     const after = await app.inject({ method: 'GET', url: '/v1/admin/permissions', headers });
@@ -351,7 +347,7 @@ test(
       .find((item) => item.perfil === 'SEGURANCA');
     assert.ok(safety);
     assert.equal(
-      safety.capacidades.find((item) => item.id === 'cmms.structure.read')?.permitido,
+      safety.capacidades.find((item) => item.id === 'cap.estrutura.ver')?.permitido,
       true,
     );
   },

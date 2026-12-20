@@ -113,6 +113,7 @@ interface CapabilityRow extends QueryResultRow {
 interface AssignmentRow extends QueryResultRow {
   technical_area_id: string;
   technical_role_id: string | null;
+  technical_role_name: string | null;
 }
 
 function mapCredential(row: CredentialRow): CredentialRecord {
@@ -322,14 +323,16 @@ export class AuthRepository {
     );
     const assignmentResult = await client.query<AssignmentRow>(
       `
-          SELECT technical_area_id, technical_role_id
-          FROM iam.user_technical_assignments
-          WHERE tenant_id = $1
-            AND user_id = $2
-            AND status = 'ACTIVE'
-            AND valid_from <= clock_timestamp()
-            AND (valid_until IS NULL OR valid_until > clock_timestamp())
-          ORDER BY is_primary DESC, created_at
+          SELECT assignment.technical_area_id, assignment.technical_role_id, technical_role.name AS technical_role_name
+          FROM iam.user_technical_assignments assignment
+          LEFT JOIN iam.technical_roles technical_role
+            ON technical_role.tenant_id=assignment.tenant_id AND technical_role.id=assignment.technical_role_id
+          WHERE assignment.tenant_id = $1
+            AND assignment.user_id = $2
+            AND assignment.status = 'ACTIVE'
+            AND assignment.valid_from <= clock_timestamp()
+            AND (assignment.valid_until IS NULL OR assignment.valid_until > clock_timestamp())
+          ORDER BY assignment.is_primary DESC, assignment.created_at
           LIMIT 1
         `,
       [session.tenantId, session.userId],
@@ -348,6 +351,7 @@ export class AuthRepository {
       roleType: rolesResult.rows[0]?.role_type ?? null,
       areaId: assignment?.technical_area_id ?? null,
       technicalRoleId: assignment?.technical_role_id ?? null,
+      technicalRoleName: assignment?.technical_role_name ?? null,
       roles: rolesResult.rows.map((role) => role.code),
       capabilities: effectiveCapabilities(capabilitiesResult.rows.map((capability) => capability.code), await readPermissionPolicy(client)),
     };

@@ -28,6 +28,7 @@ const ids = {
   sector: randomUUID(),
   line: randomUUID(),
   asset: randomUUID(),
+  outOfScopeAsset: randomUUID(),
   alert: randomUUID(),
   parameter: randomUUID(),
   parameterPolicy: randomUUID(),
@@ -270,6 +271,12 @@ async function seed(pool: Pool): Promise<Tokens> {
        (id,tenant_id,line_id,tag,qr_payload,name,asset_type,criticality,lifecycle_status,operational_status)
        VALUES ($1,$2,$3,'EQ-MON-001','FAB:ASSET:EQ-MON-001','Virador de tambor','MACHINE','CRITICAL','ACTIVE','OPERATING')`,
       [ids.asset, tenantId, ids.line],
+    );
+    await client.query(
+      `INSERT INTO cmms.assets
+       (id,tenant_id,line_id,tag,qr_payload,name,asset_type,criticality,lifecycle_status,operational_status)
+       VALUES ($1,$2,$3,'EQ-MON-002','FAB:ASSET:EQ-MON-002','Bomba fora do escopo','MACHINE','HIGH','ACTIVE','OPERATING')`,
+      [ids.outOfScopeAsset, tenantId, ids.line],
     );
     await client.query(
       `INSERT INTO cmms.parameter_definitions
@@ -516,6 +523,14 @@ test(
     assert.equal(alertOccurrence.statusCode, 200, alertOccurrence.body);
     assert.equal(alertOccurrence.json().data.titulo, 'Temperatura elevada');
 
+    await transaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO iam.user_scope_assignments(tenant_id,user_id,asset_id,scope_type,assigned_by)
+         VALUES ($1,$2,$3,'ASSET',$4)`,
+        [tenantId,ids.pcm,ids.asset,ids.admin],
+      );
+    });
+
     const analytics = await app.inject({
       method: 'GET',
       url: `/v1/analytics/technical-summary?inicio=${encodeURIComponent(new Date(Date.now() - 86_400_000).toISOString())}&fim=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}&ativo_id=${ids.asset}`,
@@ -526,6 +541,9 @@ test(
     assert.equal(analytics.json().data.resumo.falhas_nao_planejadas, 1);
     assert.equal(analytics.json().data.ranking_ativos.length, 1);
     assert.equal('oee' in analytics.json().data.resumo, false);
+    assert.equal('custos_materiais' in analytics.json().data.relatorios, false,
+      'Relatórios financeiros não aparecem sem capacidade de leitura de custos.');
+    assert.equal('orcamentos_externos' in analytics.json().data.relatorios.gestao, false);
 
     const invalidTransition = await app.inject({
       method: 'POST',
@@ -595,6 +613,11 @@ test(
           [id,new Date(end.getTime()-offset*60_000),new Date(end.getTime()-(offset-30)*60_000)]);
       }
       const query = {startAt:start.toISOString(),endAt:end.toISOString(),assetId:null,rankingLimit:10};
+      await client.query(
+        `INSERT INTO iam.user_scope_assignments(tenant_id,user_id,asset_id,scope_type,assigned_by)
+         VALUES ($1,$2,$3,'ASSET',$2)`,
+        [tenantId,ids.admin,ids.asset],
+      );
        const pcm = pcmDashboardPayload(await loadPcmDashboard(client,query));
       assert.equal(pcm.confiabilidade.falhas,2);
       assert.equal(pcm.confiabilidade.mttr_segundos,1800);
@@ -614,6 +637,20 @@ test(
       assert.equal(otherTenant.confiabilidade.disponibilidade_percentual,null);
       assert.equal(otherTenant.atual.ordens_abertas,0);
       assert.deepEqual(otherTenant.falhas_por_ativo,[]);
+
+      await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await client.query(
+        `INSERT INTO maintenance.equipment_stops
+         (tenant_id,asset_id,origin,stop_type,started_at,started_by,reason)
+         VALUES ($1,$2,'MANAGER','UNPLANNED',now()-interval '15 minutes',$3,'Parada fora do escopo')`,
+        [tenantId,ids.outOfScopeAsset,ids.manager],
+      );
+      const scoped = pcmDashboardPayload(await loadPcmDashboard(client,query));
+      assert.equal(scoped.confiabilidade.ativos_considerados,1,
+        'Indicadores devem contar somente ativos autorizados no escopo do usuário.');
+      assert.equal(scoped.confiabilidade.falhas,2,
+        'Falhas de ativos fora do escopo não podem entrar no agregado.');
+      assert.deepEqual(scoped.falhas_por_ativo.map((item) => item.ativo_id),[ids.asset]);
     });
   },
 );

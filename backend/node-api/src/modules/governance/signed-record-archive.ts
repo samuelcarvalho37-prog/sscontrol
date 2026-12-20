@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import type { QueryResultRow } from 'pg';
 import type { Database } from '../../infrastructure/database/database.js';
 import type {
   ObjectStorage,
@@ -9,8 +10,37 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { GovernanceRepository } from './governance.repository.js';
 import type { GovernanceAuditMetadata } from './governance.types.js';
 
-function csvCell(value: unknown): string {
-  let text = value instanceof Date ? value.toISOString() : String(value ?? '');
+interface SignedRecordCandidate extends QueryResultRow {
+  [column: string]: unknown;
+  id: string;
+  kind: 'SIGNATURE' | 'CHECKLIST_REVIEW';
+  title: string;
+  signer_id: string;
+  signer_name: string;
+  area_name: string;
+  role_name: string;
+  signed_at: Date;
+  entity_type: string;
+  entity_id: string;
+  revision: number;
+  declaration: string;
+  payload_hash: string;
+  signature_hash: string | null;
+  asset_id: string | null;
+}
+
+export function csvCell(value: unknown): string {
+  const textValue =
+    value === null || value === undefined
+      ? ''
+      : value instanceof Date
+        ? value.toISOString()
+        : typeof value === 'string'
+          ? value
+          : typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+            ? value.toString()
+            : JSON.stringify(value);
+  let text = textValue;
   if (/^\s*[=+@-]|^[\t\r\n]/u.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
@@ -26,7 +56,7 @@ export async function archiveSignedRecords(
   const candidates = await database.withTransaction(
     { tenantId: user.tenantId, userId: user.id, readOnly: true },
     async (client) => {
-      const result = await client.query(`SELECT source.* FROM (
+      const result = await client.query<SignedRecordCandidate>(`SELECT source.* FROM (
       SELECT signature.id, 'SIGNATURE'::text AS kind, 'Assinatura técnica'::text AS title,
         signature.user_id AS signer_id, account.name AS signer_name, area.name AS area_name,
         signature.role_snapshot AS role_name, signature.signed_at AS signed_at,
@@ -56,11 +86,11 @@ export async function archiveSignedRecords(
       await database.withTransaction(
         { tenantId: user.tenantId, userId: user.id },
         async (client) => {
-          const code = `REG-${String(record.id)}`;
+          const code = `REG-${record.id}`;
           await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
             `${user.tenantId}:${code}`,
           ]);
-          const existing = await client.query(
+          const existing = await client.query<{ id: string } & QueryResultRow>(
             'SELECT id FROM governance.technical_documents WHERE code=$1',
             [code],
           );
@@ -98,14 +128,14 @@ export async function archiveSignedRecords(
           await repository.createDocument(client, user.tenantId, user.id, documentId, code, {
             documentId: null,
             code,
-            title: `${String(record.title)} · ${String(record.signer_name)}`,
+            title: `${record.title} · ${record.signer_name}`,
             documentType: record.kind === 'SIGNATURE' ? 'CERTIFICADO' : 'LAUDO',
             entityType: record.asset_id ? 'ATIVO' : 'EMPRESA',
-            entityId: record.asset_id ? String(record.asset_id) : null,
+            entityId: record.asset_id,
             status: 'VIGENTE',
             validUntil: null,
-            responsibleId: String(record.signer_id),
-            description: `Registro ${String(record.id)} · origem ${String(record.entity_type)} · revisão ${String(record.revision)}.`,
+            responsibleId: record.signer_id,
+            description: `Registro ${record.id} · origem ${record.entity_type} · revisão ${record.revision}.`,
             observation: 'Cópia rastreável do registro autenticado no sistema.',
           });
           await repository.addRevision(

@@ -13,6 +13,7 @@ export interface AuthenticatedUser {
   readonly roleType: RoleType | null;
   readonly areaId: string | null;
   readonly technicalRoleId: string | null;
+  readonly technicalRoleName?: string | null;
   readonly roles: readonly string[];
   readonly capabilities: readonly string[];
 }

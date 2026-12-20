@@ -51,8 +51,27 @@ function percentile95(values: readonly number[]): number {
 }
 
 function capabilityModule(capability: string): string {
+  if (capability.startsWith('access.')) {
+    if (capability.includes('.admin.monitoring')) return 'INTEGRIDADE';
+    if (capability.includes('.admin.audit')) return 'GOVERNANCA';
+    if (capability.includes('.admin.backups')) return 'BACKUPS';
+    if (capability.includes('.notifications')) return 'NOTIFICACOES';
+    if (capability.includes('.admin.configuration') || capability.includes('.platform.motor.catalog')) return 'CONFIGURACAO';
+    if (capability.includes('.admin.documents')) return 'DOCUMENTOS';
+    if (capability.includes('.admin.imports') || capability.includes('.pcm.imports')) return 'IMPORTACOES';
+    if (capability.includes('.admin.users')) return 'IDENTIDADES';
+    if (capability.includes('.admin.permissions')) return 'GOVERNANCA';
+    if (capability.includes('.admin.technical_areas') || capability.includes('.admin.technical_roles')) return 'EQUIPES_TECNICAS';
+    if (capability.includes('.cmms.structure') || /\.cmms\.(plants|sectors|lines)(\.|$)/.test(capability)) return 'ESTRUTURA';
+    if (capability.includes('.cmms.assets') || capability.includes('.cmms.components') || capability.includes('.cmms.parameters') || capability.includes('.cmms.qr_context')) return 'ATIVOS';
+    if (capability.includes('.cmms.materials')) return 'MATERIAIS';
+    if (capability.includes('.maintenance.checklists')) return 'CHECKLISTS';
+    if (capability.includes('.analytics.')) return 'INDICADORES';
+    if (capability.includes('.maintenance.') || capability.includes('.workflow.')) return 'ORDENS_E_EXECUCOES';
+  }
   if (capability.startsWith('admin.identity.')) return 'IDENTIDADES';
   if (capability.startsWith('admin.governance.')) return 'GOVERNANCA';
+  if (capability.startsWith('admin.backups.')) return 'BACKUPS';
   if (capability.startsWith('admin.configuration.')) return 'CONFIGURACAO';
   if (capability.startsWith('cmms.structure.')) return 'ESTRUTURA';
   if (capability.startsWith('cmms.assets.') || capability.startsWith('cmms.parameters.') || capability === 'cmms.readings.create') return 'ATIVOS';
@@ -63,7 +82,7 @@ function capabilityModule(capability: string): string {
   if (capability.startsWith('maintenance.occurrences.') || capability.startsWith('maintenance.stops.') || capability.startsWith('maintenance.alerts.')) return 'OCORRENCIAS_E_ALERTAS';
   if (capability.startsWith('analytics.')) return 'INDICADORES';
   if (capability.startsWith('workflow.notifications.')) return 'NOTIFICACOES';
-  return 'OUTROS';
+  return `CAPACIDADE_NAO_MAPEADA:${capability}`;
 }
 
 function summarize(entry: CapabilitySamples, now: number): CapabilityTelemetry | null {

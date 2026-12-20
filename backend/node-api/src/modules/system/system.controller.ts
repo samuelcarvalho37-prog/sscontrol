@@ -6,6 +6,9 @@ import type { SystemService } from './system.service.js';
 export class SystemController {
   constructor(private readonly service: SystemService) {}
 
+  health = async (request: FastifyRequest) =>
+    successEnvelope(request, 'sistema.health', await this.service.health());
+
   liveness = (request: FastifyRequest) =>
     successEnvelope(request, 'sistema.health.live', this.service.liveness());
 

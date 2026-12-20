@@ -15,6 +15,76 @@ function requireRow<T extends QueryResultRow>(rows: readonly T[], message: strin
 }
 
 export class GovernanceRepository {
+  async listAssetDocuments(client: PoolClient, userId: string, assetId: string | null): Promise<readonly GovernanceRow[]> {
+    const result = await client.query<GovernanceRow>(`
+      SELECT document.id,document.code AS codigo,document.title AS titulo,
+             document.document_type AS tipo,document.entity_id AS ativo_id,
+             document.current_revision AS revisao,document.valid_until AS validade_em,
+             revision.storage_object_id AS arquivo_id,object.original_name AS arquivo_nome,
+             object.media_type AS mime_type,object.byte_size AS tamanho_bytes,
+             '/v1/maintenance/asset-documents/'||document.id::text||'/file?ativo_id='||document.entity_id::text AS arquivo_url
+      FROM governance.technical_documents document
+      JOIN governance.document_revisions revision
+        ON revision.tenant_id=document.tenant_id AND revision.technical_document_id=document.id
+       AND revision.revision=document.current_revision
+      JOIN platform.storage_objects object
+        ON object.tenant_id=revision.tenant_id AND object.id=revision.storage_object_id
+       AND object.status='AVAILABLE'
+      WHERE document.tenant_id=platform.current_tenant_id()
+        AND document.entity_type='ATIVO' AND document.status='VIGENTE'
+        AND ($2::uuid IS NULL OR document.entity_id=$2)
+        AND EXISTS (
+          SELECT 1 FROM cmms.assets asset
+          JOIN cmms.lines line ON line.tenant_id=asset.tenant_id AND line.id=asset.line_id
+          JOIN cmms.sectors sector ON sector.tenant_id=line.tenant_id AND sector.id=line.sector_id
+          WHERE asset.tenant_id=document.tenant_id AND asset.id=document.entity_id
+            AND asset.deleted_at IS NULL AND asset.lifecycle_status='ACTIVE'
+            AND EXISTS (
+              SELECT 1 FROM iam.user_scope_assignments scope
+              WHERE scope.tenant_id=asset.tenant_id AND scope.user_id=$1 AND scope.status='ACTIVE'
+                AND ((scope.scope_type='TENANT' AND scope.plant_id IS NULL)
+                  OR (scope.scope_type='PLANT' AND scope.plant_id=sector.plant_id)
+                  OR (scope.scope_type='SECTOR' AND scope.sector_id=sector.id)
+                  OR (scope.scope_type='LINE' AND scope.line_id=line.id)
+                  OR (scope.scope_type='ASSET' AND scope.asset_id=asset.id))
+            )
+        )
+      ORDER BY document.title,document.id
+    `, [userId, assetId]);
+    return result.rows;
+  }
+
+  async findAssetDocumentFile(client: PoolClient, userId: string, documentId: string, assetId: string): Promise<GovernanceRow | null> {
+    const result = await client.query<GovernanceRow>(`
+      SELECT object.id,object.provider,object.bucket,object.object_key,object.original_name,
+             object.media_type,object.byte_size,object.checksum_sha256
+      FROM governance.technical_documents document
+      JOIN governance.document_revisions revision
+        ON revision.tenant_id=document.tenant_id AND revision.technical_document_id=document.id
+       AND revision.revision=document.current_revision
+      JOIN platform.storage_objects object
+        ON object.tenant_id=revision.tenant_id AND object.id=revision.storage_object_id
+       AND object.status='AVAILABLE'
+      JOIN cmms.assets asset ON asset.tenant_id=document.tenant_id AND asset.id=document.entity_id
+      JOIN cmms.lines line ON line.tenant_id=asset.tenant_id AND line.id=asset.line_id
+      JOIN cmms.sectors sector ON sector.tenant_id=line.tenant_id AND sector.id=line.sector_id
+      WHERE document.tenant_id=platform.current_tenant_id() AND document.id=$2
+        AND document.entity_type='ATIVO' AND document.entity_id=$3 AND document.status='VIGENTE'
+        AND asset.deleted_at IS NULL AND asset.lifecycle_status='ACTIVE'
+        AND EXISTS (
+          SELECT 1 FROM iam.user_scope_assignments scope
+          WHERE scope.tenant_id=asset.tenant_id AND scope.user_id=$1 AND scope.status='ACTIVE'
+            AND ((scope.scope_type='TENANT' AND scope.plant_id IS NULL)
+              OR (scope.scope_type='PLANT' AND scope.plant_id=sector.plant_id)
+              OR (scope.scope_type='SECTOR' AND scope.sector_id=sector.id)
+              OR (scope.scope_type='LINE' AND scope.line_id=line.id)
+              OR (scope.scope_type='ASSET' AND scope.asset_id=asset.id))
+        )
+      LIMIT 1
+    `, [userId, documentId, assetId]);
+    return result.rows[0] ?? null;
+  }
+
   async listDocuments(client: PoolClient): Promise<readonly GovernanceRow[]> {
     const result = await client.query<GovernanceRow>(`
       SELECT

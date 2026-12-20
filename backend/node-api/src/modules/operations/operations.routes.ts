@@ -90,6 +90,11 @@ export function createOperationsRoutes(
       schema: { ...secured, summary: 'Lista técnicos ativos disponíveis para atribuição.' },
       handler: controller.listActiveTechnicians,
     });
+    app.get('/v1/maintenance/technical-specialties', {
+      preHandler: (request) => app.authorize(request, 'maintenance.work-orders.manage'),
+      schema: { ...secured, summary: 'Lista especialidades técnicas ativas para definir a elegibilidade de uma OS.' },
+      handler: controller.listWorkOrderSpecialties,
+    });
     app.put('/v1/maintenance/actions/:actionId/assignment', {
       preHandler: (request) => app.authorize(request, 'maintenance.actions.assign'),
       schema: { ...secured, params: operationsIdentifierParamsSchema, body: assignActionBodySchema, summary: 'Atribui uma ação pronta a um técnico ativo.' },
@@ -195,14 +200,26 @@ export function createOperationsRoutes(
       handler: controller.updateMaterialCost,
     });
     app.get('/v1/maintenance/improvement-requests', {
-      preHandler: (request) => app.authorize(request, 'maintenance.work-orders.manage'),
+      preHandler: (request) => app.authorize(request, 'maintenance.improvements.read'),
       schema: { ...secured, summary: 'Lista solicitações de melhoria para avaliação do PCM.' },
       handler: controller.listImprovementRequests,
+    });
+    app.get('/v1/maintenance/improvement-requests/:requestId/evidence', {
+      preHandler: (request) => app.authorize(request, 'maintenance.improvements.read'),
+      schema: { security: secured.security, tags: secured.tags, params: operationsIdentifierParamsSchema,
+        summary: 'Abre a foto privada de uma melhoria no escopo autorizado.' },
+      handler: controller.openImprovementEvidence,
     });
     app.post('/v1/maintenance/improvement-requests', {
       preHandler: (request) => app.authorize(request, 'maintenance.executions.perform'),
       schema: { ...secured, body: improvementRequestBodySchema, summary: 'Registra oportunidade de melhoria identificada pelo técnico.' },
       handler: controller.createImprovementRequest,
+    });
+    app.post('/v1/maintenance/improvement-requests/with-evidence', {
+      preHandler: (request) => app.authorize(request, 'maintenance.executions.perform'),
+      bodyLimit: 10 * 1024 * 1024,
+      schema: { ...secured, consumes: ['multipart/form-data'], summary: 'Registra melhoria com foto privada.' },
+      handler: controller.createImprovementRequestWithEvidence,
     });
     app.patch('/v1/maintenance/work-orders/:workOrderId', {
       preHandler: (request) => app.authorize(request, 'maintenance.work-orders.manage'),
@@ -235,7 +252,9 @@ export function createOperationsRoutes(
       handler: controller.submitReview,
     });
     app.post('/v1/workflow/technical-demands/:demandId/sign', {
-      preHandler: (request) => app.authorize(request, 'maintenance.work-orders.review'),
+      // A assinatura é autorizada pela atribuição assinante e pelo requisito pendente
+      // verificados no serviço; a capacidade genérica não substitui essa delegação.
+      preHandler: app.authenticate,
       schema: {
         ...secured,
         params: operationsIdentifierParamsSchema,
@@ -245,7 +264,7 @@ export function createOperationsRoutes(
       handler: controller.signDemand,
     });
     app.post('/v1/workflow/technical-demands/:demandId/request-changes', {
-      preHandler: (request) => app.authorize(request, 'maintenance.work-orders.review'),
+      preHandler: app.authenticate,
       schema: {
         ...secured,
         params: operationsIdentifierParamsSchema,

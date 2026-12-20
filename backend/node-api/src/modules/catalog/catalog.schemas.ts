@@ -118,6 +118,7 @@ const assetFields = Type.Object({
   numero_serie: optionalText,
   localizacao_tecnica: optionalText,
   metadados: metadata,
+  motivo: Type.Optional(Type.String({ minLength: 8, maxLength: 500 })),
 });
 
 export const createAssetBodySchema = assetFields;

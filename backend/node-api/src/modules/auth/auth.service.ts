@@ -825,6 +825,7 @@ export class AuthService {
       roleType: user.roleType,
       area_id: user.areaId,
       cargo_tecnico_id: user.technicalRoleId,
+      especialidade_tecnica: user.technicalRoleName,
       papeis: user.roles,
       capacidades: user.capabilities,
     };

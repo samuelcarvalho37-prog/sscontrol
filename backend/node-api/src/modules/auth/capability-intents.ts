@@ -102,9 +102,22 @@ function sameValue(column: string, first: unknown, second: unknown): boolean {
   ) {
     return Number.isFinite(Number(first)) && Number(first) === Number(second);
   }
-  if (column === 'installed_at' && first && second)
-    return new Date(String(first)).getTime() === new Date(String(second)).getTime();
+  if (column === 'installed_at' && first !== null && second !== null) {
+    const firstTime = timestamp(first);
+    const secondTime = timestamp(second);
+    return firstTime !== null && firstTime === secondTime;
+  }
   return isDeepStrictEqual(first, second);
+}
+
+function timestamp(value: unknown): number | null {
+  if (value instanceof Date) {
+    const result = value.getTime();
+    return Number.isNaN(result) ? null : result;
+  }
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const result = Date.parse(value);
+  return Number.isNaN(result) ? null : result;
 }
 
 /** Chamada dentro do contexto RLS; os nomes SQL vêm exclusivamente do mapa constante. */
@@ -163,14 +176,18 @@ export async function requiredIntentCapabilities(
     for (const key of keys) {
       const column = resource.fields[key];
       if (!column || !sameValue(column, body[key], current[column])) continue;
-      if (special(key) !== null || !required.has(base)) delete body[key];
+      if (special(key) !== null || !required.has(base)) Reflect.deleteProperty(body, key);
     }
   }
   if (!required.size) {
     // Uma chamada explícita apenas de situação/saldo/custo continua exigindo sua própria ação.
     const explicit = keys.length > 0 && keys.every((key) => special(key) !== null);
-    if (explicit) for (const key of keys) required.add(`${base}.${special(key)!}`);
-    else required.add(base);
+    if (explicit) {
+      for (const key of keys) {
+        const intent = special(key);
+        if (intent !== null) required.add(`${base}.${intent}`);
+      }
+    } else required.add(base);
   }
   return [...required];
 }

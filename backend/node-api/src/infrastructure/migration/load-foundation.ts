@@ -171,9 +171,20 @@ export async function ensureTenantRoles(context: MigrationLoadContext): Promise<
        AND capability.code = ANY($3::text[])
      ON CONFLICT (tenant_id,role_id,capability_id) DO NOTHING`,
     [context.tenantId, targetId(context, 'roles', 'TECNICO'), [
+      'maintenance.work-orders.read',
       'maintenance.executions.read',
       'maintenance.executions.perform',
       'workflow.notifications.read',
+      'cmms.structure.read',
+      'cmms.assets.read',
+      'cmms.parameters.read',
+      'cmms.readings.create',
+      'maintenance.checklists.read',
+      'maintenance.plans.read',
+      'maintenance.occurrences.read',
+      'maintenance.occurrences.report',
+      'maintenance.improvements.read',
+      'maintenance.asset-documents.read',
     ]],
   );
 }

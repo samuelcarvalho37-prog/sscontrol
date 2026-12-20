@@ -1,4 +1,4 @@
-import { PERMISSION_CATALOG, permissionDefinition } from '../auth/permission-catalog.js';
+import { CAPABILITY_MATRIX_ASSIGNMENTS, PERMISSION_CATALOG } from '../auth/permission-catalog.js';
 import { readPermissionPolicy, policyAllows } from '../auth/permission-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../../core/errors/app-error.js';
@@ -55,11 +55,6 @@ function configurationValue(value: unknown): Record<string, ConfigurationValue> 
   );
 }
 
-function capabilityActions(code: string): string[] {
-  const parts = code.split('.');
-  return [parts.at(-1) ?? code];
-}
-
 const commercialFeatureNames: Readonly<Record<string, string>> = {
   CADASTROS: 'Cadastros',
   ORDENS_SERVICO: 'Ordens de serviço',
@@ -71,6 +66,11 @@ const commercialFeatureNames: Readonly<Record<string, string>> = {
   AUDITORIA: 'Auditoria',
   CONTINUIDADE: 'Continuidade',
   MOTOR_LIMITADO: 'Motor limitado',
+  ATIVOS: 'Ativos e componentes',
+  MATERIAIS: 'Materiais e estoque',
+  PARAMETROS: 'Parâmetros e leituras',
+  PLANOS: 'Planos de manutenção',
+  SUPORTE: 'Suporte da Plataforma',
 };
 
 type ConfigurationValue = string | number | boolean;
@@ -216,6 +216,21 @@ function configurationDefaults(): Record<string, ConfigurationValue> {
   return Object.fromEntries(
     configurationCatalog.map((definition) => [definition.chave, definition.padrao]),
   );
+}
+
+const workflowPolicyKeys = [
+  'workflow.tecnico.politica_validacao_padrao',
+  'workflow.tecnico.exige_segregacao_padrao',
+  'workflow.tecnico.assinaturas_padrao',
+] as const;
+
+function preserveWorkflowPolicy(
+  target: Readonly<Record<string, ConfigurationValue>>,
+  current: Readonly<Record<string, ConfigurationValue>>,
+): Record<string, ConfigurationValue> {
+  const result = { ...target };
+  for (const key of workflowPolicyKeys) result[key] = current[key] ?? configurationDefaults()[key] ?? '';
+  return result;
 }
 
 function validateConfigurationSnapshot(input: Readonly<Record<string, ConfigurationValue>>) {
@@ -410,6 +425,48 @@ export class AdminService {
       async (client) => {
         const before = input.id ? await this.repository.findUser(client, input.id) : null;
         if (input.id && !before) fail('ADMIN_USER_NOT_FOUND', 'Usuário não encontrado.', 404);
+        if (before && String(before.status) !== input.status && (metadata.reason?.trim().length ?? 0) < 8) {
+          fail('ADMIN_USER_STATUS_REASON_REQUIRED', 'Informe um motivo de pelo menos 8 caracteres para ativar ou desativar a conta.', 422);
+        }
+        const specialtyCatalog = await client.query<{ normalized_name: string }>(
+          `SELECT DISTINCT lower(btrim(role.name)) AS normalized_name
+           FROM iam.technical_roles role
+           JOIN iam.technical_areas area ON area.tenant_id=role.tenant_id
+             AND area.id=role.technical_area_id
+           WHERE role.tenant_id=$1 AND role.status='ACTIVE' AND role.deleted_at IS NULL
+             AND area.status='ACTIVE' AND area.deleted_at IS NULL
+             AND area.validation_area=false`,
+          [user.tenantId],
+        );
+        const availableSpecialties = new Set(specialtyCatalog.rows.map((row) => row.normalized_name));
+        const previousSpecialties = Array.isArray(before?.specialties)
+          ? before.specialties.map((value) => normalizeText(value))
+          : [];
+        const invalidSpecialties = input.specialties.filter((specialty) =>
+          !availableSpecialties.has(specialty.toLocaleLowerCase('pt-BR')) &&
+          !previousSpecialties.some((previous) => previous.toLocaleLowerCase('pt-BR') === specialty.toLocaleLowerCase('pt-BR')),
+        );
+        if (invalidSpecialties.length) {
+          fail(
+            'ADMIN_SPECIALTY_NOT_IN_CATALOG',
+            `A especialidade “${invalidSpecialties[0]}” não está no catálogo técnico ativo do TI. Selecione um cargo técnico ativo ou atualize o catálogo.`,
+            422,
+            { especialidades: invalidSpecialties },
+          );
+        }
+        if (input.technicalRoleId) {
+          const areaRoles = input.areaId
+            ? await this.repository.listRoles(client, input.areaId, 'ATIVO')
+            : [];
+          if (!areaRoles.some((role) => role.id === input.technicalRoleId)) {
+            fail(
+              'ADMIN_TECHNICAL_ASSIGNMENT_MISMATCH',
+              'O cargo técnico ativo selecionado não pertence à área técnica escolhida. Selecione uma combinação válida de área e cargo.',
+              422,
+              { campo: 'cargo_tecnico', area_id: input.areaId, cargo_id: input.technicalRoleId },
+            );
+          }
+        }
         const saved = await this.repository.saveUser(
           client,
           user.tenantId,
@@ -722,7 +779,7 @@ export class AdminService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const areas = await this.repository.listAreas(client, status);
+        const areas = await this.repository.listAreasForDisplay(client, status);
         return { total: areas.length, areas };
       },
     );
@@ -733,9 +790,15 @@ export class AdminService {
     raw: SaveTechnicalAreaInput,
     metadata: AdminAuditMetadata,
   ) {
+    const normalizedCode = normalizeText(raw.code).toUpperCase().replace(/\s+/gu, '_');
+    const areaCode = normalizedCode === 'QUALIDADE'
+      ? 'QUALITY'
+      : normalizedCode === 'SEGURANCA'
+        ? 'SAFETY'
+        : normalizedCode;
     const input = {
       ...raw,
-      code: normalizeText(raw.code).toUpperCase().replace(/\s+/gu, '_'),
+      code: areaCode,
       name: normalizeText(raw.name),
       description: normalizeText(raw.description),
     };
@@ -833,8 +896,6 @@ export class AdminService {
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
         const allRows = await this.repository.permissionMatrix(client);
-        const replaced = new Set(PERMISSION_CATALOG.filter(item => item.id !== item.legado).map(item => item.legado));
-        const rows = allRows.filter(row => !replaced.has(String(row.code)));
         const policy = await readPermissionPolicy(client);
         const profiles = await this.repository.identityRoles(client);
         return {
@@ -843,7 +904,7 @@ export class AdminService {
           bloqueio_motivo: policy.personalizavel ? null : 'Seu plano utiliza permissões padrão. A personalização depende do plano contratado.',
           perfis: profiles.map((role) => {
             const profile = String(role.code);
-            const capabilities = rows.filter((row) => row.role_code === profile);
+            const roleRows = allRows.filter((row) => row.role_code === profile);
             return {
               perfil: profile,
               id: String(role.id),
@@ -851,19 +912,36 @@ export class AdminService {
               roleType: String(role.role_type),
               editavel: policy.personalizavel,
               acesso_total: false,
-              capacidades: capabilities.map((row) => ({
-                id: String(row.code),
-                nome: String(row.name),
-                descricao: String(row.description),
-                permitido: row.allowed === true,
-                padrao: role.role_type === 'ADMIN' && ['access.get.admin.permissions','access.patch.admin.permissions.profile'].includes(String(row.code)),
-                acoes: capabilityActions(String(row.code)),
-                ...objectValue(row.ui_metadata),
-                ...permissionDefinition(String(row.code)),
-                disponivel_no_plano: policyAllows(policy, String(row.code)),
-                bloqueio_motivo: policyAllows(policy, String(row.code)) ? null : 'Esta função não está incluída nos recursos habilitados no plano.',
-
-              })),
+              capacidades: CAPABILITY_MATRIX_ASSIGNMENTS.map(({ capability, detailed }) => {
+                const detailRows = detailed
+                  .map((definition) => roleRows.find((row) => String(row.code) === definition.id))
+                  .filter((row) => row !== undefined);
+                const allowedCount = detailRows.filter((row) => row.allowed === true).length;
+                const levelOrder = ['ver', 'operar', 'gerenciar', 'sensivel'] as const;
+                const levelIndex = levelOrder.indexOf(capability.nivel);
+                const inherited = CAPABILITY_MATRIX_ASSIGNMENTS.some(({ capability: higher, detailed: higherDetailed }) =>
+                  higher.recurso === capability.recurso && levelOrder.indexOf(higher.nivel) > levelIndex &&
+                  higherDetailed.some((definition) => roleRows.some((row) => String(row.code) === definition.id && row.allowed === true)),
+                );
+                const available = detailed.length > 0 && policyAllows(policy, capability.id);
+                const permitted = available && (allowedCount > 0 || inherited);
+                const protectedPermission = role.role_type === 'ADMIN' &&
+                  capability.recurso === 'pessoas_acesso' && capability.nivel === 'sensivel' &&
+                  detailed.some((definition) => definition.id === 'access.patch.admin.permissions.profile');
+                return {
+                  ...capability,
+                  descricao: capability.impacto,
+                  permitido: permitted,
+                  parcial: available && allowedCount > 0 && allowedCount < detailRows.length,
+                  padrao: protectedPermission,
+                  acoes: [capability.nivel],
+                  dependencias: [],
+                  disponivel_no_plano: available,
+                  bloqueio_motivo: available ? null : detailed.length === 0
+                    ? 'Nenhuma operação do sistema está ligada a esta capacidade ainda.'
+                    : 'Esta capacidade não está incluída no plano da empresa.',
+                };
+              }),
             };
           }),
         };
@@ -884,7 +962,7 @@ export class AdminService {
           'iam.roles',
           user.tenantId,
           null,
-          { perfis: ['GESTOR_TECNICO', 'OPERADOR', 'PCM', 'TECNICO', 'QUALIDADE', 'SEGURANCA', 'PRODUCAO'] },
+          { perfis: ['PCM', 'TECNICO', 'QUALIDADE', 'SEGURANCA', 'PRODUCAO'] },
           metadata,
         );
       },
@@ -937,12 +1015,43 @@ export class AdminService {
         const policy = await readPermissionPolicy(client);
         if (!policy.personalizavel) fail('PLAN_PERMISSIONS_LOCKED', 'Seu plano não permite personalizar permissões.', 403);
         const known = await this.repository.permissionMatrix(client);
-        const replaced = new Set(PERMISSION_CATALOG.filter(item => item.id !== item.legado).map(item => item.legado));
-        for (const [code, enabled] of Object.entries(permissions)) {
-          if (!known.some(row => row.code === code) || replaced.has(code)) fail('PERMISSION_UNKNOWN', 'Selecione uma função específica do catálogo de permissões.', 422);
-          if (enabled && !policyAllows(policy, code)) fail('PLAN_PERMISSION_UNAVAILABLE', 'Uma das funções selecionadas não está incluída no plano.', 403);
+        const currentProfile = known.filter((row) => row.role_code === profile);
+        const desired = new Map<string, boolean>();
+        for (const { capability, detailed } of CAPABILITY_MATRIX_ASSIGNMENTS) {
+          const rows = detailed
+            .map((definition) => currentProfile.find((row) => String(row.code) === definition.id))
+            .filter((row) => row !== undefined);
+          desired.set(capability.id, rows.some((row) => row.allowed === true));
         }
-        await this.repository.savePermissions(client, profile, permissions, user.id);
+        const matrixIds = new Set(PERMISSION_CATALOG.map((item) => item.id));
+        for (const [code, enabled] of Object.entries(permissions)) {
+          if (!matrixIds.has(code)) fail('PERMISSION_UNKNOWN', `Capacidade desconhecida: ${code}.`, 422, { capability: code });
+          const assignment = CAPABILITY_MATRIX_ASSIGNMENTS.find((item) => item.capability.id === code);
+          if (!assignment) fail('PERMISSION_UNKNOWN', `Capacidade desconhecida: ${code}.`, 422, { capability: code });
+          if (enabled && assignment.detailed.length === 0) {
+            fail('CAPABILITY_NOT_IMPLEMENTED', `A capacidade ${code} ainda não está ligada a uma operação do sistema.`, 409, { capability: code });
+          }
+          if (enabled && !policyAllows(policy, code)) {
+            fail('PLAN_PERMISSION_UNAVAILABLE', `A capacidade ${code} não está incluída no plano da empresa.`, 403, { capability: code });
+          }
+          desired.set(code, enabled);
+        }
+        const levelOrder = ['ver', 'operar', 'gerenciar', 'sensivel'] as const;
+        for (const { capability } of CAPABILITY_MATRIX_ASSIGNMENTS) {
+          if (!desired.get(capability.id)) continue;
+          const levelIndex = levelOrder.indexOf(capability.nivel);
+          for (const { capability: lower } of CAPABILITY_MATRIX_ASSIGNMENTS) {
+            if (lower.recurso === capability.recurso && levelOrder.indexOf(lower.nivel) < levelIndex) {
+              desired.set(lower.id, true);
+            }
+          }
+        }
+        const detailedPermissions: Record<string, boolean> = {};
+        for (const { capability, detailed } of CAPABILITY_MATRIX_ASSIGNMENTS) {
+          const enabled = desired.get(capability.id) === true;
+          for (const definition of detailed) detailedPermissions[definition.id] = enabled;
+        }
+        await this.repository.savePermissions(client, profile, detailedPermissions, user.id);
         await this.repository.audit(
           client,
           user.tenantId,
@@ -951,7 +1060,7 @@ export class AdminService {
           'iam.role_capabilities',
           profile,
           null,
-          { perfil: profile, permissoes: permissions },
+          { perfil: profile, permissoes: permissions, equivalencias: detailedPermissions },
           metadata,
         );
       },
@@ -1155,7 +1264,6 @@ export class AdminService {
     baseVersionId: string,
     metadata: AdminAuditMetadata,
   ) {
-    const validation = validateConfigurationSnapshot(configuration);
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
@@ -1169,6 +1277,10 @@ export class AdminService {
             { ativa_id: active?.id ?? '' },
           );
         }
+        const activeConfiguration = active
+          ? configurationValue(active.configuracao)
+          : configurationDefaults();
+        const validation = validateConfigurationSnapshot(preserveWorkflowPolicy(configuration, activeConfiguration));
         const draft = await this.repository.saveConfigurationDraft(
           client,
           user.tenantId,
@@ -1200,6 +1312,73 @@ export class AdminService {
             validacao: validation,
             atualizado_em: draft.atualizado_em,
           },
+        };
+      },
+    );
+  }
+
+  updateImmediateWorkflowPolicy(
+    user: AuthenticatedUser,
+    input: {
+      readonly validationPolicy: 'QUALIDADE_OU_SEGURANCA' | 'QUALIDADE' | 'SEGURANCA' | 'QUALIDADE_E_SEGURANCA';
+      readonly requireSegregation: boolean;
+      readonly requiredSignatures: number;
+      readonly reason: string;
+    },
+    metadata: AdminAuditMetadata,
+  ) {
+    return this.database.withTransaction(
+      { tenantId: user.tenantId, userId: user.id },
+      async (client) => {
+        const active = await this.repository.activeConfiguration(client, true);
+        const previousConfiguration = active
+          ? configurationValue(active.configuracao)
+          : configurationDefaults();
+        const previousSegregation = previousConfiguration['workflow.tecnico.exige_segregacao_padrao'] === true;
+        if (previousSegregation && !input.requireSegregation && input.reason.trim().length < 8) {
+          fail('SEGREGATION_CHANGE_REASON_REQUIRED', 'Informe um motivo de pelo menos 8 caracteres para desligar a segregação.', 422);
+        }
+        const nextConfiguration = {
+          ...previousConfiguration,
+          'workflow.tecnico.politica_validacao_padrao': input.validationPolicy,
+          'workflow.tecnico.exige_segregacao_padrao': input.requireSegregation,
+          'workflow.tecnico.assinaturas_padrao': input.requiredSignatures,
+        };
+        const validation = validateConfigurationSnapshot(nextConfiguration);
+        if (!validation.valido) {
+          fail('WORKFLOW_POLICY_INVALID', 'A política de validação não passou pela validação interna.', 422, validation);
+        }
+        if (active?.hash_sha256 === validation.hash_sha256) {
+          return { updated: false, immediate: true, configuration: validation.configuracao, versionId: scalarText(active.id) };
+        }
+        const published = await this.repository.publishConfiguration(
+          client,
+          user.tenantId,
+          user.id,
+          {
+            configuracao: validation.configuracao,
+            hash_sha256: validation.hash_sha256,
+            validacao: validation,
+          },
+          'PUBLICATION',
+        );
+        await this.repository.audit(
+          client,
+          user.tenantId,
+          user.id,
+          'ADMIN_WORKFLOW_POLICY_APPLIED_IMMEDIATELY',
+          'platform.configuration_versions',
+          scalarText(published.id),
+          active,
+          { ...published, workflow_policy: input, reason: input.reason.trim() || null },
+          metadata,
+        );
+        return {
+          updated: true,
+          immediate: true,
+          configuration: validation.configuracao,
+          versionId: scalarText(published.id),
+          versionNumber: Number(published.numero),
         };
       },
     );
@@ -1243,7 +1422,12 @@ export class AdminService {
             409,
             { ativa_id: active?.id ?? '' },
           );
-        const validation = validateConfigurationSnapshot(configurationValue(draft.configuracao));
+        const currentConfiguration = active
+          ? configurationValue(active.configuracao)
+          : configurationDefaults();
+        const validation = validateConfigurationSnapshot(
+          preserveWorkflowPolicy(configurationValue(draft.configuracao), currentConfiguration),
+        );
         if (!validation.valido)
           fail(
             'CONFIGURATION_INVALID',
@@ -1320,7 +1504,12 @@ export class AdminService {
         );
         if (!target)
           fail('CONFIGURATION_VERSION_NOT_FOUND', 'Versão de configuração não encontrada.', 404);
-        const validation = validateConfigurationSnapshot(configurationValue(target.configuracao));
+        const currentConfiguration = active
+          ? configurationValue(active.configuracao)
+          : configurationDefaults();
+        const validation = validateConfigurationSnapshot(
+          preserveWorkflowPolicy(configurationValue(target.configuracao), currentConfiguration),
+        );
         if (!validation.valido)
           fail(
             'CONFIGURATION_ROLLBACK_INVALID',
@@ -1800,19 +1989,11 @@ export class AdminService {
       async (client) => {
         const summary = await this.repository.monitoringSummary(client);
         const issues = await this.repository.monitoringIssues(client);
-        const latestRows = await this.repository.listAudit(client, {
-          search: '',
-          actionGroup: null,
-          entityType: null,
-          responsibleId: null,
-          limit: 1,
-          offset: 0,
-        });
+        const latest = await this.repository.latestAuditEvent(client);
         const byCode = issues.reduce<Record<string, number>>((counts, issue) => {
           counts[issue.code] = (counts[issue.code] ?? 0) + 1;
           return counts;
         }, {});
-        const latest = latestRows[0];
         return {
           health: {
             ok: true,

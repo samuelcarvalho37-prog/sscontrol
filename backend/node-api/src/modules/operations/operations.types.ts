@@ -62,6 +62,7 @@ export interface ImprovementRequestInput {
   readonly category: ImprovementCategory;
   readonly suggestion: string;
   readonly reason: string;
+  readonly gainSummary: string | null;
   readonly evidenceStorageObjectId: string | null;
 }
 

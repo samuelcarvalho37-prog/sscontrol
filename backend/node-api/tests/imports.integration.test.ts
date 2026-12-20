@@ -144,7 +144,15 @@ test(
         },
       });
       assert.equal(validation.statusCode, 200, validation.body);
-      const staged = validation.json().data;
+      const staged = validation.json<{
+        data: {
+          id: string;
+          validacao_hash: string;
+          status: string;
+          total_linhas: number;
+          registros: { erros: unknown[] }[];
+        };
+      }>().data;
       assert.equal(
         staged.status,
         'VALIDADO',
@@ -160,7 +168,10 @@ test(
         payload: { validacao_hash: staged.validacao_hash },
       });
       assert.equal(confirmation.statusCode, 200, confirmation.body);
-      assert.equal(confirmation.json().data.resultado.criados, rows.length);
+      assert.equal(
+        confirmation.json<{ data: { resultado: { criados: number } } }>().data.resultado.criados,
+        rows.length,
+      );
       return staged;
     }
     await importRows('plantas', [{ tag: 'BULK-PLANT', nome: 'Bulk plant' }]);

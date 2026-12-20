@@ -377,7 +377,9 @@ export class PlanningRepository {
                 ($4 = 'QUALIDADE' AND area.code = 'QUALITY')
                 OR ($4 = 'SEGURANCA' AND area.code = 'SAFETY')
                 OR ($4 IN ('QUALIDADE_OU_SEGURANCA', 'QUALIDADE_E_SEGURANCA')
-                    AND area.code IN ('QUALITY', 'SAFETY'))
+                    AND (upper(area.code) IN ('QUALITY','QUALIDADE','SAFETY','SEGURANCA')
+                      OR lower(area.name) LIKE '%qualidade%'
+                      OR translate(lower(area.name),'çã','ca') LIKE '%seguranca%'))
               )
               AND (
                 EXISTS (
@@ -463,6 +465,7 @@ export class PlanningRepository {
   async listChecklists(
     client: PoolClient,
     query: ChecklistListQuery,
+    scopeUserId: string,
   ): Promise<readonly PlanningRow[]> {
     const result = await client.query<PlanningRow>(
       `
@@ -512,10 +515,11 @@ export class PlanningRepository {
           )
           AND ($2::text IS NULL OR version.status = $2)
           AND ($3::uuid IS NULL OR template.asset_id = $3)
+          AND maintenance.shared_asset_visible(template.asset_id, $5::uuid)
         ORDER BY template.updated_at DESC, template.id DESC
         LIMIT $4
       `,
-      [query.search, query.status, query.assetId, query.limit],
+      [query.search, query.status, query.assetId, query.limit, scopeUserId],
     );
     return result.rows;
   }
@@ -578,7 +582,7 @@ export class PlanningRepository {
     return result.rows[0] ?? null;
   }
 
-  async getChecklistDetail(client: PoolClient, checklistId: string): Promise<PlanningRow | null> {
+  async getChecklistDetail(client: PoolClient, checklistId: string, scopeUserId?: string): Promise<PlanningRow | null> {
     const template = await client.query<PlanningRow>(
       `
         SELECT
@@ -602,9 +606,13 @@ export class PlanningRepository {
         LEFT JOIN cmms.components component ON component.id = template.component_id
         WHERE template.id = $1
           AND template.deleted_at IS NULL
+          AND maintenance.shared_asset_visible(
+            template.asset_id,
+            COALESCE($2::uuid, nullif(current_setting('app.user_id', true), '')::uuid)
+          )
         LIMIT 1
       `,
-      [checklistId],
+      [checklistId, scopeUserId ?? null],
     );
     const model = template.rows[0];
     if (!model) return null;
@@ -1431,7 +1439,7 @@ export class PlanningRepository {
   }
 
   async listPreventiveCatalog(
-    client: PoolClient, tenantId: string, search: string, limit: number, offset: number,
+    client: PoolClient, tenantId: string, userId: string, search: string, limit: number, offset: number,
   ): Promise<readonly PlanningRow[]> {
     const result = await client.query<PlanningRow>(
       `SELECT plan.id, plan.code AS codigo, plan.name AS nome,
@@ -1453,29 +1461,31 @@ export class PlanningRepository {
          JOIN LATERAL (
            SELECT v.* FROM maintenance.maintenance_plan_versions v
             WHERE v.tenant_id=plan.tenant_id AND v.maintenance_plan_id=plan.id
+              AND v.status='PUBLISHED'
             ORDER BY v.revision DESC LIMIT 1
          ) version ON true
-         JOIN maintenance.checklist_template_versions checklist_version
+         LEFT JOIN maintenance.checklist_template_versions checklist_version
            ON checklist_version.tenant_id=plan.tenant_id AND checklist_version.id=version.checklist_template_version_id
-         JOIN maintenance.checklist_templates checklist
+         LEFT JOIN maintenance.checklist_templates checklist
            ON checklist.tenant_id=plan.tenant_id AND checklist.id=checklist_version.checklist_template_id
-         CROSS JOIN LATERAL (
+         LEFT JOIN LATERAL (
            SELECT count(*)::int AS total, COALESCE((array_agg(i.title ORDER BY i.sequence))[1:12], ARRAY[]::text[]) AS titles
              FROM maintenance.checklist_items i
             WHERE i.tenant_id=plan.tenant_id AND i.checklist_template_version_id=checklist_version.id AND i.status='ACTIVE'
-         ) items
+         ) items ON true
         WHERE plan.tenant_id=$1 AND plan.plan_type='PREVENTIVE' AND plan.lifecycle_status='ACTIVE'
           AND plan.deleted_at IS NULL AND asset.deleted_at IS NULL
+          AND maintenance.shared_asset_visible(asset.id,$5::uuid)
           AND ($2='' OR strpos(lower(concat_ws(' ', plan.code, plan.name, asset.tag, asset.name,
                component.name, plant.name, sector.name, line.name)), lower($2)) > 0)
         ORDER BY plant.name, sector.name, line.name, asset.tag, (version.status='PUBLISHED'), plan.code
         LIMIT $3 OFFSET $4`,
-      [tenantId, search, limit, offset],
+      [tenantId, search, limit, offset, userId],
     );
     return result.rows;
   }
 
-  async listPlans(client: PoolClient, query: PlanListQuery): Promise<readonly PlanningRow[]> {
+  async listPlans(client: PoolClient, query: PlanListQuery, scopeUserId: string): Promise<readonly PlanningRow[]> {
     const result = await client.query<PlanningRow>(
       `
         SELECT
@@ -1484,6 +1494,8 @@ export class PlanningRepository {
           plan.name AS nome,
           plan.plan_type AS tipo,
           plan.lifecycle_status AS status_ciclo_vida,
+          plan.origin_work_order_id AS origem_os_id,
+          plan.is_synthetic,
           plan.asset_id AS ativo_id,
           asset.tag AS ativo_tag,
           asset.name AS ativo_nome,
@@ -1518,9 +1530,9 @@ export class PlanningRepository {
           ORDER BY current_version.revision DESC
           LIMIT 1
         ) version ON true
-        JOIN maintenance.checklist_template_versions checklist_version
+        LEFT JOIN maintenance.checklist_template_versions checklist_version
           ON checklist_version.id = version.checklist_template_version_id
-        JOIN maintenance.checklist_templates checklist
+        LEFT JOIN maintenance.checklist_templates checklist
           ON checklist.id = checklist_version.checklist_template_id
         JOIN LATERAL (
           SELECT count(*) FILTER (WHERE item.status = 'ACTIVE')::integer AS total_itens
@@ -1538,10 +1550,11 @@ export class PlanningRepository {
           AND ($2::text IS NULL OR version.status = $2)
           AND ($3::uuid IS NULL OR plan.asset_id = $3)
           AND ($4::text IS NULL OR plan.plan_type = $4)
+          AND maintenance.shared_asset_visible(plan.asset_id, $6::uuid)
         ORDER BY plan.updated_at DESC, plan.id DESC
         LIMIT $5
       `,
-      [query.search, query.status, query.assetId, query.planType, query.limit],
+      [query.search, query.status, query.assetId, query.planType, query.limit, scopeUserId],
     );
     return result.rows;
   }
@@ -1584,9 +1597,10 @@ export class PlanningRepository {
     await client.query(
       `
         INSERT INTO maintenance.maintenance_plans (
-          id, tenant_id, code, name, asset_id, component_id, plan_type, created_by
+          id, tenant_id, code, name, asset_id, component_id, plan_type, created_by,
+          origin_work_order_id
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `,
       [
         planId,
@@ -1597,6 +1611,7 @@ export class PlanningRepository {
         input.componentId,
         input.planType,
         userId,
+        input.originWorkOrderId,
       ],
     );
     await client.query(
@@ -1634,6 +1649,28 @@ export class PlanningRepository {
         userId,
       ],
     );
+  }
+
+  async findPlanByOriginWorkOrder(client: PoolClient, workOrderId: string, lock = false): Promise<PlanningRow | null> {
+    const result = await client.query<PlanningRow>(
+      `SELECT id FROM maintenance.maintenance_plans
+       WHERE origin_work_order_id=$1 AND deleted_at IS NULL
+       LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
+      [workOrderId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async findWorkOrderForPlanPromotion(client: PoolClient, workOrderId: string, lock = false): Promise<PlanningRow | null> {
+    const result = await client.query<PlanningRow>(
+      `SELECT id, status, asset_id, component_id, checklist_template_version_id,
+              checklist_snapshot, completed_at
+       FROM maintenance.work_orders
+       WHERE id=$1
+       LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
+      [workOrderId],
+    );
+    return result.rows[0] ?? null;
   }
 
   async findPlan(client: PoolClient, planId: string, lock = false): Promise<PlanningRow | null> {
@@ -1690,7 +1727,7 @@ export class PlanningRepository {
     return result.rows[0] ?? null;
   }
 
-  async getPlanDetail(client: PoolClient, planId: string): Promise<PlanningRow | null> {
+  async getPlanDetail(client: PoolClient, planId: string, scopeUserId?: string): Promise<PlanningRow | null> {
     const planResult = await client.query<PlanningRow>(
       `
         SELECT
@@ -1699,6 +1736,8 @@ export class PlanningRepository {
           plan.name AS nome,
           plan.plan_type AS tipo,
           plan.lifecycle_status AS status_ciclo_vida,
+          plan.origin_work_order_id AS origem_os_id,
+          plan.is_synthetic,
           plan.asset_id AS ativo_id,
           asset.tag AS ativo_tag,
           asset.name AS ativo_nome,
@@ -1712,9 +1751,13 @@ export class PlanningRepository {
         LEFT JOIN cmms.components component ON component.id = plan.component_id
         WHERE plan.id = $1
           AND plan.deleted_at IS NULL
+          AND maintenance.shared_asset_visible(
+            plan.asset_id,
+            COALESCE($2::uuid, nullif(current_setting('app.user_id', true), '')::uuid)
+          )
         LIMIT 1
       `,
-      [planId],
+      [planId, scopeUserId ?? null],
     );
     const plan = planResult.rows[0];
     if (!plan) return null;
@@ -1746,9 +1789,9 @@ export class PlanningRepository {
           version.published_at AS publicada_em,
           version.created_at
         FROM maintenance.maintenance_plan_versions version
-        JOIN maintenance.checklist_template_versions checklist_version
+        LEFT JOIN maintenance.checklist_template_versions checklist_version
           ON checklist_version.id = version.checklist_template_version_id
-        JOIN maintenance.checklist_templates checklist
+        LEFT JOIN maintenance.checklist_templates checklist
           ON checklist.id = checklist_version.checklist_template_id
         LEFT JOIN iam.technical_areas area ON area.id = version.technical_area_id
         WHERE version.maintenance_plan_id = $1
@@ -1803,7 +1846,9 @@ export class PlanningRepository {
       `,
       [
         versionId,
-        patch.checklistTemplateVersionId ?? currentVersion.checklist_template_version_id,
+          patch.checklistTemplateVersionId === undefined
+            ? currentVersion.checklist_template_version_id
+            : patch.checklistTemplateVersionId,
         patch.criticality ?? currentVersion.criticality,
         patch.triggerType ?? currentVersion.trigger_type,
         patch.triggerValue === undefined ? currentVersion.trigger_value : patch.triggerValue,

@@ -22,6 +22,7 @@ import {
   technicalAreaQuerySchema,
   technicalRoleQuerySchema,
   userListQuerySchema,
+  workflowPolicyBodySchema,
   versionListQuerySchema,
 } from './admin.schemas.js';
 import { Type } from '@fastify/type-provider-typebox';
@@ -159,6 +160,11 @@ export function createAdminRoutes(controller: AdminController): FastifyPluginAsy
       preHandler: (request) => app.authorize(request, 'admin.configuration.manage'),
       schema: { ...secured, body: configurationDraftBodySchema },
       handler: controller.saveConfigurationDraft,
+    });
+    app.patch('/v1/admin/configuration/workflow-policy', {
+      preHandler: (request) => app.authorize(request, 'admin.configuration.manage'),
+      schema: { ...secured, body: workflowPolicyBodySchema },
+      handler: controller.updateImmediateWorkflowPolicy,
     });
     app.get('/v1/admin/configuration/versions', {
       preHandler: (request) => app.authorize(request, 'admin.configuration.manage'),

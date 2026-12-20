@@ -113,16 +113,29 @@ export async function loadWorkOrder(
   }
   await context.client.query(
     `INSERT INTO maintenance.work_orders
-     (id,tenant_id,legacy_id,code,asset_id,component_id,maintenance_plan_version_id,technical_demand_id,
+     (id,tenant_id,legacy_id,code,asset_id,component_id,maintenance_plan_version_id,checklist_template_version_id,origin,technical_demand_id,
       origin_type,work_type,title,description,priority,status,requester_id,responsible_id,
       maintenance_stop_mode,technical_analysis,opened_at,scheduled_for,started_at,
       completed_at,created_at,updated_at,content_hash_sha256,submitted_at,released_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,
+     VALUES ($1,$2,$3,$4,$5,$6,
+             CASE WHEN $7::uuid IS NOT NULL AND $20::timestamptz IS NOT NULL THEN $7::uuid ELSE NULL END,
+             (SELECT plan_version.checklist_template_version_id
+              FROM maintenance.maintenance_plan_versions plan_version WHERE plan_version.id=$7::uuid),
+             CASE
+               WHEN $7::uuid IS NOT NULL AND $20::timestamptz IS NOT NULL THEN 'PROGRAMACAO'
+               WHEN upper($9) IN ('OCCURRENCE','OCORRENCIA','SHARED_REQUEST','SOLICITACAO') THEN 'OCORRENCIA'
+               WHEN upper($9) IN ('QR','QR_CODE','TAG') THEN 'QR_CODE'
+               WHEN upper($9) IN ('PARAMETER_OUT_OF_RANGE','PARAMETRO_FORA_DA_FAIXA') THEN 'PARAMETRO_FORA_DA_FAIXA'
+               WHEN upper($9)='IMPROVEMENT_REQUEST' THEN 'SOLICITACAO'
+               ELSE 'MANUAL_PCM'
+             END,
+             $8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20,
              $21,$22,COALESCE($23::timestamptz,clock_timestamp()),
              COALESCE($24::timestamptz,clock_timestamp()),$25,$26,$27)
      ON CONFLICT (tenant_id,legacy_id) DO UPDATE SET
        code=EXCLUDED.code,asset_id=EXCLUDED.asset_id,component_id=EXCLUDED.component_id,
        maintenance_plan_version_id=EXCLUDED.maintenance_plan_version_id,
+       checklist_template_version_id=EXCLUDED.checklist_template_version_id,origin=EXCLUDED.origin,
        technical_demand_id=EXCLUDED.technical_demand_id,
        origin_type=EXCLUDED.origin_type,work_type=EXCLUDED.work_type,title=EXCLUDED.title,
        description=EXCLUDED.description,priority=EXCLUDED.priority,status=EXCLUDED.status,

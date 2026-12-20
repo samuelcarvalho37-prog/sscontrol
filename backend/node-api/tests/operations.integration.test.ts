@@ -49,6 +49,7 @@ const ids = {
   evidenceItem: randomUUID(),
   plan: randomUUID(),
   planVersion: randomUUID(),
+  sourceWorkOrder: randomUUID(),
   storageObject: randomUUID(),
 } as const;
 
@@ -411,6 +412,10 @@ async function seed(pool: Pool): Promise<SeededIdentities> {
        ($1,$2,$4,$5),($1,$3,$4,$5),($1,$6,$4,$5),($1,$7,$4,$5),($1,$8,$4,$5),($1,$9,$4,$5)`,
       [tenantId, ids.operator, ids.support, ids.qualityArea, ids.admin, ids.supportSecond, ids.otherPlantTechnician, ids.supportThird, ids.supportDecline],
     );
+    await client.query(
+      `UPDATE iam.users SET specialties='["Mecânica"]'::jsonb WHERE tenant_id=$1 AND id=ANY($2::uuid[])`,
+      [tenantId, [ids.operator, ids.support, ids.supportSecond, ids.otherPlantTechnician]],
+    );
     for (const [userId, session] of [
       [ids.admin, admin],
       [ids.quality, quality],
@@ -513,10 +518,18 @@ async function seed(pool: Pool): Promise<SeededIdentities> {
       [ids.checklistVersion],
     );
     await client.query(
+      `INSERT INTO maintenance.work_orders
+       (id,tenant_id,code,asset_id,component_id,origin_type,work_type,title,description,priority,status,
+        requester_id,completed_at,content_hash_sha256)
+       VALUES ($1,$2,'OS-OPS-ORIGIN',$3,$4,'TEST','CORRECTIVE','Origem do plano de teste',
+        'OS concluída usada como origem do plano operacional.','LOW','COMPLETED',$5,clock_timestamp(),$6)`,
+      [ids.sourceWorkOrder, tenantId, ids.asset, ids.component, ids.admin, 'e'.repeat(64)],
+    );
+    await client.query(
       `INSERT INTO maintenance.maintenance_plans
-      (id,tenant_id,code,name,asset_id,component_id,plan_type,created_by)
-      VALUES ($1,$2,'PLN-OPS-001','Plano operacional completo',$3,$4,'PREVENTIVE',$5)`,
-      [ids.plan, tenantId, ids.asset, ids.component, ids.admin],
+      (id,tenant_id,code,name,asset_id,component_id,plan_type,created_by,origin_work_order_id,is_synthetic)
+      VALUES ($1,$2,'PLN-OPS-001','Plano operacional completo',$3,$4,'PREVENTIVE',$5,$6,false)`,
+      [ids.plan, tenantId, ids.asset, ids.component, ids.admin, ids.sourceWorkOrder],
     );
     await client.query(
       `INSERT INTO maintenance.maintenance_plan_versions
@@ -548,13 +561,299 @@ async function seed(pool: Pool): Promise<SeededIdentities> {
   };
 }
 
+let sharedSeed: Promise<SeededIdentities> | undefined;
+let approvedOccurrenceRequestId: string | null = null;
+
+function seedOnce(pool: Pool): Promise<SeededIdentities> {
+  sharedSeed ??= seed(pool);
+  return sharedSeed;
+}
+
+test(
+  'solicitação pré-OS: filas de Qualidade, Segurança e PCM e notificações clicáveis',
+  { skip: !integrationEnabled },
+  async (context) => {
+    assert.ok(databaseUrl);
+    const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+    const identities = await seedOnce(pool);
+    const app = await buildApp({ environment: createTestEnvironment(databaseUrl, tenantId, identities.tenantSlug) });
+    context.after(async () => {
+      await app.close();
+      await pool.end();
+    });
+
+    await transaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
+         SELECT $1,roles.role_id,capability.id,'ALLOW'
+         FROM iam.capabilities capability CROSS JOIN unnest($2::uuid[]) roles(role_id)
+         WHERE capability.code=ANY($3::text[])
+         ON CONFLICT DO NOTHING`,
+        [
+          tenantId,
+          [ids.adminRole, ids.validatorRole, ids.safetyRole, ids.productionRole],
+          ['maintenance.shared.read', 'workflow.notifications.read'],
+        ],
+      );
+      await client.query(
+        `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
+         SELECT $1,$2,capability.id,'ALLOW' FROM iam.capabilities capability
+         WHERE capability.code='maintenance.shared.request' ON CONFLICT DO NOTHING`,
+        [tenantId, ids.productionRole],
+      );
+      await client.query(
+        `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
+         SELECT $1,$2,capability.id,'ALLOW' FROM iam.capabilities capability
+         WHERE capability.code=ANY(ARRAY['access.get.shared.assets','cmms.assets.read']) ON CONFLICT DO NOTHING`,
+        [tenantId, ids.adminRole],
+      );
+      await client.query(
+        `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
+         SELECT $1,$2,capability.id,'ALLOW' FROM iam.capabilities capability
+         WHERE capability.code=ANY(ARRAY['maintenance.occurrences.read','maintenance.occurrences.triage']) ON CONFLICT DO NOTHING`,
+        [tenantId, ids.adminRole],
+      );
+      await client.query(
+        `DELETE FROM iam.user_technical_assignments
+         WHERE tenant_id=$1 AND user_id=ANY($2::uuid[])`,
+        [tenantId, [ids.quality, ids.safety]],
+      );
+      const otherPlant = await client.query<{ readonly id: string }>(
+        'SELECT id FROM cmms.plants WHERE tenant_id=$1 AND id<>$2 ORDER BY id LIMIT 1',
+        [tenantId, ids.plant],
+      );
+      assert.ok(otherPlant.rows[0]?.id);
+      await client.query(
+        `INSERT INTO iam.user_scope_assignments (tenant_id,user_id,plant_id,scope_type,assigned_by)
+         VALUES ($1,$2,$3,'PLANT',$4),($1,$5,$3,'PLANT',$4),($1,$6,$3,'PLANT',$4)`,
+        [tenantId, ids.quality, otherPlant.rows[0].id, ids.admin, ids.safety, ids.admin],
+      );
+    });
+
+    const created = await app.inject({
+      method: 'POST', url: '/v1/shared/requests', headers: bearer(identities.production),
+      payload: {
+        ativo_id: ids.asset,
+        titulo: 'Ocorrência crítica da linha de produção',
+        descricao: 'Produção solicita triagem conjunta antes da abertura de uma OS.',
+        tipo: 'CORRECTIVE', qualidade: true, seguranca: true, chave_envio: randomUUID(),
+        triagem: {
+          situacao_atual: 'Risco de segurança e parada de produção.',
+          equipamento_parado: true, risco_parada: true, risco_seguranca: true,
+          impacto_producao: true, impacto_qualidade: false, existe_redundancia: false,
+        },
+      },
+    });
+    assert.equal(created.statusCode, 200, created.body);
+    const occurrenceId: string = created.json<{ readonly data: { readonly id: string } }>().data.id;
+    approvedOccurrenceRequestId = occurrenceId;
+
+    const pcmAssets = await app.inject({ method: 'GET', url: '/v1/shared/assets', headers: bearer(identities.admin) });
+    assert.equal(pcmAssets.statusCode, 200, pcmAssets.body);
+    assert.equal(
+      pcmAssets.json<{ readonly data: { readonly itens: readonly { readonly id: string }[] } }>().data.itens.some((item) => item.id === ids.asset),
+      true,
+      'PCM sem escopo explícito deve enxergar TAM-001 pela mesma política usada na solicitação',
+    );
+    const pcmAssetCatalog = await app.inject({
+      method: 'GET', url: '/v1/cmms/assets?status_ciclo_vida=ACTIVE&limite=100', headers: bearer(identities.admin),
+    });
+    assert.equal(pcmAssetCatalog.statusCode, 200, pcmAssetCatalog.body);
+    assert.equal(
+      pcmAssetCatalog.json<{ readonly data: { readonly itens: readonly { readonly id: string }[] } }>().data.itens.some((item) => item.id === ids.asset),
+      true,
+      'A tela de Ativos do PCM e o seletor de Criar OS compartilham o mesmo escopo.',
+    );
+    const pcmDashboard = await app.inject({
+      method: 'GET',
+      url: `/v1/analytics/technical-summary?inicio=${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&fim=${encodeURIComponent(new Date().toISOString())}`,
+      headers: bearer(identities.admin),
+    });
+    assert.equal(pcmDashboard.statusCode, 200, pcmDashboard.body);
+    const pcmResponse = pcmDashboard.json<{ readonly data: {
+      readonly resumo: { readonly total_assets: number; readonly disponibilidade_percentual: number };
+      readonly pcm: {
+      readonly atual: { readonly solicitacoes_aguardando_pcm: number; readonly solicitacoes_criticas_aguardando_pcm: number };
+      readonly confiabilidade: { readonly ativos_considerados: number; readonly disponibilidade_percentual: number };
+      readonly contextos: { readonly disponibilidade: readonly { readonly id: string; readonly disponibilidade_pct: number | null }[]; readonly solicitacoes_pcm: readonly { readonly id: string; readonly ativo_id: string; readonly estado: string }[] };
+    } } }>().data;
+    const pcmSnapshot = pcmResponse.pcm;
+    assert.equal(pcmSnapshot.atual.solicitacoes_aguardando_pcm >= 1, true);
+    assert.equal(pcmSnapshot.atual.solicitacoes_criticas_aguardando_pcm >= 1, true);
+    assert.equal(pcmSnapshot.contextos.solicitacoes_pcm.some((item) => item.id === occurrenceId && item.ativo_id === ids.asset), true);
+    const activeCatalog = pcmAssetCatalog.json<{ readonly data: { readonly itens: readonly { readonly id: string; readonly status_ciclo_vida: string }[] } }>().data.itens;
+    assert.equal(activeCatalog.length, pcmSnapshot.confiabilidade.ativos_considerados, 'Ativos e dashboard devem contar a mesma lista ativa.');
+    assert.equal(pcmSnapshot.contextos.disponibilidade.length, activeCatalog.length, 'Lista do dashboard deve corresponder ao catálogo ativo do PCM.');
+    assert.equal(pcmResponse.resumo.total_assets, activeCatalog.length, 'Contador geral e lista de ativos devem compartilhar o total autorizado.');
+    assert.equal(pcmSnapshot.confiabilidade.disponibilidade_percentual! < 100, true, 'Parada aberta da ocorrência crítica deve reduzir a disponibilidade atual.');
+    assert.equal(pcmResponse.resumo.disponibilidade_percentual < 100, true, 'Resumo técnico também deve refletir o equipamento parado.');
+
+    const blockedTreatment = await app.inject({
+      method: 'POST', url: `/v1/maintenance/occurrences/${occurrenceId}/decision`, headers: bearer(identities.admin),
+      payload: { decisao: 'TRATAR', observacao: 'PCM não deve iniciar antes das aprovações.' },
+    });
+    assert.equal(blockedTreatment.statusCode, 409, blockedTreatment.body);
+    assert.equal(blockedTreatment.json().error.code, 'PRE_OS_VALIDATIONS_REQUIRED');
+    assert.match(blockedTreatment.json().error.message, /Qualidade.*Segurança/u);
+    const statusAfterBlockedTreatment = await transaction(pool, async (client) =>
+      client.query<{ readonly status: string }>(
+        'SELECT status FROM maintenance.operational_occurrences WHERE id=$1',
+        [occurrenceId],
+      ),
+    );
+    assert.equal(statusAfterBlockedTreatment.rows[0]?.status, 'OPEN', 'Decisão bloqueada não pode alterar o estado da ocorrência.');
+
+    const requesterValidation = await app.inject({
+      method: 'POST', url: `/v1/shared/requests/${occurrenceId}/validation`, headers: bearer(identities.production),
+      payload: { decisao: 'APPROVE', observacao: 'Tentativa do solicitante não pode validar.' },
+    });
+    assert.equal(requesterValidation.statusCode, 403, requesterValidation.body);
+    assert.equal(requesterValidation.json().error.code, 'PRE_OS_VALIDATOR_ROLE_REQUIRED');
+
+    const occurrenceWorkOrderPayload = {
+      tipo_origem: 'OCCURRENCE', entidade_origem_id: occurrenceId, tipo_trabalho: 'CORRECTIVE',
+      modo_execucao: 'INTERNAL', titulo: 'OS da solicitação crítica',
+      descricao: 'Conversão deve aguardar pareceres pré-OS das áreas solicitadas.', prioridade: 'CRITICAL',
+      responsavel_id: null, programada_para: null, decisao_pcm: 'RELEASE',
+      analise_tecnica: { validacao_qualidade: true, validacao_seguranca: true },
+    };
+    const blockedPcmConversion = await app.inject({
+      method: 'POST', url: '/v1/maintenance/work-orders', headers: bearer(identities.admin),
+      payload: occurrenceWorkOrderPayload,
+    });
+    assert.equal(blockedPcmConversion.statusCode, 409, blockedPcmConversion.body);
+    assert.equal(blockedPcmConversion.json().error.code, 'PRE_OS_VALIDATIONS_REQUIRED');
+
+    for (const [profile, identity] of [
+      ['Qualidade', identities.quality],
+      ['Segurança', identities.safety],
+    ] as const) {
+      const queue = await app.inject({ method: 'GET', url: '/v1/shared/requests', headers: bearer(identity) });
+      assert.equal(queue.statusCode, 200, queue.body);
+      const row = queue.json<{ readonly data: { readonly itens: readonly {
+        readonly id: string; readonly status: string; readonly prioridade: string;
+        readonly qualidade: boolean; readonly seguranca: boolean;
+        readonly validacoes_pre_os: readonly unknown[];
+      }[] } }>().data.itens.find((item) => item.id === occurrenceId);
+      assert.ok(row, `${profile} deve receber a ocorrência pela validação marcada`);
+      assert.equal(row.status, 'AGUARDANDO_PCM');
+      assert.equal(row.prioridade, 'CRITICAL');
+      assert.equal(row.qualidade, true);
+      assert.equal(row.seguranca, true);
+      const currentArea = profile === 'Qualidade' ? 'QUALITY' : 'SAFETY';
+      assert.equal(
+        row.validacoes_pre_os.some((item) => {
+          const validation = item as { readonly area?: string; readonly decisao?: string };
+          return validation.area === currentArea && validation.decisao === 'APPROVED';
+        }),
+        false,
+        'A fila deve manter a validação pendente até a decisão desta área.',
+      );
+      const detail = await app.inject({
+        method: 'GET', url: `/v1/shared/requests/${occurrenceId}`, headers: bearer(identity),
+      });
+      assert.equal(detail.statusCode, 200, detail.body);
+      const validated = await app.inject({
+        method: 'POST', url: `/v1/shared/requests/${occurrenceId}/validation`, headers: bearer(identity),
+        payload: { decisao: 'APPROVE', observacao: `${profile} conferiu o impacto e liberou a solicitação para triagem do PCM.` },
+      });
+      assert.equal(validated.statusCode, 200, validated.body);
+      assert.equal(validated.json<{ readonly data: { readonly decisao: string } }>().data.decisao, 'APPROVED');
+      const detailAfterValidation = await app.inject({
+        method: 'GET', url: `/v1/shared/requests/${occurrenceId}`, headers: bearer(identity),
+      });
+      assert.equal(detailAfterValidation.statusCode, 200, detailAfterValidation.body);
+      const decisions = detailAfterValidation.json<{ readonly data: { readonly validacoes_pre_os: readonly { readonly area: string; readonly decisao: string; readonly nome: string; readonly decidida_em: string }[] } }>().data.validacoes_pre_os;
+      assert.equal(decisions.some((item) => item.area === (profile === 'Qualidade' ? 'QUALITY' : 'SAFETY') && item.decisao === 'APPROVED' && Boolean(item.nome) && Boolean(item.decidida_em)), true);
+      const audit = await transaction(pool, async (client) =>
+        client.query<{ readonly user_id: string; readonly after_data: { readonly area?: string; readonly decision?: string } }>(
+          `SELECT user_id,after_data FROM audit.events WHERE tenant_id=$1 AND entity_id=$2 AND action=$3 ORDER BY occurred_at DESC LIMIT 1`,
+          [tenantId, occurrenceId, 'SHARED_REQUEST_APPROVED'],
+        ),
+      );
+      assert.equal(audit.rows[0]?.after_data.area, profile === 'Qualidade' ? 'QUALITY' : 'SAFETY');
+      assert.equal(audit.rows[0]?.user_id, profile === 'Qualidade' ? ids.quality : ids.safety);
+    }
+
+    const pcmQueue = await app.inject({
+      method: 'GET', url: '/v1/maintenance/occurrences?status=OPEN', headers: bearer(identities.admin),
+    });
+    assert.equal(pcmQueue.statusCode, 200, pcmQueue.body);
+    assert.equal(
+      pcmQueue.json<{ readonly data: { readonly itens: readonly { readonly id: string }[] } }>()
+        .data.itens.some((item) => item.id === occurrenceId),
+      true,
+      'PCM deve receber a ocorrência pré-OS na fila de tratamento',
+    );
+    const treated = await app.inject({
+      method: 'POST', url: `/v1/maintenance/occurrences/${occurrenceId}/decision`, headers: bearer(identities.admin),
+      payload: { decisao: 'TRATAR', observacao: 'Aprovações registradas; triagem do PCM iniciada.' },
+    });
+    assert.equal(treated.statusCode, 200, treated.body);
+    const treatmentDashboard = await app.inject({
+      method: 'GET', url: `/v1/analytics/technical-summary?inicio=${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&fim=${encodeURIComponent(new Date().toISOString())}`,
+      headers: bearer(identities.admin),
+    });
+    assert.equal(treatmentDashboard.statusCode, 200, treatmentDashboard.body);
+    assert.equal(treatmentDashboard.json<{ readonly data: { readonly pcm: { readonly contextos: { readonly solicitacoes_pcm: readonly { readonly id: string; readonly estado: string }[] } } } }>().data.pcm.contextos.solicitacoes_pcm.some(item => item.id === occurrenceId && item.estado === 'IN_TREATMENT'), true, 'Atenção do PCM deve manter ocorrência crítica em tratamento na lista.');
+    const pcmDetail = await app.inject({
+      method: 'GET', url: `/v1/maintenance/occurrences/${occurrenceId}`, headers: bearer(identities.admin),
+    });
+    assert.equal(pcmDetail.statusCode, 200, pcmDetail.body);
+
+    for (const [profile, identity] of [
+      ['Qualidade', identities.quality],
+      ['Segurança', identities.safety],
+      ['PCM', identities.admin],
+    ] as const) {
+      const inbox = await app.inject({
+        method: 'GET', url: '/v1/notifications?somente_nao_lidas=true', headers: bearer(identity),
+      });
+      assert.equal(inbox.statusCode, 200, inbox.body);
+      const notice = inbox.json<NotificationListResponse>().data.itens.find(
+        (item) => item.entidade_id === occurrenceId,
+      ) as (NotificationListResponse['data']['itens'][number] & { readonly rota_acao?: string }) | undefined;
+      assert.ok(notice, `${profile} deve receber a notificação não lida da ocorrência`);
+      assert.equal(notice.entidade_tipo, 'OPERATIONAL_OCCURRENCE');
+      assert.equal(notice.rota_acao, `/maintenance/occurrences/${occurrenceId}`);
+    }
+    await transaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO iam.user_technical_assignments
+          (tenant_id,user_id,technical_area_id,technical_role_id,is_primary,assigned_by)
+         VALUES ($1,$2,$3,$4,true,$5),($1,$6,$7,$8,true,$5)
+         ON CONFLICT (tenant_id,user_id) WHERE is_primary AND status='ACTIVE'
+         DO UPDATE SET technical_area_id=EXCLUDED.technical_area_id,
+           technical_role_id=EXCLUDED.technical_role_id,assigned_by=EXCLUDED.assigned_by`,
+        [tenantId, ids.quality, ids.qualityArea, ids.qualityTechnicalRole, ids.admin,
+          ids.safety, ids.safetyArea, ids.safetyTechnicalRole],
+      );
+    });
+    await transaction(pool, async (client) => {
+      await client.query(
+        `DELETE FROM iam.user_scope_assignments WHERE tenant_id=$1 AND user_id=ANY($2::uuid[])`,
+        [tenantId, [ids.quality, ids.safety]],
+      );
+    });
+  },
+);
+
 test(
   'fluxo operacional: OS, dupla assinatura permanente, liberação, checklist, evidência e conclusão',
   { skip: !integrationEnabled },
   async (context) => {
     assert.ok(databaseUrl);
     const pool = new Pool({ connectionString: databaseUrl, max: 4 });
-    const identities = await seed(pool);
+    const identities = await seedOnce(pool);
+    await transaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO iam.user_scope_assignments
+          (tenant_id,user_id,plant_id,scope_type,assigned_by)
+         VALUES ($1,$2,$3,'PLANT',$4),($1,$5,$3,'PLANT',$4)
+         ON CONFLICT DO NOTHING`,
+        [tenantId, ids.quality, ids.plant, ids.admin, ids.safety],
+      );
+    });
     const app = await buildApp({ environment: createTestEnvironment(databaseUrl, tenantId, identities.tenantSlug) });
     context.after(async () => {
       await app.close();
@@ -628,7 +927,7 @@ test(
       assert.equal(
         legacyOccurrenceInbox.json<NotificationListResponse>().data.itens.some((item) =>
           [occurrenceNotificationId, ...occurrenceAliasNotificationIds].includes(item.id)),
-        false,
+        true,
       );
     }
     const preservedHistoricalNotification = await transaction(pool, async (client) =>
@@ -646,7 +945,6 @@ test(
     });
 
     const occurrenceWorkOrderPayload = {
-      plano_versao_id: ids.planVersion,
       tipo_origem: 'OCCURRENCE',
       entidade_origem_id: occurrenceId,
       tipo_trabalho: 'CORRECTIVE',
@@ -804,7 +1102,7 @@ test(
       headers: bearer(identities.admin),
       payload: {
         plano_versao_id: ids.planVersion,
-        tipo_origem: 'ADMIN',
+        tipo_origem: 'PROGRAMACAO',
         entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE',
         modo_execucao: 'INTERNAL',
@@ -903,7 +1201,7 @@ test(
       headers: bearer(identities.admin),
       payload: {
         plano_versao_id: ids.planVersion,
-        tipo_origem: 'ADMIN',
+        tipo_origem: 'PROGRAMACAO',
         entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE',
         modo_execucao: 'INTERNAL',
@@ -915,6 +1213,7 @@ test(
         analise_tecnica: {
           situacao: 'Manutenção programada',
           exige_liberacao_pos_intervencao: true,
+          especialidade: 'Mecânica',
           resultado_esperado: 'Equipamento seguro',
         },
       },
@@ -981,6 +1280,10 @@ test(
       assert.equal(unauthorizedConfiguration.statusCode, 403, unauthorizedConfiguration.body);
     }
 
+    await transaction(pool, async (client) => {
+      await client.query(`UPDATE iam.technical_areas SET code='AREA-QA-CUSTOM' WHERE id=$1`, [ids.qualityArea]);
+      await client.query(`UPDATE iam.technical_areas SET code='AREA-SST-CUSTOM' WHERE id=$1`, [ids.safetyArea]);
+    });
     const submitted = await app.inject({
       method: 'POST',
       url: `/v1/maintenance/work-orders/${workOrderId}/submit-review`,
@@ -1026,7 +1329,7 @@ test(
       headers: bearer(identities.quality),
     });
     assert.equal(technicalContext.statusCode, 200, technicalContext.body);
-    assert.equal(technicalContext.json().data.identidade.area_codigo, 'QUALITY');
+    assert.equal(technicalContext.json().data.identidade.area_codigo, 'AREA-QA-CUSTOM');
     assert.equal(technicalContext.json().data.pode_assinar, true);
 
     const technicalQueue = await app.inject({
@@ -1078,7 +1381,7 @@ test(
       headers: bearer(identities.admin),
       payload: {
         plano_versao_id: ids.planVersion,
-        tipo_origem: 'ADMIN',
+        tipo_origem: 'PROGRAMACAO',
         entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE',
         modo_execucao: 'INTERNAL',
@@ -1124,7 +1427,7 @@ test(
          WHERE requirement.technical_demand_id=$1 AND requirement.status='PENDING'`,
         [qualityOnlyDemandId],
       );
-      assert.deepEqual(requirements.rows.map((row) => row.code), ['QUALITY']);
+      assert.deepEqual(requirements.rows.map((row) => row.code), ['AREA-QA-CUSTOM']);
       await client.query(`UPDATE iam.technical_areas SET status='ACTIVE' WHERE id=$1`, [ids.safetyArea]);
       await client.query(`UPDATE iam.technical_areas SET status='INACTIVE' WHERE id=$1`, [ids.qualityArea]);
     });
@@ -1135,7 +1438,7 @@ test(
       headers: bearer(identities.admin),
       payload: {
         plano_versao_id: ids.planVersion,
-        tipo_origem: 'ADMIN',
+        tipo_origem: 'PROGRAMACAO',
         entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE',
         modo_execucao: 'INTERNAL',
@@ -1178,7 +1481,7 @@ test(
          WHERE requirement.technical_demand_id=$1 AND requirement.status='PENDING'`,
         [safetyOnlyDemandId],
       );
-      assert.deepEqual(requirements.rows.map((row) => row.code), ['SAFETY']);
+      assert.deepEqual(requirements.rows.map((row) => row.code), ['AREA-SST-CUSTOM']);
       await client.query(`UPDATE iam.technical_areas SET status='ACTIVE' WHERE id=$1`, [ids.qualityArea]);
       await client.query(
         `UPDATE maintenance.work_orders SET status='CANCELLED' WHERE id=ANY($1::uuid[])`,
@@ -1195,7 +1498,7 @@ test(
       headers: bearer(identities.admin),
       payload: {
         plano_versao_id: ids.planVersion,
-        tipo_origem: 'ADMIN',
+        tipo_origem: 'PROGRAMACAO',
         entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE',
         modo_execucao: 'INTERNAL',
@@ -1289,6 +1592,35 @@ test(
     assert.equal(submitted.json().data.validacao.assinaturas.length, 0);
     assert.equal(submitted.json().data.acoes.length, 0);
 
+    await transaction(pool, async (client) => {
+      await client.query(
+        `INSERT INTO maintenance.work_order_actions
+          (tenant_id,work_order_id,asset_id,maintenance_plan_version_id,origin,action_type,title,description,priority,status)
+         VALUES ($1,$2,$3,$4,'WORK_ORDER_RELEASE','PREVENTIVE','Falha contratual de teste','Ação criada para provocar conflito transacional.','HIGH','PENDING')`,
+        [tenantId, workOrderId, ids.asset, ids.planVersion],
+      );
+    });
+    const rejectedRelease = await app.inject({
+      method: 'POST',
+      url: `/v1/maintenance/work-orders/${workOrderId}/release`,
+      headers: bearer(identities.admin),
+    });
+    assert.equal(rejectedRelease.statusCode, 409, rejectedRelease.body);
+    assert.equal(rejectedRelease.json().error.code, 'WORK_ORDER_RELEASE_ACTION_EXISTS');
+    const rolledBackRelease = await transaction(pool, async (client) =>
+      client.query<{ status: string; count: string }>(
+        `SELECT work_order.status,
+           (SELECT count(*)::text FROM audit.events WHERE entity_id=work_order.id::text AND action='WORK_ORDER_RELEASED') AS count
+         FROM maintenance.work_orders work_order WHERE work_order.id=$1`,
+        [workOrderId],
+      ),
+    );
+    assert.equal(rolledBackRelease.rows[0]?.status, 'APPROVED');
+    assert.equal(Number(rolledBackRelease.rows[0]?.count), 0);
+    await transaction(pool, async (client) => {
+      await client.query(`DELETE FROM maintenance.work_order_actions WHERE work_order_id=$1 AND title='Falha contratual de teste'`, [workOrderId]);
+    });
+
     const releasedByPcm = await app.inject({
       method: 'POST',
       url: `/v1/maintenance/work-orders/${workOrderId}/release`,
@@ -1297,6 +1629,21 @@ test(
     assert.equal(releasedByPcm.statusCode, 200, releasedByPcm.body);
     assert.equal(releasedByPcm.json().data.status, 'RELEASED');
     assert.equal(releasedByPcm.json().data.acoes.length, 1);
+    const repeatedRelease = await app.inject({
+      method: 'POST',
+      url: `/v1/maintenance/work-orders/${workOrderId}/release`,
+      headers: bearer(identities.admin),
+    });
+    assert.equal(repeatedRelease.statusCode, 200, repeatedRelease.body);
+    assert.equal(repeatedRelease.json().data.status, 'RELEASED');
+    assert.equal(repeatedRelease.json().data.acoes.length, 1);
+    const releaseEventCount = await transaction(pool, async (client) =>
+      client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM audit.events WHERE entity_id=$1 AND action='WORK_ORDER_RELEASED'`,
+        [workOrderId],
+      ),
+    );
+    assert.equal(Number(releaseEventCount.rows[0]?.count), 1);
     const releaseInbox = await app.inject({
       method: 'GET', url: '/v1/notifications?somente_nao_lidas=true', headers: bearer(identities.operator),
     });
@@ -1345,10 +1692,10 @@ test(
       // completed execution is later released by Quality and Safety.
       await client.query(
         `INSERT INTO maintenance.work_orders
-         (id,tenant_id,code,asset_id,component_id,maintenance_plan_version_id,
-          origin_type,work_type,title,description,priority,requester_id,content_hash_sha256,status)
-         SELECT $1,tenant_id,$2,asset_id,component_id,maintenance_plan_version_id,
-                'TEST',work_type,title,description,priority,requester_id,content_hash_sha256,'RELEASED'
+         (id,tenant_id,code,asset_id,component_id,maintenance_plan_version_id,origin,origin_type,
+          work_type,title,description,priority,requester_id,scheduled_for,content_hash_sha256,status)
+         SELECT $1,tenant_id,$2,asset_id,component_id,maintenance_plan_version_id,origin,
+                'TEST',work_type,title,description,priority,requester_id,scheduled_for,content_hash_sha256,'RELEASED'
          FROM maintenance.work_orders WHERE id=$3`,
         [raceWorkOrderId, `CLAIM-RACE-${randomUUID()}`, workOrderId],
       );
@@ -1362,15 +1709,15 @@ test(
     const otherPlantQueue = await app.inject({ method: 'GET', url: '/v1/maintenance/operator-actions', headers: bearer(identities.otherPlantTechnician) });
     assert.equal(otherPlantQueue.statusCode, 200, otherPlantQueue.body);
     const otherPlantQueueData = otherPlantQueue.json<{ data: { itens: readonly { id: string }[] } }>();
-    assert.equal(otherPlantQueueData.data.itens.some(item => item.id === raceActionId), true);
+    assert.equal(otherPlantQueueData.data.itens.some(item => item.id === raceActionId), false);
     const otherPlantLegacyActions = await app.inject({ method: 'GET', url: '/v1/maintenance/actions', headers: bearer(identities.otherPlantTechnician) });
     assert.equal(otherPlantLegacyActions.statusCode, 200, otherPlantLegacyActions.body);
     const otherPlantLegacyActionData = otherPlantLegacyActions.json<{ data: { acoes: readonly { id: string }[] } }>();
     assert.equal(otherPlantLegacyActionData.data.acoes.some(item => item.id === raceActionId), false);
     const otherPlantLegacyDetail = await app.inject({ method: 'GET', url: `/v1/maintenance/actions/${raceActionId}`, headers: bearer(identities.otherPlantTechnician) });
-    assert.equal(otherPlantLegacyDetail.statusCode, 200, otherPlantLegacyDetail.body);
+    assert.equal(otherPlantLegacyDetail.statusCode, 404, otherPlantLegacyDetail.body);
     const sharedQueueDetail = await app.inject({ method: 'GET', url: `/v1/maintenance/operator-actions/${raceActionId}`, headers: bearer(identities.otherPlantTechnician) });
-    assert.equal(sharedQueueDetail.statusCode, 200, sharedQueueDetail.body);
+    assert.equal(sharedQueueDetail.statusCode, 404, sharedQueueDetail.body);
     const concurrentClaims = await Promise.all([ids.operator, ids.support].map((userId) => app.inject({
       method: 'POST', url: `/v1/maintenance/operator-actions/${raceActionId}/assume`,
       headers: bearer(userId === ids.operator ? identities.operator : identities.support),
@@ -1824,7 +2171,7 @@ test(
       payload: { decisao: 'APPROVE', comentario: 'Tentativa de aprovação sem as assinaturas.' },
     });
     assert.equal(bypassRelease.statusCode, 409, bypassRelease.body);
-    for (const token of [identities.quality, identities.safety]) {
+    for (const [validatorProfile, token] of [["Qualidade", identities.quality], ["Segurança", identities.safety]] as const) {
       const signedAfterExecution = await app.inject({
         method: 'POST',
         url: `/v1/workflow/technical-demands/${demandId}/sign`,
@@ -1835,7 +2182,7 @@ test(
           significado: 'Liberação pós-intervenção',
         },
       });
-      assert.equal(signedAfterExecution.statusCode, 200, signedAfterExecution.body);
+      assert.equal(signedAfterExecution.statusCode, 200, `${validatorProfile}: ${signedAfterExecution.body}`);
       assert.equal(
         signedAfterExecution.json().data.acoes.length,
         actionCountAfterExecution,
@@ -1968,9 +2315,10 @@ test(
         url: '/v1/maintenance/work-orders',
         headers: bearer(identities.admin),
         payload: {
-          plano_versao_id: ids.planVersion,
-          tipo_origem: 'ADMIN',
+          ...(scenario.scheduled ? { plano_versao_id: ids.planVersion } : {}),
+          tipo_origem: scenario.scheduled ? 'PROGRAMACAO' : 'ADMIN',
           entidade_origem_id: null,
+          ativo_id: ids.asset,
           tipo_trabalho: scenario.type,
           modo_execucao: 'INTERNAL',
           titulo: 'Atividade sem validação obrigatória',
@@ -2024,16 +2372,16 @@ test(
     assert.equal(finalPcm.json().data.pcm.atual.tecnicos_em_atividade,0);
     // Includes the separate order intentionally left paused by the transfer test.
     assert.equal(finalPcm.json().data.pcm.atual.ordens_abertas,6);
-    assert.equal(finalPcm.json().data.pcm.atual.backlog_horas_estimadas,4.5);
+    assert.equal(finalPcm.json().data.pcm.atual.backlog_horas_estimadas,3.75);
     assert.equal(finalPcm.json().data.pcm.atual.ordens_criticas,1);
-    assert.equal(finalPcm.json().data.pcm.atual.ordens_atrasadas,3);
+    assert.equal(finalPcm.json().data.pcm.atual.ordens_atrasadas,4);
     assert.equal(finalPcm.json().data.pcm.atual.preventivas_proximas,1);
     assert.equal(finalPcm.json().data.pcm.preventivas.length,1);
 
     const normalWorkOrder = await app.inject({
       method: 'POST', url: '/v1/maintenance/work-orders', headers: bearer(identities.admin),
       payload: {
-        plano_versao_id: ids.planVersion, tipo_origem: 'ADMIN', entidade_origem_id: null,
+        plano_versao_id: ids.planVersion, tipo_origem: 'PROGRAMACAO', entidade_origem_id: null,
         tipo_trabalho: 'PREVENTIVE', modo_execucao: 'INTERNAL', titulo: 'Preventiva normal concluída pelo técnico',
         descricao: 'Fluxo normal sem validação posterior.', prioridade: 'MEDIUM',
         responsavel_id: null, programada_para: new Date(Date.now() + 86400000).toISOString(),
@@ -2169,6 +2517,71 @@ test(
       },
     });
     assert.equal(productionOccurrenceForAuthorization.statusCode, 200, productionOccurrenceForAuthorization.body);
+    const productionSharedRequest = await app.inject({
+      method: 'POST', url: '/v1/shared/requests', headers: bearer(identities.production),
+      payload: {
+        ativo_id: ids.asset,
+        titulo: 'Inspecionar falha reportada pela produção',
+        descricao: 'Produção solicita análise conjunta de qualidade e segurança.',
+        tipo: 'CORRECTIVE', qualidade: true, seguranca: true,
+        chave_envio: randomUUID(),
+      },
+    });
+    assert.equal(productionSharedRequest.statusCode, 200, productionSharedRequest.body);
+    const sharedRequestId: string = productionSharedRequest.json().data.id;
+    const pcmOccurrenceQueue = await app.inject({
+      method: 'GET', url: '/v1/maintenance/occurrences?status=OPEN', headers: bearer(identities.admin),
+    });
+    assert.equal(pcmOccurrenceQueue.statusCode, 200, pcmOccurrenceQueue.body);
+    assert.equal(
+      pcmOccurrenceQueue.json<{ readonly data: { readonly itens: readonly { readonly id: string }[] } }>()
+        .data.itens.some((item) => item.id === sharedRequestId),
+      true,
+      'o PCM deve receber a solicitação em estado aberto para avaliação',
+    );
+    for (const identity of [identities.quality, identities.safety, identities.admin]) {
+      const requestQueue = await app.inject({
+        method: 'GET', url: '/v1/shared/requests', headers: bearer(identity),
+      });
+      assert.equal(requestQueue.statusCode, 200, requestQueue.body);
+      assert.equal(
+        requestQueue.json<{ readonly data: { readonly itens: readonly {
+          readonly id: string;
+          readonly status: string;
+          readonly qualidade: boolean;
+          readonly seguranca: boolean;
+        }[] } }>()
+          .data.itens.some((item) => item.id === sharedRequestId),
+        true,
+        `a solicitação deve estar visível na fila de ${identity === identities.quality ? 'Qualidade' : identity === identities.safety ? 'Segurança' : 'PCM'}`,
+      );
+      const queuedRequest = requestQueue.json<{ readonly data: { readonly itens: readonly {
+        readonly id: string;
+        readonly status: string;
+        readonly qualidade: boolean;
+        readonly seguranca: boolean;
+      }[] } }>().data.itens.find((item) => item.id === sharedRequestId);
+      assert.equal(queuedRequest?.status, 'AGUARDANDO_PCM');
+      assert.equal(queuedRequest?.qualidade, true);
+      assert.equal(queuedRequest?.seguranca, true);
+      const requestDetail = await app.inject({
+        method: 'GET', url: `/v1/shared/requests/${sharedRequestId}`, headers: bearer(identity),
+      });
+      assert.equal(requestDetail.statusCode, 200, requestDetail.body);
+      const inbox = await app.inject({
+        method: 'GET', url: '/v1/notifications?somente_nao_lidas=true', headers: bearer(identity),
+      });
+      assert.equal(inbox.statusCode, 200, inbox.body);
+      const occurrenceNotification = inbox.json<NotificationListResponse>().data.itens.find(
+        (item) => item.entidade_id === sharedRequestId,
+      );
+      assert.ok(occurrenceNotification, 'cada área destinatária deve receber a notificação clicável da solicitação');
+      assert.equal(occurrenceNotification.entidade_tipo, 'OPERATIONAL_OCCURRENCE');
+      assert.equal(
+        (occurrenceNotification as { readonly rota_acao?: string }).rota_acao,
+        `/maintenance/occurrences/${sharedRequestId}`,
+      );
+    }
     const productionStart = await app.inject({
       method: 'POST', url: `/v1/maintenance/operator-actions/${normalActionId}/start`,
       headers: bearer(identities.production), payload: { modo_parada: 'NO_STOP' },
@@ -2274,7 +2687,7 @@ test(
     assert.equal(normalClosed.json().data.status, 'COMPLETED');
     assert.equal(normalClosed.json().data.acoes[0].status, 'COMPLETED');
     const handoffWorkOrder=await app.inject({method:'POST',url:'/v1/maintenance/work-orders',headers:bearer(identities.admin),payload:{
-      plano_versao_id:ids.planVersion,ativo_id:ids.asset,tipo_origem:'TEST',entidade_origem_id:null,
+      checklist_versao_id:ids.checklistVersion,ativo_id:ids.asset,tipo_origem:'TEST',entidade_origem_id:null,
       tipo_trabalho:'PREVENTIVE',modo_execucao:'INTERNAL',titulo:'OS de passagem de turno',
       descricao:'Validação de encerramento por participante e da pausa do último técnico.',prioridade:'MEDIUM',
       responsavel_id:null,programada_para:null,analise_tecnica:{resultado_esperado:'Continuidade preservada.'},
@@ -2354,7 +2767,11 @@ test(
     assert.equal(Number(recalculatedCosts.rows[0]!.material_cost), 85);
     assert.equal(Number(recalculatedCosts.rows[0]!.realized_total), 85);
     assert.equal(recalculatedCosts.rows[0]!.materials_pending_price, 0);
-    assert.equal(recalculatedCosts.rows[0]!.financial_data_pending, false);
+    assert.equal(
+      recalculatedCosts.rows[0]!.financial_data_pending,
+      true,
+      'a mão de obra continua pendente até que as horas da execução sejam registradas',
+    );
     const costAudit = await transaction(pool, (client) => client.query<{
       readonly action: string;
       readonly entity_id: string;
@@ -2609,8 +3026,8 @@ test(
         url: '/v1/maintenance/work-orders',
         headers: bearer(identities.admin),
         payload: {
-          plano_versao_id: ids.planVersion,
           tipo_origem: 'ADMIN', entidade_origem_id: null,
+          ativo_id: ids.asset,
           tipo_trabalho: index % 2 === 0 ? 'PREVENTIVE' : 'LUBRICATION',
           modo_execucao: (['INTERNAL', 'EXTERNAL', 'MIXED'] as const)[index % 3],
           titulo: `OS concorrente ${index + 1}`,
@@ -2710,7 +3127,7 @@ test(
         headers: bearer(identities.admin),
         payload: {
           plano_versao_id: ids.planVersion,
-          tipo_origem: 'ADMIN',
+          tipo_origem: 'PROGRAMACAO',
           entidade_origem_id: null,
           tipo_trabalho: 'PREVENTIVE',
           modo_execucao: 'INTERNAL',
@@ -2881,5 +3298,35 @@ test(
       const returned = await client.query('SELECT status FROM maintenance.operational_occurrences WHERE id=$1', [occurrenceId]);
       assert.equal(returned.rows[0].status, 'RESOLVED');
     });
+  },
+);
+
+test(
+  'PCM cria e libera OS somente após validações pré-OS registradas e áreas assinantes ativas',
+  { skip: !integrationEnabled },
+  async (context) => {
+    assert.ok(databaseUrl);
+    assert.ok(approvedOccurrenceRequestId, 'O teste pré-OS deve persistir uma solicitação validada.');
+    const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+    const identities = await seedOnce(pool);
+    const app = await buildApp({ environment: createTestEnvironment(databaseUrl, tenantId, identities.tenantSlug) });
+    context.after(async () => {
+      await app.close();
+      await pool.end();
+    });
+    const released = await app.inject({
+      method: 'POST', url: '/v1/maintenance/work-orders', headers: bearer(identities.admin),
+      payload: {
+        tipo_origem: 'OCCURRENCE', entidade_origem_id: approvedOccurrenceRequestId,
+        tipo_trabalho: 'CORRECTIVE', modo_execucao: 'INTERNAL', titulo: 'OS da solicitação crítica',
+        descricao: 'Conversão com validações pré-OS registradas pelas áreas responsáveis.', prioridade: 'CRITICAL',
+        responsavel_id: null, programada_para: null, decisao_pcm: 'RELEASE',
+        analise_tecnica: { validacao_qualidade: true, validacao_seguranca: true },
+      },
+    });
+    assert.equal(released.statusCode, 200, released.body);
+    const releasedData = released.json<{ readonly data: { readonly liberada_em: string | null; readonly ativo_id: string } }>().data;
+    assert.equal(Boolean(releasedData.liberada_em), true);
+    assert.equal(releasedData.ativo_id, ids.asset, 'Conversão deve preservar o ativo da ocorrência na OS liberada.');
   },
 );

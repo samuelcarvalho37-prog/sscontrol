@@ -289,7 +289,7 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => ({
-        itens: await this.repository.listChecklists(client, query),
+        itens: await this.repository.listChecklists(client, query, user.id),
         limite: query.limit,
       }),
     );
@@ -299,7 +299,7 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const detail = await this.repository.getChecklistDetail(client, checklistId);
+        const detail = await this.repository.getChecklistDetail(client, checklistId, user.id);
         if (!detail) throw notFound('Checklist');
         return detail;
       },
@@ -1144,7 +1144,14 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const rows = await this.repository.listPreventiveCatalog(client, user.tenantId, search, limit + 1, (page - 1) * limit);
+        const rows = await this.repository.listPreventiveCatalog(
+          client,
+          user.tenantId,
+          user.id,
+          search,
+          limit + 1,
+          (page - 1) * limit,
+        );
         return { itens: rows.slice(0, limit), pagina: page, possui_mais: rows.length > limit };
       },
     );
@@ -1154,7 +1161,7 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => ({
-        itens: await this.repository.listPlans(client, query),
+        itens: await this.repository.listPlans(client, query, user.id),
         limite: query.limit,
       }),
     );
@@ -1164,7 +1171,7 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
-        const detail = await this.repository.getPlanDetail(client, planId);
+        const detail = await this.repository.getPlanDetail(client, planId, user.id);
         if (!detail) throw notFound('Plano de manutenção');
         return detail;
       },
@@ -1180,9 +1187,39 @@ export class PlanningService {
     return this.database.withTransaction(
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
+        const originWorkOrder = await this.repository.findWorkOrderForPlanPromotion(
+          client,
+          normalized.originWorkOrderId,
+          true,
+        );
+        if (!originWorkOrder) throw notFound('Ordem de serviço de origem');
+        if (text(originWorkOrder, 'status') !== 'COMPLETED') {
+          throw conflict(
+            'WORK_ORDER_NOT_CLOSED_FOR_PLAN',
+            'O plano só pode ser criado a partir de uma OS encerrada.',
+            { work_order_id: normalized.originWorkOrderId, current_status: originWorkOrder.status, required_status: 'COMPLETED' },
+          );
+        }
+        const existingPlan = await this.repository.findPlanByOriginWorkOrder(
+          client,
+          normalized.originWorkOrderId,
+        );
+        if (existingPlan) return this.requiredPlanDetail(client, text(existingPlan, 'id'));
+        if (
+          normalized.assetId !== text(originWorkOrder, 'asset_id') ||
+          normalized.componentId !== (originWorkOrder.component_id as string | null)
+        ) {
+          throw invalid(
+            'PLAN_ORIGIN_ASSET_MISMATCH',
+            'Ativo e componente do plano devem corresponder à OS encerrada de origem.',
+            { work_order_id: normalized.originWorkOrderId },
+          );
+        }
         await this.requireActiveAssetContext(client, normalized.assetId, normalized.componentId);
         await this.requireTechnicalScope(client, normalized.technicalAreaId, null);
-        await this.requirePublishedChecklistForPlan(client, normalized);
+        if (normalized.checklistTemplateVersionId) {
+          await this.requireChecklistForPlan(client, normalized);
+        }
         const planId = randomUUID();
         const versionId = randomUUID();
         const contentHash = hashPayload(normalized);
@@ -1210,6 +1247,15 @@ export class PlanningService {
         return detail;
       },
     );
+  }
+
+  async promoteWorkOrderToPlan(
+    user: AuthenticatedUser,
+    workOrderId: string,
+    input: Omit<MaintenancePlanInput, 'originWorkOrderId'>,
+    audit: RequestAuditMetadata,
+  ) {
+    return this.createPlan(user, { ...input, originWorkOrderId: workOrderId }, audit);
   }
 
   async updatePlan(
@@ -1258,17 +1304,21 @@ export class PlanningService {
           );
         }
         const checklistVersionId =
-          patch.checklistTemplateVersionId ?? text(version, 'checklist_template_version_id');
+          patch.checklistTemplateVersionId === undefined
+            ? (version.checklist_template_version_id as string | null)
+            : patch.checklistTemplateVersionId;
         const areaId =
           patch.technicalAreaId === undefined
             ? (version.technical_area_id as string | null)
             : patch.technicalAreaId;
         await this.requireTechnicalScope(client, areaId, null);
-        await this.requirePublishedChecklistForPlan(client, {
-          assetId: text(plan, 'asset_id'),
-          componentId: plan.component_id as string | null,
-          checklistTemplateVersionId: checklistVersionId,
-        });
+        if (checklistVersionId) {
+          await this.requireChecklistForPlan(client, {
+            assetId: text(plan, 'asset_id'),
+            componentId: plan.component_id as string | null,
+            checklistTemplateVersionId: checklistVersionId,
+          });
+        }
         const normalizedPatch: MaintenancePlanPatch = {
           ...patch,
           ...(patch.code === undefined ? {} : { code: normalizeCode(patch.code) }),
@@ -1329,11 +1379,17 @@ export class PlanningService {
             'Não há uma revisão editável para publicar.',
           );
         }
-        await this.requirePublishedChecklistForPlan(client, {
-          assetId: text(plan, 'asset_id'),
-          componentId: plan.component_id as string | null,
-          checklistTemplateVersionId: text(version, 'checklist_template_version_id'),
-        });
+        const checklistVersionId =
+          typeof version.checklist_template_version_id === 'string'
+            ? version.checklist_template_version_id
+            : null;
+        if (checklistVersionId) {
+          await this.requireChecklistForPlan(client, {
+            assetId: text(plan, 'asset_id'),
+            componentId: plan.component_id as string | null,
+            checklistTemplateVersionId: checklistVersionId,
+          });
+        }
         const contentHash = hashPayload({ plan, version });
         await this.repository.publishPlanVersion(client, planId, text(version, 'id'), contentHash);
         await this.repository.writeAudit(
@@ -1506,7 +1562,7 @@ export class PlanningService {
         segregation_required: version.segregation_required,
         manager_guidance: version.manager_guidance,
         safety_requirements: version.safety_requirements,
-        ...(version.execution_defaults && Object.keys(version.execution_defaults as object).length
+        ...(version.execution_defaults && Object.keys(version.execution_defaults).length
           ? { execution_defaults: version.execution_defaults }
           : {}),
       },
@@ -1514,27 +1570,27 @@ export class PlanningService {
     });
   }
 
-  private async requirePublishedChecklistForPlan(
+  private async requireChecklistForPlan(
     client: PoolClient,
     input: {
       readonly assetId: string;
       readonly componentId: string | null;
-      readonly checklistTemplateVersionId: string;
+      readonly checklistTemplateVersionId: string | null;
     },
   ): Promise<void> {
+    if (!input.checklistTemplateVersionId) return;
     const context = await this.repository.findPublishedChecklistContext(
       client,
       input.checklistTemplateVersionId,
     );
     if (
-      context?.status !== 'PUBLISHED' ||
-      integer(context, 'total_itens') < 1 ||
+      !context ||
       context.asset_id !== input.assetId ||
       context.component_id !== input.componentId
     ) {
       throw invalid(
         'PLAN_CHECKLIST_CONTEXT_INVALID',
-        'O plano exige um checklist publicado, executável e vinculado ao mesmo ativo/componente.',
+        'O roteiro informado não pertence ao ativo e componente selecionados.',
       );
     }
   }

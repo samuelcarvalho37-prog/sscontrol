@@ -1,4 +1,4 @@
-import { type FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
+import { Type, type FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 
 import { successEnvelopeSchema } from '../auth/auth.schemas.js';
 import type { GovernanceController } from './governance.controller.js';
@@ -33,6 +33,20 @@ export function createGovernanceRoutes(
   backups: BackupController,
 ): FastifyPluginAsyncTypebox {
   return (app) => {
+    app.get('/v1/maintenance/asset-documents', {
+      preHandler: (request) => app.authorize(request, 'maintenance.asset-documents.read'),
+      schema: { ...secured, querystring: Type.Object({ ativo_id: Type.Optional(Type.String({ format: 'uuid' })) }) },
+      handler: controller.listAssetDocuments,
+    });
+    app.get('/v1/maintenance/asset-documents/:documentId/file', {
+      preHandler: (request) => app.authorize(request, 'maintenance.asset-documents.read'),
+      schema: {
+        security: [{ bearerAuth: [] }], tags: ['Governance'],
+        params: Type.Object({ documentId: Type.String({ format: 'uuid' }) }),
+        querystring: Type.Object({ ativo_id: Type.String({ format: 'uuid' }) }),
+      },
+      handler: controller.openAssetDocumentFile,
+    });
     app.get('/v1/admin/documents', {
       preHandler: (request) => app.authorize(request, 'admin.governance.read'),
       schema: { ...secured, querystring: documentListQuerySchema },

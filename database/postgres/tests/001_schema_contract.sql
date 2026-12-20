@@ -408,7 +408,8 @@ INSERT INTO maintenance.maintenance_plans (
   asset_id,
   component_id,
   plan_type,
-  created_by
+  created_by,
+  is_synthetic
 )
 VALUES (
   '11111111-3300-4000-8000-000000000001',
@@ -419,7 +420,8 @@ VALUES (
   '11111111-2300-4000-8000-000000000001',
   '11111111-2400-4000-8000-000000000001',
   'PREVENTIVE',
-  '11111111-0000-4000-8000-000000000001'
+  '11111111-0000-4000-8000-000000000001',
+  true
 );
 
 INSERT INTO maintenance.maintenance_plan_versions (
@@ -461,12 +463,14 @@ INSERT INTO maintenance.work_orders (
   asset_id,
   component_id,
   maintenance_plan_version_id,
+  origin,
   origin_type,
   work_type,
   title,
   description,
   priority,
   requester_id,
+  scheduled_for,
   content_hash_sha256
 )
 VALUES (
@@ -476,13 +480,15 @@ VALUES (
   'OS-TEST-01',
   '11111111-2300-4000-8000-000000000001',
   '11111111-2400-4000-8000-000000000001',
-  '11111111-3400-4000-8000-000000000001',
+  NULL,
+  'MANUAL_PCM',
   'ADMIN',
   'PREVENTIVE',
   'OS de teste',
   'Validação do bloqueio de liberação.',
   'HIGH',
   '11111111-0000-4000-8000-000000000001',
+  NULL,
   repeat('c', 64)
 );
 

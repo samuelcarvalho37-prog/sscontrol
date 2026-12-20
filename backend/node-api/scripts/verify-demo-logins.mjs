@@ -11,20 +11,25 @@ if (
   throw new Error('Verificação permitida somente no banco local de demonstração.');
 }
 const profiles = [
-  ['USR-ADMIN-DEMO', 'ADMIN', 'DEMO_ADMIN_PASSWORD'],
+  ['USR-TI-DEMO', 'TI', 'DEMO_TI_PASSWORD'],
   ['USR-QUAL-DEMO', 'QUALIDADE', 'DEMO_QUALITY_PASSWORD'],
   ['USR-SEG-DEMO', 'SEGURANCA', 'DEMO_SAFETY_PASSWORD'],
   ['USR-MAN-DEMO', 'TECNICO', 'DEMO_MAINTENANCE_PASSWORD'],
-  ['USR-OPE-DEMO', 'OPERADOR', 'DEMO_OPERATOR_PASSWORD'],
+  ['USR-MEC-SAMUEL', 'TECNICO', 'DEMO_MAINTENANCE_PASSWORD'],
+  ['USR-ELE-NATHAN', 'TECNICO', 'DEMO_MAINTENANCE_PASSWORD'],
   ['USR-PCM-DEMO', 'PCM', 'DEMO_PCM_PASSWORD'],
   ['USR-PRO-DEMO', 'PRODUCAO', 'DEMO_PRODUCAO_PASSWORD'],
 ];
+const tenantSlug = environment.tenantResolution.developmentTenantSlug;
+assert.ok(tenantSlug, 'DEV_TENANT_SLUG deve identificar a empresa local de demonstração.');
+const tenantHeaders = { host: 'localhost', 'x-vorqix-dev-tenant': tenantSlug };
 const app = await buildApp({ environment, logger: false });
 try {
   for (const [matricula, role, passwordVariable] of profiles) {
     const login = await app.inject({
       method: 'POST',
       url: '/v1/auth/login',
+      headers: tenantHeaders,
       payload: { matricula, senha: process.env[passwordVariable] },
     });
     assert.equal(login.statusCode, 200, `Login ${role}: HTTP ${login.statusCode}`);
@@ -33,10 +38,14 @@ try {
     try {
       assert.equal(data.user.primaryRoleCode, role);
       assert.ok(data.user.roleCodes.includes(role));
-      if (['QUALIDADE', 'SEGURANCA', 'TECNICO'].includes(role)) {
-        assert.ok(!data.user.roleCodes.includes('GESTOR_TECNICO'));
-      }
-      const session = await app.inject({ method: 'GET', url: '/v1/auth/session', headers });
+      assert.ok(!data.user.roleCodes.includes('GESTOR_TECNICO'));
+      assert.ok(!data.user.roleCodes.includes('OPERADOR'));
+      assert.ok(!data.user.roleCodes.includes('ADMIN'));
+      const session = await app.inject({
+        method: 'GET',
+        url: '/v1/auth/session',
+        headers: { ...tenantHeaders, ...headers },
+      });
       assert.equal(session.statusCode, 200);
       assert.equal(session.json().data.user.primaryRoleCode, role);
       console.log(
@@ -47,7 +56,7 @@ try {
         const logout = await app.inject({
           method: 'POST',
           url: '/v1/auth/logout',
-          headers,
+          headers: { ...tenantHeaders, ...headers },
           payload: {},
         });
         assert.equal(logout.statusCode, 200);

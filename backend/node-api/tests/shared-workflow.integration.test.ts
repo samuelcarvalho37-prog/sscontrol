@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { Pool } from 'pg';
+import { Pool, type QueryResultRow } from 'pg';
 import { buildApp } from '../src/app.js';
 import { loadEnvironment } from '../src/config/environment.js';
+
+interface ApiEnvelope<T> {
+  readonly data: T;
+  readonly error?: unknown;
+}
+
+interface WorkOrderStatusRow extends QueryResultRow {
+  readonly status: string;
+  readonly technical_demand_id: string | null;
+}
 
 // A disposable clone is required. Never run these mutations on development,
 // homologation or production databases. Secrets remain environment-only.
@@ -17,9 +27,8 @@ test(
     const pool = new Pool({ connectionString: adminUrl.href });
     const app = await buildApp({ environment: loadEnvironment(), logger: false });
     await app.ready();
-    const host = 'fab-control-homologacao-000000000000.localhost';
+      const host = 'vorqix-homologacao.localhost';
     const users = [
-      ['USR-OPE-DEMO', 'DEMO_OPERATOR_PASSWORD'],
       ['USR-PRO-DEMO', 'DEMO_PRODUCAO_PASSWORD'],
       ['USR-MAN-DEMO', 'DEMO_MAINTENANCE_PASSWORD'],
       ['USR-MEC-SAMUEL', 'DEMO_MAINTENANCE_PASSWORD'],
@@ -27,7 +36,7 @@ test(
       ['USR-QUAL-DEMO', 'DEMO_QUALITY_PASSWORD'],
       ['USR-SEG-DEMO', 'DEMO_SAFETY_PASSWORD'],
       ['USR-PCM-DEMO', 'DEMO_PCM_PASSWORD'],
-      ['USR-ADMIN-DEMO', 'DEMO_ADMIN_PASSWORD'],
+      ['USR-TI-DEMO', 'DEMO_TI_PASSWORD'],
     ];
     const tokens = new Map<string, string>();
     const call = (user: string, method: string, url: string, payload?: unknown) =>
@@ -35,7 +44,7 @@ test(
         method: method as 'GET' | 'POST' | 'PUT',
         url,
         headers: { host, authorization: `Bearer ${tokens.get(user)}` },
-        ...(payload ? { payload: payload as object } : {}),
+        ...(payload ? { payload } : {}),
       });
     let requestId = '',
       orderId = '',
@@ -73,20 +82,21 @@ test(
         tokens.set(name!, response.json().data.token);
       }
       await t.test(
-        'todos os perfis operacionais consultam e solicitam; TI não ganha função operacional',
+        'somente Qualidade e Produção abrem solicitações; TI não ganha função operacional',
         async () => {
           for (const [name] of users.slice(0, -1)) {
             const assets = await call(name!, 'GET', '/v1/shared/assets');
             assert.equal(assets.statusCode, 200, `Equipamentos ${name}`);
             const asset = assets
-              .json()
-              .data.itens.find((item: { tag: string }) => item.tag === 'EQ-ENV-01');
+              .json<ApiEnvelope<{ itens: { id: string; tag: string }[] }>>()
+              .data.itens.find((item) => item.tag === 'EQ-ENV-01');
             assert.ok(asset, `Escopo ${name}`);
             assetId = asset.id;
             key = randomUUID();
+            const canRequest = ['USR-QUAL-DEMO', 'USR-PRO-DEMO'].includes(name!);
             const created = await call(name!, 'POST', '/v1/shared/requests', requestBody());
-            assert.equal(created.statusCode, 200, `Pedido ${name}`);
-            if (name === 'USR-MEC-SAMUEL') requestId = created.json().data.id;
+            assert.equal(created.statusCode, canRequest ? 200 : 403, `Pedido ${name}`);
+            if (name === 'USR-PRO-DEMO' && canRequest) requestId = created.json().data.id;
             const visible = await call(name!, 'GET', '/v1/shared/orders');
             assert.equal(visible.statusCode, 200, `Acompanhamento ${name}`);
             if (name !== 'USR-PCM-DEMO') {
@@ -106,7 +116,7 @@ test(
               assert.equal(forbidden.statusCode, 403, `Criação direta proibida ${name}`);
             }
           }
-          const ti = await call('USR-ADMIN-DEMO', 'GET', '/v1/shared/orders');
+          const ti = await call('USR-TI-DEMO', 'GET', '/v1/shared/orders');
           assert.equal(ti.statusCode, 403);
         },
       );
@@ -155,30 +165,30 @@ test(
           const read = await call('USR-MEC-SAMUEL', 'GET', '/v1/shared/requests');
           assert.ok(
             read
-              .json()
-              .data.itens.some(
-                (row: { id: string; devolvida: boolean }) => row.id === requestId && !row.devolvida,
-              ),
+              .json<ApiEnvelope<{ itens: { id: string; devolvida: boolean }[] }>>()
+              .data.itens.some((row) => row.id === requestId && !row.devolvida),
           );
         },
       );
-      const plan = await pool.query(
-        `SELECT v.id FROM maintenance.maintenance_plan_versions v JOIN maintenance.maintenance_plans p ON p.id=v.maintenance_plan_id WHERE p.asset_id=$1 AND v.status='PUBLISHED' ORDER BY v.created_at LIMIT 1`,
-        [assetId],
-      );
-      assert.ok(plan.rows[0]);
       await t.test(
         'QR e seleção hierárquica respeitam unidade; relato completo persiste sem abrir parada',
         async () => {
           const assets = await call('USR-QUAL-DEMO', 'GET', '/v1/shared/assets?pagina=1');
           assert.equal(assets.statusCode, 200);
-          const asset = assets.json().data.itens.find((row: { id: string }) => row.id === assetId);
+          const asset = assets
+            .json<
+              ApiEnvelope<{
+                itens: { id: string; planta_id?: string; setor_id?: string; linha_id?: string }[];
+              }>
+            >()
+            .data.itens.find((row) => row.id === assetId);
+          assert.ok(asset);
           assert.ok(asset.planta_id && asset.setor_id && asset.linha_id);
           const qr = await pool.query('SELECT qr_payload FROM cmms.assets WHERE id=$1', [assetId]);
           const resolved = await call(
             'USR-QUAL-DEMO',
             'GET',
-            '/v1/shared/resolve-code?' + new URLSearchParams({ codigo: qr.rows[0].qr_payload }),
+            `/v1/shared/resolve-code?${new URLSearchParams({ codigo: qr.rows[0].qr_payload }).toString()}`,
           );
           assert.equal(resolved.statusCode, 200);
           assert.equal(resolved.json().data.ativo_id, assetId);
@@ -222,16 +232,29 @@ test(
             `/v1/shared/requests?ativo_id=${assetId}&situacao=OPEN`,
           );
           assert.equal(related.statusCode, 200);
-          assert.ok(related.json().data.itens.some((row: { id: string }) => row.id === id));
+          assert.ok(
+            related
+              .json<ApiEnvelope<{ itens: { id: string }[] }>>()
+              .data.itens.some((row) => row.id === id),
+          );
           const closed = await call(
             'USR-SEG-DEMO',
             'GET',
             `/v1/shared/requests?ativo_id=${assetId}&situacao=CLOSED`,
           );
           assert.equal(closed.statusCode, 200);
-          assert.ok(!closed.json().data.itens.some((row: { id: string }) => row.id === id));
+          assert.ok(
+            !closed
+              .json<ApiEnvelope<{ itens: { id: string }[] }>>()
+              .data.itens.some((row) => row.id === id),
+          );
         },
       );
+      const plan = await pool.query(
+        `SELECT v.id FROM maintenance.maintenance_plan_versions v JOIN maintenance.maintenance_plans p ON p.id=v.maintenance_plan_id WHERE p.asset_id=$1 AND v.status='PUBLISHED' ORDER BY v.created_at LIMIT 1`,
+        [assetId],
+      );
+      assert.ok(plan.rows[0]);
       const orderBody = {
         plano_versao_id: plan.rows[0].id,
         tipo_origem: 'OCCURRENCE',
@@ -282,9 +305,9 @@ test(
           const requestNoticeVisible = async () => {
             const inbox = await call('USR-PCM-DEMO', 'GET', '/v1/notifications');
             assert.equal(inbox.statusCode, 200);
-            return inbox.json().data.itens.some(
-              (notice: { entidade_id: string }) => notice.entidade_id === requestId,
-            );
+            return inbox
+              .json<ApiEnvelope<{ itens: { entidade_id: string }[] }>>()
+              .data.itens.some((notice) => notice.entidade_id === requestId);
           };
           assert.equal(await requestNoticeVisible(), true);
           const duplicate = await call(
@@ -313,12 +336,10 @@ test(
           );
           assert.equal(policy.rows[0]?.signature_policy, 'QUALIDADE_E_SEGURANCA');
           assert.equal(policy.rows[0]?.required_signature_count, 2);
-          const release = await call(
-            'USR-PCM-DEMO',
-            'POST',
-            '/v1/maintenance/work-orders',
-            { ...orderBody, decisao_pcm: 'RELEASE' },
-          );
+          const release = await call('USR-PCM-DEMO', 'POST', '/v1/maintenance/work-orders', {
+            ...orderBody,
+            decisao_pcm: 'RELEASE',
+          });
           assert.equal(release.statusCode, 200);
           assert.equal(release.json().data.id, orderId);
           assert.equal(release.json().data.status, 'RELEASED');
@@ -346,7 +367,8 @@ test(
           const beforeRetry = await call('USR-MEC-SAMUEL', 'GET', actionUrl);
           assert.equal(beforeRetry.statusCode, 200);
           const retry = await call('USR-PCM-DEMO', 'POST', '/v1/maintenance/work-orders', {
-            ...orderBody, decisao_pcm: 'RELEASE',
+            ...orderBody,
+            decisao_pcm: 'RELEASE',
           });
           assert.equal(retry.statusCode, 200);
           assert.equal(retry.json().data.id, orderId);
@@ -355,8 +377,14 @@ test(
           assert.equal(afterRetry.statusCode, 200);
           assert.equal(afterRetry.json().data.acao.status, 'IN_PROGRESS');
           assert.equal(afterRetry.json().data.execucao.id, beforeRetry.json().data.execucao.id);
-          assert.equal(afterRetry.json().data.execucao.operador_id, beforeRetry.json().data.execucao.operador_id);
-          assert.equal(afterRetry.json().data.execucao.iniciada_em, beforeRetry.json().data.execucao.iniciada_em);
+          assert.equal(
+            afterRetry.json().data.execucao.operador_id,
+            beforeRetry.json().data.execucao.operador_id,
+          );
+          assert.equal(
+            afterRetry.json().data.execucao.iniciada_em,
+            beforeRetry.json().data.execucao.iniciada_em,
+          );
           const observations = await pool.query(
             'SELECT count(*)::integer AS n FROM maintenance.work_order_observations WHERE work_order_id=$1',
             [orderId],
@@ -396,7 +424,7 @@ test(
             [orderId],
           );
           assert.equal(signed.rows[0]?.completed_signature_count, 0);
-          const details = await call('USR-OPE-DEMO', 'GET', `/v1/shared/orders/${orderId}`);
+          const details = await call('USR-PRO-DEMO', 'GET', `/v1/shared/orders/${orderId}`);
           assert.equal(details.statusCode, 200);
           assert.ok(!JSON.stringify(details.json()).includes('signature_hash'));
         },
@@ -442,13 +470,15 @@ test(
           },
         );
         assert.equal(complete.statusCode, 200, JSON.stringify(complete.json().error));
-        const status = async () =>
-          (
-            await pool.query(
-              'SELECT status,technical_demand_id FROM maintenance.work_orders WHERE id=$1',
-              [orderId],
-            )
-          ).rows[0];
+        const status = async () => {
+          const result = await pool.query<WorkOrderStatusRow>(
+            'SELECT status,technical_demand_id FROM maintenance.work_orders WHERE id=$1',
+            [orderId],
+          );
+          const row = result.rows[0];
+          if (!row) throw new Error('A OS de teste desapareceu durante a validação.');
+          return row;
+        };
         let order = await status();
         assert.equal(order.status, 'IN_TECHNICAL_REVIEW');
         for (const name of ['USR-QUAL-DEMO', 'USR-SEG-DEMO']) {
@@ -475,14 +505,22 @@ test(
             `/v1/shared/orders?ativo_id=${assetId}&situacao=CLOSED`,
           );
           assert.equal(closed.statusCode, 200);
-          assert.ok(closed.json().data.itens.some((item: { id: string }) => item.id === orderId));
+          assert.ok(
+            closed
+              .json<ApiEnvelope<{ itens: { id: string }[] }>>()
+              .data.itens.some((item) => item.id === orderId),
+          );
           const open = await call(
             name!,
             'GET',
             `/v1/shared/orders?ativo_id=${assetId}&situacao=OPEN`,
           );
           assert.equal(open.statusCode, 200);
-          assert.ok(!open.json().data.itens.some((item: { id: string }) => item.id === orderId));
+          assert.ok(
+            !open
+              .json<ApiEnvelope<{ itens: { id: string }[] }>>()
+              .data.itens.some((item) => item.id === orderId),
+          );
         }
       });
       await t.test(
@@ -503,7 +541,7 @@ test(
           const deniedQr = await call(
             'USR-PRO-DEMO',
             'GET',
-            '/v1/shared/resolve-code?' + new URLSearchParams({ codigo: assetId }),
+            `/v1/shared/resolve-code?${new URLSearchParams({ codigo: assetId }).toString()}`,
           );
           assert.equal(deniedQr.statusCode, 403);
           const deniedRequest = await call(

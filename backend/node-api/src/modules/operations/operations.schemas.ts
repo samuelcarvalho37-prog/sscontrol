@@ -144,6 +144,7 @@ export const improvementRequestBodySchema = Type.Object(
     ]),
     sugestao: Type.String({ minLength: 3, maxLength: 4_000 }),
     motivo: Type.String({ minLength: 3, maxLength: 4_000 }),
+    ganho: Type.Optional(Type.String({ minLength: 3, maxLength: 2_000 })),
     objeto_evidencia_id: Type.Optional(nullableUuid),
   },
   { additionalProperties: false },

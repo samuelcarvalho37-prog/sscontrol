@@ -20,15 +20,45 @@ export async function loadPcmDashboard(
        FROM cmms.assets asset
        JOIN cmms.lines line ON line.id=asset.line_id AND line.tenant_id=asset.tenant_id
        JOIN cmms.sectors sector ON sector.id=line.sector_id AND sector.tenant_id=line.tenant_id
-       WHERE asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
+       JOIN cmms.plants plant ON plant.id=sector.plant_id AND plant.tenant_id=sector.tenant_id
+       WHERE asset.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+         AND asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
          AND ($3::uuid IS NULL OR asset.id=$3)
+         AND maintenance.shared_asset_visible(asset.id,nullif(current_setting('app.user_id',true),'')::uuid)
      ), orders AS (
        SELECT work_order.*,plan.estimated_duration_minutes,asset.tag AS asset_tag
        FROM maintenance.work_orders work_order
        JOIN assets asset ON asset.id=work_order.asset_id AND asset.tenant_id=work_order.tenant_id
-       JOIN maintenance.maintenance_plan_versions plan ON plan.id=work_order.maintenance_plan_version_id
+       LEFT JOIN maintenance.maintenance_plan_versions plan ON plan.id=work_order.maintenance_plan_version_id
          AND plan.tenant_id=work_order.tenant_id
        WHERE work_order.status NOT IN ('COMPLETED','CANCELLED')
+     ), awaiting_requests AS (
+       SELECT occurrence.id,occurrence.title AS titulo,occurrence.severity AS prioridade,
+         occurrence.status AS estado,occurrence.created_at AS criada_em,asset.id AS ativo_id,asset.tag AS ativo_tag,
+         asset.name AS ativo_nome,asset.sector_name AS setor_nome
+       FROM maintenance.operational_occurrences occurrence
+       JOIN assets asset ON asset.id=occurrence.asset_id AND asset.tenant_id=occurrence.tenant_id
+       WHERE occurrence.request_kind IS NOT NULL AND occurrence.work_order_id IS NULL
+         AND occurrence.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+         AND occurrence.status IN ('OPEN','IN_TREATMENT') AND occurrence.request_returned=false
+     ), reported_stops AS (
+       SELECT occurrence.asset_id,
+         min(occurrence.created_at) AS started_at,
+         (array_agg(nullif(report.payload->'triagem'->>'situacao_atual','')
+           ORDER BY report.occurred_at DESC,report.id DESC))[1] AS reason
+       FROM maintenance.operational_occurrences occurrence
+       JOIN assets asset ON asset.id=occurrence.asset_id AND asset.tenant_id=occurrence.tenant_id
+       JOIN LATERAL (
+         SELECT event.payload,event.occurred_at,event.id
+         FROM maintenance.history_events event
+         WHERE event.tenant_id=occurrence.tenant_id
+           AND event.payload->>'occurrenceId'=occurrence.id::text
+           AND event.event_type IN ('OCCURRENCE_REPORTED','SHARED_REQUEST_CORRECTED')
+         ORDER BY event.occurred_at DESC,event.id DESC LIMIT 1
+       ) report ON true
+       WHERE occurrence.status NOT IN ('RESOLVED','CLOSED','CANCELLED')
+         AND report.payload->'triagem'->>'equipamento_parado'='true'
+       GROUP BY occurrence.asset_id
      ), technicians AS (
        SELECT person.id,person.name,count(*)::integer AS executions
        FROM maintenance.executions execution
@@ -54,6 +84,12 @@ export async function loadPcmDashboard(
        FROM stop_groups GROUP BY asset_id,group_id
      ), downtime AS (
        SELECT COALESCE(sum(EXTRACT(EPOCH FROM (end_at-start_at))),0) AS seconds FROM intervals
+     ), current_down AS (
+       SELECT count(*)::integer AS assets FROM assets asset
+       WHERE asset.operational_status='STOPPED' OR EXISTS (
+         SELECT 1 FROM maintenance.equipment_stops stop WHERE stop.tenant_id=asset.tenant_id
+           AND stop.asset_id=asset.id AND stop.status NOT IN ('COMPLETED','CANCELLED')
+       ) OR EXISTS (SELECT 1 FROM reported_stops reported WHERE reported.asset_id=asset.id)
      ), failures AS (
        SELECT stop.* FROM stops stop CROSS JOIN bounds
        WHERE stop.stop_type IN ('UNPLANNED','NAO_PLANEJADA','TECHNICAL_ALERT') AND stop.started_at>=bounds.start_at
@@ -72,12 +108,20 @@ export async function loadPcmDashboard(
      SELECT jsonb_build_object(
        'atualizado_em',now(),
        'contextos',jsonb_build_object(
+         'solicitacoes_pcm',COALESCE((SELECT jsonb_agg(row ORDER BY row.criada_em DESC,row.id) FROM (
+           SELECT id,titulo,prioridade,estado,criada_em,ativo_id,ativo_tag,ativo_nome,setor_nome
+           FROM awaiting_requests ORDER BY criada_em DESC,id LIMIT 500
+         ) row),'[]'::jsonb),
          'disponibilidade',COALESCE((SELECT jsonb_agg(row) FROM (
            SELECT asset.id,asset.tag,asset.name AS nome,asset.sector_name AS setor,
              asset.operational_status AS status,
              COALESCE((SELECT sum(EXTRACT(EPOCH FROM (end_at-start_at)))
                FROM intervals WHERE asset_id=asset.id),0) AS parada_segundos,
-             CASE WHEN bounds.seconds=0 THEN NULL ELSE round(GREATEST(0,100*(1-
+             CASE WHEN asset.operational_status='STOPPED' OR EXISTS (
+               SELECT 1 FROM maintenance.equipment_stops stop WHERE stop.tenant_id=asset.tenant_id
+                 AND stop.asset_id=asset.id AND stop.status NOT IN ('COMPLETED','CANCELLED')) THEN 0
+               WHEN EXISTS (SELECT 1 FROM reported_stops reported WHERE reported.asset_id=asset.id) THEN 0
+               WHEN bounds.seconds=0 THEN NULL ELSE round(GREATEST(0,100*(1-
                COALESCE((SELECT sum(EXTRACT(EPOCH FROM (end_at-start_at)))
                  FROM intervals WHERE asset_id=asset.id),0)/bounds.seconds)),2) END AS disponibilidade_pct
            FROM assets asset ORDER BY asset.tag,asset.id LIMIT 500
@@ -107,9 +151,14 @@ export async function loadPcmDashboard(
        'atual',jsonb_build_object(
          'ativos_parados',(SELECT count(*) FROM assets asset WHERE asset.operational_status='STOPPED'
            OR EXISTS (SELECT 1 FROM maintenance.equipment_stops stop WHERE stop.asset_id=asset.id
-             AND stop.tenant_id=asset.tenant_id AND stop.status NOT IN ('COMPLETED','CANCELLED'))),
+             AND stop.tenant_id=asset.tenant_id AND stop.status NOT IN ('COMPLETED','CANCELLED'))
+           OR EXISTS (SELECT 1 FROM reported_stops reported WHERE reported.asset_id=asset.id)),
          'ordens_abertas',(SELECT count(*) FROM orders),
-         'ordens_criticas',(SELECT count(*) FROM orders WHERE priority='CRITICAL'),
+         'ordens_criticas',(SELECT count(*) FROM orders
+           WHERE upper(translate(lower(priority),'áéíóúãõç','aeiouaoc')) IN ('CRITICAL','CRITICA','CRITICO')),
+         'solicitacoes_aguardando_pcm',(SELECT count(*) FROM awaiting_requests),
+         'solicitacoes_criticas_aguardando_pcm',(SELECT count(*) FROM awaiting_requests
+           WHERE upper(translate(lower(prioridade),'áéíóúãõç','aeiouaoc')) IN ('CRITICAL','CRITICA','CRITICO')),
          'ordens_atrasadas',(SELECT count(*) FROM orders WHERE scheduled_for<now()),
          'preventivas_proximas',(SELECT count(*) FROM upcoming),
          'backlog_horas_estimadas',(SELECT round(COALESCE(sum(estimated_duration_minutes),0)/60.0,2) FROM orders),
@@ -123,7 +172,10 @@ export async function loadPcmDashboard(
          'mtbf_segundos',CASE WHEN (SELECT count(*) FROM failures)=0 THEN NULL
            ELSE round(GREATEST(0,bounds.seconds*(SELECT count(*) FROM assets)-downtime.seconds)/(SELECT count(*) FROM failures),2) END,
          'disponibilidade_percentual',CASE WHEN bounds.seconds*(SELECT count(*) FROM assets)=0 THEN NULL
-           ELSE round(GREATEST(0,100*(1-downtime.seconds/(bounds.seconds*(SELECT count(*) FROM assets)))),2) END,
+           ELSE round(LEAST(
+             GREATEST(0,100*(1-downtime.seconds/(bounds.seconds*(SELECT count(*) FROM assets)))),
+             100.0*((SELECT count(*) FROM assets)-current_down.assets)/(SELECT count(*) FROM assets)
+           ),2) END,
          'reincidencias',(SELECT COALESCE(sum(GREATEST(falhas-1,0)),0) FROM failures_by_asset),
          'ativos_reincidentes',(SELECT count(*) FROM failures_by_asset WHERE falhas>1)),
        'falhas_por_ativo',COALESCE((SELECT jsonb_agg(row) FROM
@@ -132,10 +184,10 @@ export async function loadPcmDashboard(
          (SELECT * FROM failures_by_sector ORDER BY falhas DESC,setor_nome,setor_id LIMIT $4) row),'[]'::jsonb),
        'ativos_parados_lista',COALESCE((SELECT jsonb_agg(row) FROM
          (SELECT asset.id,asset.tag AS ativo_tag,asset.name AS ativo_nome,asset.sector_name AS setor_nome,
-            COALESCE(current_stop.reason, CASE WHEN asset.operational_status='STOPPED'
+            COALESCE(current_stop.reason, reported.reason, CASE WHEN asset.operational_status='STOPPED'
               THEN 'Parada operacional sinalizada.' ELSE 'Parada aberta aguardando tratamento.' END) AS motivo_parada,
-            current_stop.started_at AS parada_iniciada_em,
-            current_stop.status AS parada_status
+            COALESCE(current_stop.started_at,reported.started_at) AS parada_iniciada_em,
+            COALESCE(current_stop.status,'OPEN') AS parada_status
           FROM assets asset
           LEFT JOIN LATERAL (
             SELECT stop.reason,stop.started_at,stop.status
@@ -144,14 +196,16 @@ export async function loadPcmDashboard(
               AND stop.status NOT IN ('COMPLETED','CANCELLED')
             ORDER BY stop.started_at DESC,stop.id DESC LIMIT 1
           ) current_stop ON true
+          LEFT JOIN reported_stops reported ON reported.asset_id=asset.id
           WHERE asset.operational_status='STOPPED'
             OR EXISTS (SELECT 1 FROM maintenance.equipment_stops stop WHERE stop.asset_id=asset.id
               AND stop.tenant_id=asset.tenant_id AND stop.status NOT IN ('COMPLETED','CANCELLED'))
+            OR reported.asset_id IS NOT NULL
           ORDER BY asset.tag,asset.id LIMIT 50) row),'[]'::jsonb),
        'preventivas',COALESCE((SELECT jsonb_agg(row) FROM (SELECT * FROM upcoming LIMIT 50) row),'[]'::jsonb),
        'tecnicos',COALESCE((SELECT jsonb_agg(row) FROM
          (SELECT id,name AS nome,executions AS execucoes FROM technicians ORDER BY name,id LIMIT $4) row),'[]'::jsonb)
-     ) AS dashboard FROM bounds,downtime`,
+     ) AS dashboard FROM bounds,downtime,current_down`,
     [query.startAt, query.endAt, query.assetId, query.rankingLimit],
   );
   return result.rows[0]?.dashboard;

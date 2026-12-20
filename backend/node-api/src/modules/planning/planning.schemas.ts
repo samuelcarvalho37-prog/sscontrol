@@ -235,12 +235,13 @@ export const planListQuerySchema = Type.Object(
 );
 
 const planFields = Type.Object({
+  origem_os_id: uuid,
   codigo: shortCode,
   nome: shortName,
   ativo_id: uuid,
   componente_id: Type.Union([Type.Null(), uuid]),
   tipo: editablePlanType,
-  checklist_versao_id: uuid,
+  checklist_versao_id: Type.Union([Type.Null(), uuid]),
   criticidade: criticality,
   tipo_disparo: triggerType,
   valor_disparo: nullableNumber,
@@ -259,12 +260,13 @@ const planFields = Type.Object({
 });
 
 export const createPlanBodySchema = planFields;
+export const promoteWorkOrderToPlanBodySchema = Type.Omit(planFields, ['origem_os_id']);
 export const updatePlanBodySchema = Type.Partial(
   Type.Object({
     codigo: shortCode,
     nome: shortName,
     status_ciclo_vida: lifecycleStatus,
-    checklist_versao_id: uuid,
+    checklist_versao_id: Type.Union([Type.Null(), uuid]),
     criticidade: criticality,
     tipo_disparo: triggerType,
     valor_disparo: nullableNumber,

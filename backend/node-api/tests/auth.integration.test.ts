@@ -218,7 +218,7 @@ test(
     assert.equal(session.statusCode, 200);
     assert.equal(session.json().data.user.id, identity.userId);
     assert.deepEqual(session.json().data.user.papeis, ['ADMIN']);
-    assert.equal(session.json().data.user.capacidades.length, 1);
+    assert.ok(session.json().data.user.capacidades.includes('cmms.structure.read'));
 
     const maintenanceCode = 'MAINTENANCE-CODE-2026';
     const maintenanceWindowId = randomUUID();

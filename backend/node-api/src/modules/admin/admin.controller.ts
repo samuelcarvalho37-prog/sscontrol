@@ -30,6 +30,7 @@ interface UserBody {
   readonly cargo_id?: string | null;
   readonly especialidades?: string[];
   readonly escopo_ids?: string[];
+  readonly motivo?: string;
 }
 interface BulkUserImportBody {
   readonly arquivo_nome: string;
@@ -100,6 +101,12 @@ interface ConfigurationBody {
 interface ConfigurationDraftBody extends ConfigurationBody {
   readonly base_versao_id: string;
 }
+interface WorkflowPolicyBody {
+  readonly politica_validacao: 'QUALIDADE_OU_SEGURANCA' | 'QUALIDADE' | 'SEGURANCA' | 'QUALIDADE_E_SEGURANCA';
+  readonly exige_segregacao: boolean;
+  readonly assinaturas_exigidas: number;
+  readonly motivo?: string;
+}
 interface PublishDraftBody {
   readonly rascunho_id: string;
 }
@@ -142,7 +149,7 @@ function id(params: Params, key: keyof Params): string {
   });
 }
 
-function audit(request: FastifyRequest) {
+function audit(request: FastifyRequest, reason?: string) {
   const authenticated = user(request);
   const agent = request.headers['user-agent'];
   return {
@@ -150,6 +157,7 @@ function audit(request: FastifyRequest) {
     ipAddress: request.ip,
     userAgent: typeof agent === 'string' ? agent.slice(0, 2_048) : null,
     roleSnapshot: authenticated.roles.join(',') || authenticated.profile,
+    ...(reason?.trim() ? { reason: reason.trim() } : {}),
   };
 }
 
@@ -235,7 +243,7 @@ export class AdminController {
           specialties: request.body.especialidades ?? [],
           scopeIds: request.body.escopo_ids ?? [],
         },
-        audit(request),
+        audit(request, request.body.motivo),
       ),
     );
   unlockUser = async (request: FastifyRequest<{ Params: Params }>) =>
@@ -421,6 +429,21 @@ export class AdminController {
         user(request),
         request.body.configuracao,
         request.body.base_versao_id,
+        audit(request),
+      ),
+    );
+  updateImmediateWorkflowPolicy = async (request: FastifyRequest<{ Body: WorkflowPolicyBody }>) =>
+    successEnvelope(
+      request,
+      'admin.workflow-policy.update-immediate',
+      await this.service.updateImmediateWorkflowPolicy(
+        user(request),
+        {
+          validationPolicy: request.body.politica_validacao,
+          requireSegregation: request.body.exige_segregacao,
+          requiredSignatures: request.body.assinaturas_exigidas,
+          reason: request.body.motivo?.trim() ?? '',
+        },
         audit(request),
       ),
     );

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { assertSharedAsset } from '../operations/shared-workflow.js';
+import { assertSharedAsset, missingCurrentRequestValidations } from '../operations/shared-workflow.js';
 import { suggestOccurrencePriority } from './occurrence-assessment.js';
 import { loadPcmDashboard } from './pcm-dashboard.js';
 import { loadPcmReports } from './pcm-reports.js';
 
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryResultRow } from 'pg';
 
 import { AppError } from '../../core/errors/app-error.js';
 import type { Database } from '../../infrastructure/database/database.js';
@@ -24,6 +24,42 @@ import type {
   TechnicalAnalysisInput,
   TransitionStopInput,
 } from './monitoring.types.js';
+
+interface ExistingSharedRequestRow extends QueryResultRow {
+  readonly id: string;
+  readonly asset_id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly request_kind: string | null;
+  readonly requested_quality: boolean;
+  readonly requested_safety: boolean;
+}
+
+interface OccurrenceReportRow extends QueryResultRow {
+  readonly payload: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const costReportGroups = new Set([
+  'orcamentos_externos',
+  'lancamentos',
+  'externos_mensais',
+]);
+
+function withoutCostFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutCostFields);
+  if (!isRecord(value)) return value;
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !/^(?:custo|cost|valor_|unit_cost|total_cost|amount$)/iu.test(key))
+      .filter(([key]) => !costReportGroups.has(key))
+      .map(([key, nested]) => [key, withoutCostFields(nested)]),
+  );
+}
 
 function appError(code: string, message: string, statusCode: number, details?: unknown): AppError {
   return new AppError({ code, message, statusCode, ...(details === undefined ? {} : { details }) });
@@ -92,32 +128,137 @@ export class MonitoringService {
     );
   }
 
-  async decideOccurrence(user: AuthenticatedUser, occurrenceId: string, input: { decisao: 'TRATAR' | 'AGENDAR' | 'RECUSAR' | 'DEVOLVER'; observacao: string; agendada_para?: string }, audit: RequestAuditMetadata) {
+  async decideOccurrence(
+    user: AuthenticatedUser,
+    occurrenceId: string,
+    input: {
+      decisao: 'TRATAR' | 'AGENDAR' | 'RECUSAR' | 'DEVOLVER';
+      observacao: string;
+      agendada_para?: string;
+    },
+    audit: RequestAuditMetadata,
+  ) {
     const note = input.observacao.trim();
-    if (note.length < 10) throw new AppError({ code: 'OCCURRENCE_NOTE_REQUIRED', message: 'Informe o motivo da decisão com pelo menos 10 caracteres.', statusCode: 400 });
+    if (note.length < 10)
+      throw new AppError({
+        code: 'OCCURRENCE_NOTE_REQUIRED',
+        message: 'Informe o motivo da decisão com pelo menos 10 caracteres.',
+        statusCode: 400,
+      });
     const scheduled = input.decisao === 'AGENDAR' ? new Date(input.agendada_para ?? '') : null;
-    if (scheduled && (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now())) throw new AppError({ code: 'OCCURRENCE_DATE_REQUIRED', message: 'Escolha uma data futura para o tratamento.', statusCode: 400 });
-    return this.database.withTransaction({ tenantId: user.tenantId, userId: user.id }, async client => {
-      const occurrence = await this.repository.findOccurrence(client, occurrenceId, true);
-      if (!occurrence) throw new AppError({ code: 'OCCURRENCE_NOT_FOUND', message: 'Ocorrência não encontrada.', statusCode: 404 });
-      if(occurrence.request_kind) await assertSharedAsset(client,text(occurrence,'asset_id'),user.id);
-      if(input.decisao==='DEVOLVER'&&!occurrence.request_kind) throw appError('NOT_A_WORK_REQUEST','Apenas solicitações de OS podem ser devolvidas para correção.',422);
-      if (!['OPEN','IN_TREATMENT'].includes(text(occurrence,'status')) || occurrence.work_order_id) throw new AppError({ code: 'OCCURRENCE_ALREADY_TREATED', message: 'A ocorrência já foi encerrada ou possui uma OS. Consulte o acompanhamento da ordem.', statusCode: 409 });
-      await client.query(`UPDATE maintenance.operational_occurrences SET status=$2,treatment_status='UNDER_ANALYSIS',treatment_scheduled_for=$3,
+    if (scheduled && (!Number.isFinite(scheduled.getTime()) || scheduled.getTime() <= Date.now()))
+      throw new AppError({
+        code: 'OCCURRENCE_DATE_REQUIRED',
+        message: 'Escolha uma data futura para o tratamento.',
+        statusCode: 400,
+      });
+    return this.database.withTransaction(
+      { tenantId: user.tenantId, userId: user.id },
+      async (client) => {
+        const occurrence = await this.repository.findOccurrence(client, occurrenceId, true);
+        if (!occurrence)
+          throw new AppError({
+            code: 'OCCURRENCE_NOT_FOUND',
+            message: 'Ocorrência não encontrada.',
+            statusCode: 404,
+          });
+        if (occurrence.request_kind)
+          await assertSharedAsset(client, text(occurrence, 'asset_id'), user.id);
+        if (occurrence.request_kind && ['TRATAR', 'AGENDAR'].includes(input.decisao)) {
+          const validationGate = await missingCurrentRequestValidations(client, user.tenantId, occurrenceId);
+          if (validationGate.areas.length) {
+            const labels = validationGate.areas.map((area) => area === 'QUALITY' ? 'Qualidade' : 'Segurança');
+            throw new AppError({
+              code: 'PRE_OS_VALIDATIONS_REQUIRED',
+              message: `Não é possível iniciar o tratamento: falta aprovação de ${labels.join(' e ')} para a revisão atual da solicitação.`,
+              statusCode: 409,
+              details: { occurrence_id: occurrenceId, request_revision: validationGate.revision, areas_faltantes: validationGate.areas },
+            });
+          }
+        }
+        if (input.decisao === 'DEVOLVER' && !occurrence.request_kind)
+          throw appError(
+            'NOT_A_WORK_REQUEST',
+            'Apenas solicitações de OS podem ser devolvidas para correção.',
+            422,
+          );
+        if (
+          !['OPEN', 'IN_TREATMENT'].includes(text(occurrence, 'status')) ||
+          occurrence.work_order_id
+        )
+          throw new AppError({
+            code: 'OCCURRENCE_ALREADY_TREATED',
+            message:
+              'A ocorrência já foi encerrada ou possui uma OS. Consulte o acompanhamento da ordem.',
+            statusCode: 409,
+          });
+        await client.query(
+          `UPDATE maintenance.operational_occurrences SET status=$2,treatment_status='UNDER_ANALYSIS',treatment_scheduled_for=$3,
         treatment_decision_note=$4,treatment_decided_by=$5,treatment_decided_at=clock_timestamp(),updated_at=clock_timestamp(),
         closed_at=CASE WHEN $2='CANCELLED' THEN clock_timestamp() ELSE NULL END WHERE id=$1`,
-        [occurrenceId, input.decisao === 'RECUSAR' ? 'CANCELLED' : 'IN_TREATMENT', scheduled?.toISOString() ?? null, note, user.id]);
-      await client.query('UPDATE maintenance.operational_occurrences SET request_returned=$2 WHERE id=$1',[occurrenceId,input.decisao==='DEVOLVER']);
-      await client.query("UPDATE workflow.notifications SET status='RETRACTED' WHERE entity_id=$1 AND notification_type='PCM_OCCURRENCE_TREATMENT_DUE' AND status='ACTIVE'",[occurrenceId]);
-      const message = input.decisao === 'DEVOLVER' ? `Pedido devolvido para correção. ${note}` : input.decisao === 'AGENDAR' ? `Tratamento agendado para ${scheduled!.toISOString()}. ${note}` : input.decisao === 'RECUSAR' ? `Ocorrência recusada. ${note}` : `Tratamento iniciado pelo PCM. ${note}`;
-      const notification = await client.query<{id:string}>(`INSERT INTO workflow.notifications (tenant_id,notification_type,title,message,entity_type,entity_id,priority,action_route,action_payload,audience)
+          [
+            occurrenceId,
+            input.decisao === 'RECUSAR' ? 'CANCELLED' : 'IN_TREATMENT',
+            scheduled?.toISOString() ?? null,
+            note,
+            user.id,
+          ],
+        );
+        await client.query(
+          'UPDATE maintenance.operational_occurrences SET request_returned=$2 WHERE id=$1',
+          [occurrenceId, input.decisao === 'DEVOLVER'],
+        );
+        await client.query(
+          "UPDATE workflow.notifications SET status='RETRACTED' WHERE entity_id=$1 AND notification_type='PCM_OCCURRENCE_TREATMENT_DUE' AND status='ACTIVE'",
+          [occurrenceId],
+        );
+        const message = (() => {
+          if (input.decisao === 'DEVOLVER') return `Pedido devolvido para correção. ${note}`;
+          if (input.decisao === 'AGENDAR') {
+            if (!scheduled) {
+              throw new AppError({
+                code: 'OCCURRENCE_DATE_REQUIRED',
+                message: 'Escolha uma data futura para o tratamento.',
+                statusCode: 400,
+              });
+            }
+            return `Tratamento agendado para ${scheduled.toISOString()}. ${note}`;
+          }
+          if (input.decisao === 'RECUSAR') return `Ocorrência recusada. ${note}`;
+          return `Tratamento iniciado pelo PCM. ${note}`;
+        })();
+        const notification = await client.query<{ id: string }>(
+          `INSERT INTO workflow.notifications (tenant_id,notification_type,title,message,entity_type,entity_id,priority,action_route,action_payload,audience)
         VALUES ($1,'PCM_OCCURRENCE_DECISION',$2,$3,'OCORRENCIAS_OPERACIONAIS',$4,'INFO','/home',$5::jsonb,$6::jsonb) RETURNING id`,
-        [user.tenantId, text(occurrence,'title'), message, occurrenceId, JSON.stringify({ occurrenceId }), JSON.stringify({ userIds: [occurrence.reported_by] })]);
-      await client.query(`INSERT INTO workflow.notification_recipients (tenant_id,notification_id,user_id,delivery_status,delivered_at,last_notified_at,delivery_attempts)
-        VALUES ($1,$2,$3,'DELIVERED',clock_timestamp(),clock_timestamp(),1)`, [user.tenantId,notification.rows[0]!.id,occurrence.reported_by]);
-      await this.repository.writeAudit(client, user.tenantId, user.id, audit, 'PCM_OCCURRENCE_DECISION', 'OPERATIONAL_OCCURRENCE', occurrenceId, { decision: input.decisao, note, scheduledFor: scheduled?.toISOString() ?? null });
-      return this.requiredOccurrenceDetail(client, occurrenceId);
-    });
+          [
+            user.tenantId,
+            text(occurrence, 'title'),
+            message,
+            occurrenceId,
+            JSON.stringify({ occurrenceId }),
+            JSON.stringify({ userIds: [occurrence.reported_by] }),
+          ],
+        );
+        const notificationId = notification.rows[0]?.id;
+        if (!notificationId) throw new Error('A decisão não gerou uma notificação para entrega.');
+        await client.query(
+          `INSERT INTO workflow.notification_recipients (tenant_id,notification_id,user_id,delivery_status,delivered_at,last_notified_at,delivery_attempts)
+        VALUES ($1,$2,$3,'DELIVERED',clock_timestamp(),clock_timestamp(),1)`,
+          [user.tenantId, notificationId, occurrence.reported_by],
+        );
+        await this.repository.writeAudit(
+          client,
+          user.tenantId,
+          user.id,
+          audit,
+          'PCM_OCCURRENCE_DECISION',
+          'OPERATIONAL_OCCURRENCE',
+          occurrenceId,
+          { decision: input.decisao, note, scheduledFor: scheduled?.toISOString() ?? null },
+        );
+        return this.requiredOccurrenceDetail(client, occurrenceId);
+      },
+    );
   }
 
   async getOccurrence(user: AuthenticatedUser, occurrenceId: string) {
@@ -137,12 +278,16 @@ export class MonitoringService {
       severity: rawInput.assessment
         ? suggestOccurrencePriority(rawInput.assessment)
         : rawInput.severity,
-      equipmentStopped: rawInput.sharedRequest ? false : rawInput.assessment?.equipamento_parado ?? rawInput.equipmentStopped,
+      equipmentStopped: rawInput.assessment?.equipamento_parado ?? rawInput.equipmentStopped,
       occurrenceType: normalize(rawInput.occurrenceType).toUpperCase(),
       title: normalize(rawInput.title),
       description: rawInput.description.trim(),
-      stopType: nullableText(rawInput.stopType)?.toUpperCase() ?? null,
-      stopReason: nullableText(rawInput.stopReason),
+      stopType: nullableText(rawInput.stopType)?.toUpperCase() ??
+        (rawInput.sharedRequest && rawInput.assessment?.equipamento_parado ? 'UNPLANNED' : null),
+      stopReason: nullableText(rawInput.stopReason) ??
+        (rawInput.sharedRequest && rawInput.assessment?.equipamento_parado
+          ? nullableText(rawInput.assessment.situacao_atual)
+          : null),
       occurredAt: isoDate(rawInput.occurredAt, new Date()),
     };
     if (input.photo) {
@@ -164,19 +309,57 @@ export class MonitoringService {
       async (client) => {
         await this.requireActiveAssetContext(client, input.assetId, input.componentId);
         if (input.sharedRequest) {
-          await assertSharedAsset(client,input.assetId,user.id);
-          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`${user.tenantId}:${user.id}:${input.sharedRequest.submissionKey}`]);
-          const previous=await client.query('SELECT id,asset_id,title,description,request_kind,requested_quality,requested_safety FROM maintenance.operational_occurrences WHERE reported_by=$1 AND request_submission_key=$2',[user.id,input.sharedRequest.submissionKey]);
-          const prior=previous.rows[0];
-          if(prior){
-            const previousReport=await client.query(`SELECT payload FROM maintenance.history_events WHERE payload->>'occurrenceId'=$1 AND event_type='OCCURRENCE_REPORTED' ORDER BY occurred_at LIMIT 1`,[prior.id]);
-            const report=previousReport.rows[0]?.payload??{};
-            const assessmentKeys=['situacao_atual','equipamento_parado','risco_parada','risco_seguranca','impacto_producao','impacto_qualidade','existe_redundancia'] as const;
-            if(assessmentKeys.some(key=>((input.assessment?.[key])??null)!==((report.triagem?.[key])??null))||(input.photo??null)!==(report.foto??null))
-              throw appError('REQUEST_KEY_CONFLICT','Este envio já foi registrado com outro relato. Consulte a solicitação antes de reenviar.',409);
-            if(prior.asset_id!==input.assetId||prior.title!==input.title||prior.description!==input.description||prior.request_kind!==input.sharedRequest.kind||prior.requested_quality!==input.sharedRequest.quality||prior.requested_safety!==input.sharedRequest.safety)
-              throw appError('REQUEST_KEY_CONFLICT','Este envio já foi registrado com outro conteúdo. Consulte a solicitação antes de abrir outro pedido.',409);
-            return this.requiredOccurrenceDetail(client,prior.id);
+          await assertSharedAsset(client, input.assetId, user.id);
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+            `${user.tenantId}:${user.id}:${input.sharedRequest.submissionKey}`,
+          ]);
+          const previous = await client.query<ExistingSharedRequestRow>(
+            'SELECT id,asset_id,title,description,request_kind,requested_quality,requested_safety FROM maintenance.operational_occurrences WHERE reported_by=$1 AND request_submission_key=$2',
+            [user.id, input.sharedRequest.submissionKey],
+          );
+          const prior = previous.rows[0];
+          if (prior) {
+            const previousReport = await client.query<OccurrenceReportRow>(
+              `SELECT payload FROM maintenance.history_events WHERE payload->>'occurrenceId'=$1 AND event_type='OCCURRENCE_REPORTED' ORDER BY occurred_at LIMIT 1`,
+              [prior.id],
+            );
+            const reportPayload = previousReport.rows[0]?.payload;
+            const report = isRecord(reportPayload) ? reportPayload : {};
+            const triage = isRecord(report.triagem) ? report.triagem : {};
+            const assessmentKeys = [
+              'situacao_atual',
+              'equipamento_parado',
+              'risco_parada',
+              'risco_seguranca',
+              'impacto_producao',
+              'impacto_qualidade',
+              'existe_redundancia',
+            ] as const;
+            if (
+              assessmentKeys.some(
+                (key) => (input.assessment?.[key] ?? null) !== (triage[key] ?? null),
+              ) ||
+              (input.photo ?? null) !== (report.foto ?? null)
+            )
+              throw appError(
+                'REQUEST_KEY_CONFLICT',
+                'Este envio já foi registrado com outro relato. Consulte a solicitação antes de reenviar.',
+                409,
+              );
+            if (
+              prior.asset_id !== input.assetId ||
+              prior.title !== input.title ||
+              prior.description !== input.description ||
+              prior.request_kind !== input.sharedRequest.kind ||
+              prior.requested_quality !== input.sharedRequest.quality ||
+              prior.requested_safety !== input.sharedRequest.safety
+            )
+              throw appError(
+                'REQUEST_KEY_CONFLICT',
+                'Este envio já foi registrado com outro conteúdo. Consulte a solicitação antes de abrir outro pedido.',
+                409,
+              );
+            return this.requiredOccurrenceDetail(client, prior.id);
           }
         }
         const occurrenceId = randomUUID();
@@ -190,9 +373,18 @@ export class MonitoringService {
         );
 
         let stopId: string | null = null;
-        if(input.sharedRequest) await client.query(`UPDATE maintenance.operational_occurrences SET request_kind=$2,
+        if (input.sharedRequest)
+          await client.query(
+            `UPDATE maintenance.operational_occurrences SET request_kind=$2,
           requested_quality=$3,requested_safety=$4,request_submission_key=$5 WHERE id=$1`,
-          [occurrenceId,input.sharedRequest.kind,input.sharedRequest.quality,input.sharedRequest.safety,input.sharedRequest.submissionKey]);
+            [
+              occurrenceId,
+              input.sharedRequest.kind,
+              input.sharedRequest.quality,
+              input.sharedRequest.safety,
+              input.sharedRequest.submissionKey,
+            ],
+          );
         if (input.equipmentStopped) {
           const existingStop = await this.repository.findOpenStopForAsset(
             client,
@@ -256,7 +448,11 @@ export class MonitoringService {
           assetId: input.sharedRequest ? input.assetId : null,
           // Operational occurrence triage belongs to PCM, never to ADMIN.
           roles: [],
-          roleCodes: ['PCM'],
+          roleCodes: [
+            'PCM',
+            ...(input.sharedRequest?.quality ? ['QUALIDADE'] : []),
+            ...(input.sharedRequest?.safety ? ['SEGURANCA'] : []),
+          ],
         });
         return detail;
       },
@@ -660,13 +856,13 @@ export class MonitoringService {
       { tenantId: user.tenantId, userId: user.id },
       async (client) => {
         const stop = await this.repository.findStop(client, stopId, true);
-        if (!stop) throw appError('STOP_NOT_FOUND', 'Parada nÃ£o encontrada.', 404);
+        if (!stop) throw appError('STOP_NOT_FOUND', 'Parada não encontrada.', 404);
 
         const currentStatus = text(stop, 'status');
         if (['COMPLETED', 'CANCELLED'].includes(currentStatus)) {
           throw appError(
             'STOP_ALREADY_CLOSED',
-            'Uma parada encerrada nÃ£o aceita um novo tratamento.',
+            'Uma parada encerrada não aceita um novo tratamento.',
             409,
           );
         }
@@ -693,7 +889,7 @@ export class MonitoringService {
             assetId: text(stop, 'asset_id'),
             componentId: typeof stop.component_id === 'string' ? stop.component_id : null,
             occurrenceType: 'EQUIPMENT_STOP_TREATMENT',
-            title: 'Tratar parada tÃ©cnica',
+            title: 'Tratar parada técnica',
             description: reason,
             severity: 'CRITICAL',
             equipmentStopped: true,
@@ -712,7 +908,7 @@ export class MonitoringService {
           user.id,
           roleSnapshot(user),
           'STOP_TREATMENT_STARTED',
-          'Tratamento tÃ©cnico iniciado a partir da parada aberta.',
+          'Tratamento técnico iniciado a partir da parada aberta.',
           { stopId, occurrenceId },
         );
         await this.repository.writeAudit(
@@ -1051,13 +1247,18 @@ export class MonitoringService {
 
   async listNotifications(user: AuthenticatedUser, query: NotificationListQuery) {
     return this.database.withTransaction(
-      { tenantId: user.tenantId, userId: user.id, readOnly: !user.capabilities.includes('maintenance.occurrences.triage') },
+      {
+        tenantId: user.tenantId,
+        userId: user.id,
+        readOnly: !user.capabilities.includes('maintenance.occurrences.triage'),
+      },
       async (client) => {
-        if (user.capabilities.includes('maintenance.occurrences.triage')) await this.repository.notifyDueOccurrenceTreatments(client,user.tenantId,user.id);
+        if (user.capabilities.includes('maintenance.occurrences.triage'))
+          await this.repository.notifyDueOccurrenceTreatments(client, user.tenantId, user.id);
         return {
-        itens: await this.repository.listNotifications(client, user.id, query),
-        contadores: await this.repository.notificationCounters(client, user.id),
-        limite: query.limit,
+          itens: await this.repository.listNotifications(client, user.id, query),
+          contadores: await this.repository.notificationCounters(client, user.id),
+          limite: query.limit,
         };
       },
     );
@@ -1121,12 +1322,16 @@ export class MonitoringService {
       { tenantId: user.tenantId, userId: user.id, readOnly: true },
       async (client) => {
         if (query.assetId) await this.requireActiveAssetContext(client, query.assetId, null);
+        const reports = await loadPcmReports(client, normalizedQuery);
+        const canViewCosts = user.capabilities.includes(
+          'access.get.maintenance.work_orders.workOrderId.external_services',
+        );
         return {
           periodo: { inicio: normalizedQuery.startAt, fim: normalizedQuery.endAt },
           resumo: await this.repository.technicalSummary(client, normalizedQuery),
           ranking_ativos: await this.repository.assetRanking(client, normalizedQuery),
           pcm: await loadPcmDashboard(client, normalizedQuery),
-          relatorios: await loadPcmReports(client, normalizedQuery),
+          relatorios: canViewCosts ? reports : withoutCostFields(reports),
         };
       },
     );
@@ -1218,7 +1423,7 @@ export class MonitoringService {
       priority: input.priority,
       actionRoute: input.actionRoute,
       actionPayload: { entityType: input.entityType, entityId: input.entityId },
-      audience: { roleTypes: input.roles },
+      audience: { roleTypes: input.roles, roleCodes: input.roleCodes ?? [] },
       deduplicationKey: input.deduplicationKey,
     });
     await this.repository.attachNotificationToRoleTypes(

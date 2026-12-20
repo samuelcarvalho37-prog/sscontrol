@@ -87,6 +87,7 @@ interface AssetBody {
   readonly numero_serie: string | null;
   readonly localizacao_tecnica: string | null;
   readonly metadados: Readonly<Record<string, unknown>>;
+  readonly motivo?: string;
 }
 
 interface AssetListQuery {
@@ -218,12 +219,12 @@ function requiredIdentifier(params: IdentifierParams, key: keyof IdentifierParam
 
   throw new AppError({
     code: 'REQUEST_IDENTIFIER_MISSING',
-    message: 'O identificador obrigatÃ³rio da rota nÃ£o foi informado.',
+    message: 'O identificador obrigatório da rota não foi informado.',
     statusCode: 400,
   });
 }
 
-function auditMetadata(request: FastifyRequest): RequestAuditMetadata {
+function auditMetadata(request: FastifyRequest, reason?: string): RequestAuditMetadata {
   const authenticatedUser = user(request);
   const userAgent = request.headers['user-agent'];
   return {
@@ -231,6 +232,7 @@ function auditMetadata(request: FastifyRequest): RequestAuditMetadata {
     userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 2_048) : null,
     ipAddress: request.ip,
     roleSnapshot: authenticatedUser.roles.join(',') || authenticatedUser.profile,
+    ...(reason?.trim() ? { reason: reason.trim() } : {}),
   };
 }
 
@@ -513,7 +515,7 @@ export class CatalogController {
             : { technicalLocation: request.body.localizacao_tecnica }),
           ...(request.body.metadados === undefined ? {} : { metadata: request.body.metadados }),
         },
-        auditMetadata(request),
+        auditMetadata(request, request.body.motivo),
       ),
     );
 

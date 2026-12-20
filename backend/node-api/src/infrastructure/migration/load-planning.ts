@@ -191,13 +191,14 @@ export async function loadMaintenancePlan(
   await context.client.query(
     `INSERT INTO maintenance.maintenance_plans
      (id,tenant_id,legacy_id,code,name,asset_id,component_id,plan_type,lifecycle_status,
-      created_by,created_at,updated_at)
+      created_by,created_at,updated_at,is_synthetic)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::timestamptz,clock_timestamp()),
-             COALESCE($12::timestamptz,clock_timestamp()))
+             COALESCE($12::timestamptz,clock_timestamp()),true)
      ON CONFLICT (tenant_id,legacy_id) DO UPDATE SET
        code=EXCLUDED.code,name=EXCLUDED.name,asset_id=EXCLUDED.asset_id,
        component_id=EXCLUDED.component_id,plan_type=EXCLUDED.plan_type,
-       lifecycle_status=EXCLUDED.lifecycle_status,updated_at=EXCLUDED.updated_at`,
+       lifecycle_status=EXCLUDED.lifecycle_status,updated_at=EXCLUDED.updated_at,
+       is_synthetic=true`,
     [
       planId,
       context.tenantId,

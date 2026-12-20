@@ -1,5 +1,10 @@
 import type { PoolClient } from 'pg';
-import { PERMISSION_CATALOG, permissionDefinition } from './permission-catalog.js';
+import {
+  NORMALIZED_DETAILED_PERMISSION_CATALOG,
+  CAPABILITY_MATRIX_ASSIGNMENTS,
+  matrixCapabilityForDetailedCode,
+  permissionDefinition,
+} from './permission-catalog.js';
 
 export interface PermissionPolicy {
   readonly personalizavel: boolean;
@@ -17,7 +22,21 @@ export async function readPermissionPolicy(client: PoolClient): Promise<Permissi
 }
 export function policyAllows(policy: PermissionPolicy, code: string): boolean {
   const definition = permissionDefinition(code);
-  if (policy.permissoes !== null && !policy.permissoes.includes(code)) return false;
+  const matrixCapability = matrixCapabilityForDetailedCode(code);
+  const levelOrder = ['ver', 'operar', 'gerenciar', 'sensivel'] as const;
+  const requiredLevelIndex = matrixCapability ? levelOrder.indexOf(matrixCapability.nivel) : -1;
+  const matrixGrant = matrixCapability && policy.permissoes !== null
+    ? CAPABILITY_MATRIX_ASSIGNMENTS.some(({ capability }) =>
+        capability.recurso === matrixCapability.recurso &&
+        levelOrder.indexOf(capability.nivel) >= requiredLevelIndex &&
+        policy.permissoes?.includes(capability.id),
+      )
+    : false;
+  if (
+    policy.permissoes !== null &&
+    !policy.permissoes.includes(code) &&
+    !matrixGrant
+  ) return false;
   return (
     !definition?.feature || policy.recursos === null || policy.recursos.includes(definition.feature)
   );
@@ -27,13 +46,13 @@ export function effectiveCapabilities(
   policy: PermissionPolicy,
 ): string[] {
   const parents = new Set(
-    PERMISSION_CATALOG.filter((item) => item.id !== item.legado).map((item) => item.legado),
+    NORMALIZED_DETAILED_PERMISSION_CATALOG.filter((item) => item.id !== item.legado).map((item) => item.legado),
   );
   const permitted = new Set(
     codes.filter((code) => !parents.has(code) && policyAllows(policy, code)),
   );
   // Compatibilidade de navegação: o servidor protege a ação específica de cada rota.
-  for (const definition of PERMISSION_CATALOG) {
+  for (const definition of NORMALIZED_DETAILED_PERMISSION_CATALOG) {
     if (permitted.has(definition.id)) permitted.add(definition.legado);
   }
   return ['permissions.catalog.v2', ...permitted];

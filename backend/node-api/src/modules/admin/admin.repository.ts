@@ -28,19 +28,128 @@ export interface MonitoringSummaryRow extends QueryResultRow {
 export class AdminRepository {
   async ensureDefaultProfiles(client: PoolClient, tenantId: string): Promise<void> {
     const sharedRead = [
-      'cmms.structure.read', 'cmms.assets.read', 'cmms.parameters.read', 'cmms.materials.read',
-      'maintenance.checklists.read', 'maintenance.plans.read', 'maintenance.work-orders.read',
-      'maintenance.executions.read', 'maintenance.occurrences.read', 'maintenance.stops.read',
-      'maintenance.alerts.read', 'workflow.notifications.read', 'analytics.technical.read',
+      'cmms.structure.read',
+      'cmms.assets.read',
+      'cmms.parameters.read',
+      'cmms.materials.read',
+      'maintenance.checklists.read',
+      'maintenance.plans.read',
+      'maintenance.work-orders.read',
+      'maintenance.executions.read',
+      'maintenance.occurrences.read',
+      'maintenance.stops.read',
+      'maintenance.alerts.read',
+      'maintenance.shared.read',
+      'workflow.notifications.read',
+      'analytics.technical.read',
     ];
     const definitions = [
-      { code: 'GESTOR_TECNICO', name: 'Gestor técnico', type: 'MANAGER', capabilities: sharedRead },
-      { code: 'OPERADOR', name: 'Operador', type: 'OPERATOR', capabilities: [...sharedRead, 'maintenance.executions.perform'] },
-      { code: 'PCM', name: 'Planejador PCM', type: 'MANAGER', capabilities: [...sharedRead, 'cmms.structure.manage', 'cmms.assets.manage', 'cmms.parameters.manage', 'cmms.materials.manage', 'cmms.readings.create', 'maintenance.checklists.manage', 'maintenance.checklists.review', 'maintenance.checklists.publish', 'maintenance.plans.manage', 'maintenance.plans.publish', 'cmms.imports.manage', 'admin.technical-structure.manage', 'maintenance.work-orders.manage', 'maintenance.work-orders.review', 'maintenance.work-orders.release', 'maintenance.actions.assign', 'maintenance.stops.manage', 'maintenance.alerts.manage'] },
-      { code: 'TECNICO', name: 'Técnico de manutenção', type: 'OPERATOR', capabilities: ['cmms.structure.read', 'cmms.assets.read', 'maintenance.executions.read', 'maintenance.executions.perform', 'workflow.notifications.read'] },
-      { code: 'QUALIDADE', name: 'Técnico de qualidade', type: 'CUSTOM', capabilities: ['cmms.structure.read', 'cmms.assets.read', 'maintenance.checklists.read', 'maintenance.checklists.review', 'maintenance.work-orders.read', 'maintenance.work-orders.review', 'workflow.notifications.read'] },
-      { code: 'SEGURANCA', name: 'Técnico de segurança', type: 'CUSTOM', capabilities: ['cmms.structure.read', 'cmms.assets.read', 'maintenance.checklists.read', 'maintenance.checklists.review', 'maintenance.work-orders.read', 'maintenance.work-orders.review', 'workflow.notifications.read'] },
-      { code: 'PRODUCAO', name: 'Produção', type: 'OPERATOR', capabilities: ['cmms.structure.read', 'cmms.assets.read', 'maintenance.occurrences.read', 'maintenance.occurrences.report', 'maintenance.stops.read', 'workflow.notifications.read'] },
+      {
+        code: 'PCM',
+        name: 'Planejador PCM',
+        type: 'MANAGER',
+        capabilities: [
+          ...sharedRead,
+          'maintenance.shared.request',
+          'cmms.structure.manage',
+          'cmms.assets.manage',
+          'cmms.parameters.manage',
+          'cmms.materials.manage',
+          'cmms.readings.create',
+          'maintenance.checklists.manage',
+          'maintenance.checklists.review',
+          'maintenance.checklists.publish',
+          'maintenance.plans.manage',
+          'maintenance.plans.publish',
+          'access.post.maintenance.work_orders.workOrderId.promote_to_plan',
+          'cmms.imports.manage',
+          'admin.technical-structure.manage',
+          'maintenance.work-orders.manage',
+          'maintenance.work-orders.review',
+          'maintenance.work-orders.release',
+          'maintenance.actions.assign',
+          'maintenance.stops.manage',
+          'maintenance.alerts.manage',
+        ],
+      },
+      {
+        code: 'TECNICO',
+        name: 'Técnico de manutenção',
+        type: 'OPERATOR',
+        capabilities: [
+          'cmms.structure.read',
+          'cmms.assets.read',
+          'maintenance.work-orders.read',
+          'maintenance.executions.read',
+          'maintenance.executions.perform',
+          'workflow.notifications.read',
+        ],
+      },
+      {
+        code: 'QUALIDADE',
+        name: 'Técnico de qualidade',
+        type: 'CUSTOM',
+        capabilities: [
+          'cmms.structure.read',
+          'cmms.assets.read',
+          'maintenance.checklists.read',
+          'maintenance.checklists.review',
+          'maintenance.work-orders.read',
+          'maintenance.work-orders.review',
+          'maintenance.shared.read',
+          'maintenance.shared.request',
+          'access.get.shared.assets',
+          'access.get.shared.resolve_code',
+          'access.post.shared.requests',
+          'access.get.shared.requests',
+          'access.get.shared.requests.id',
+          'access.put.shared.requests.id',
+          'access.get.shared.orders',
+          'access.get.shared.orders.id',
+          'maintenance.shared.observe.quality',
+          'workflow.notifications.read',
+        ],
+      },
+      {
+        code: 'SEGURANCA',
+        name: 'Técnico de segurança',
+        type: 'CUSTOM',
+        capabilities: [
+          'cmms.structure.read',
+          'cmms.assets.read',
+          'maintenance.checklists.read',
+          'maintenance.checklists.review',
+          'maintenance.work-orders.read',
+          'maintenance.work-orders.review',
+          'maintenance.shared.read',
+          'maintenance.shared.request',
+          'access.get.shared.assets',
+          'access.get.shared.resolve_code',
+          'access.post.shared.requests',
+          'access.get.shared.requests',
+          'access.get.shared.requests.id',
+          'access.put.shared.requests.id',
+          'access.get.shared.orders',
+          'access.get.shared.orders.id',
+          'maintenance.shared.observe.safety',
+          'workflow.notifications.read',
+        ],
+      },
+      {
+        code: 'PRODUCAO',
+        name: 'Produção',
+        type: 'OPERATOR',
+        capabilities: [
+          'cmms.structure.read',
+          'cmms.assets.read',
+          'maintenance.occurrences.read',
+          'maintenance.occurrences.report',
+          'maintenance.shared.read',
+          'maintenance.shared.request',
+          'maintenance.stops.read',
+          'workflow.notifications.read',
+        ],
+      },
     ] as const;
 
     for (const definition of definitions) {
@@ -48,14 +157,24 @@ export class AdminRepository {
         `INSERT INTO iam.roles (tenant_id,code,name,description,role_type,protected,status)
          VALUES ($1,$2,$3,$4,$5,false,'ACTIVE')
          ON CONFLICT (tenant_id,code) DO NOTHING RETURNING id`,
-        [tenantId, definition.code, definition.name, `${definition.name} · perfil predefinido editável.`, definition.type],
+        [
+          tenantId,
+          definition.code,
+          definition.name,
+          `${definition.name} · perfil predefinido editável.`,
+          definition.type,
+        ],
       );
-      const roleId = inserted.rows[0]?.id ?? (await client.query<{ id: string }>(
-        `SELECT id FROM iam.roles
+      const roleId =
+        inserted.rows[0]?.id ??
+        (
+          await client.query<{ id: string }>(
+            `SELECT id FROM iam.roles
          WHERE tenant_id=$1 AND code=$2 AND deleted_at IS NULL
          LIMIT 1`,
-        [tenantId, definition.code],
-      )).rows[0]?.id;
+            [tenantId, definition.code],
+          )
+        ).rows[0]?.id;
       if (!roleId) continue;
       await client.query(
         `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
@@ -67,7 +186,12 @@ export class AdminRepository {
     }
   }
 
-  async createCustomProfile(client: PoolClient, tenantId: string, code: string, name: string): Promise<string> {
+  async createCustomProfile(
+    client: PoolClient,
+    tenantId: string,
+    code: string,
+    name: string,
+  ): Promise<string> {
     const result = await client.query<{ id: string }>(
       `INSERT INTO iam.roles (tenant_id,code,name,description,role_type,protected,status)
        VALUES ($1,$2,$3,$4,'CUSTOM',false,'ACTIVE') RETURNING id`,
@@ -328,10 +452,16 @@ export class AdminRepository {
        WHERE id=$1 AND deleted_at IS NULL`,
       [userId],
     );
-    await client.query(`UPDATE iam.recovery_requests SET status='CONSUMED', consumed_at=clock_timestamp()
-      WHERE user_id=$1 AND status='PENDING'`, [userId]);
-    await client.query(`UPDATE workflow.notifications SET status='RETRACTED'
-      WHERE entity_id=$1 AND notification_type='AUTH_RECOVERY_REQUESTED' AND status='ACTIVE'`, [userId]);
+    await client.query(
+      `UPDATE iam.recovery_requests SET status='CONSUMED', consumed_at=clock_timestamp()
+      WHERE user_id=$1 AND status='PENDING'`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE workflow.notifications SET status='RETRACTED'
+      WHERE entity_id=$1 AND notification_type='AUTH_RECOVERY_REQUESTED' AND status='ACTIVE'`,
+      [userId],
+    );
     return this.revokeSessions(client, userId, 'ADMIN_PASSWORD_RESET');
   }
 
@@ -354,6 +484,63 @@ export class AdminRepository {
        WHERE deleted_at IS NULL
          AND ($1::text IS NULL OR CASE WHEN status='ACTIVE' THEN 'ATIVO' ELSE 'INATIVO' END=$1)
        ORDER BY name`,
+      [status],
+    );
+    return result.rows;
+  }
+
+  async listAreasForDisplay(client: PoolClient, status: AdminStatus | null): Promise<readonly AdminRow[]> {
+    const result = await client.query<AdminRow>(
+      `WITH ranked_areas AS (
+         SELECT area.id,area.code AS codigo,area.name AS nome,area.description AS descricao,
+                CASE WHEN area.status='ACTIVE' THEN 'ATIVO' ELSE 'INATIVO' END AS status,
+                CASE WHEN area.default_signature_required THEN 'SIM' ELSE 'NAO' END AS exige_assinatura_padrao,
+                area.validation_area AS area_validacao,
+                row_number() OVER (
+                  PARTITION BY CASE
+                    WHEN upper(area.code) IN ('QUALITY','QUALIDADE') OR lower(area.name) LIKE '%qualidade%'
+                      THEN 'VALIDATION:QUALITY'
+                    WHEN upper(area.code) IN ('SAFETY','SEGURANCA')
+                      OR translate(lower(area.name),'çã','ca') LIKE '%seguranca%'
+                      THEN 'VALIDATION:SAFETY'
+                    ELSE 'AREA:' || lower(btrim(area.name))
+                  END
+                  ORDER BY
+                    EXISTS (
+                      SELECT 1 FROM iam.technical_roles technical_role
+                      JOIN iam.user_technical_assignments assignment
+                        ON assignment.tenant_id=technical_role.tenant_id
+                       AND assignment.technical_role_id=technical_role.id
+                      JOIN iam.users assigned_user
+                        ON assigned_user.tenant_id=assignment.tenant_id
+                       AND assigned_user.id=assignment.user_id
+                      WHERE technical_role.tenant_id=area.tenant_id
+                        AND technical_role.technical_area_id=area.id
+                        AND area.status='ACTIVE'
+                        AND technical_role.status='ACTIVE'
+                        AND technical_role.deleted_at IS NULL
+                        AND technical_role.can_sign
+                        AND assignment.status='ACTIVE'
+                        AND assignment.valid_from<=clock_timestamp()
+                        AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())
+                        AND assigned_user.status='ACTIVE'
+                        AND assigned_user.deleted_at IS NULL
+                        AND (assignment.technical_role_id IS NULL OR technical_role.id IS NOT NULL)
+                        AND COALESCE(assignment.can_sign_override,technical_role.can_sign,area.default_signature_required,false)
+                    ) DESC,
+                    area.default_signature_required DESC,
+                    area.validation_area DESC,
+                    area.created_at,
+                    area.id
+                ) AS duplicate_rank
+         FROM iam.technical_areas area
+         WHERE area.deleted_at IS NULL
+           AND ($1::text IS NULL OR CASE WHEN area.status='ACTIVE' THEN 'ATIVO' ELSE 'INATIVO' END=$1)
+       )
+       SELECT id,codigo,nome,descricao,status,exige_assinatura_padrao,area_validacao
+       FROM ranked_areas
+       WHERE duplicate_rank=1
+       ORDER BY nome,id`,
       [status],
     );
     return result.rows;
@@ -437,7 +624,13 @@ export class AdminRepository {
          )
        ORDER BY CASE WHEN upper(regexp_replace(btrim(code), '\\s+', '_', 'g'))=upper($3) THEN 0 ELSE 1 END
        LIMIT 1`,
-      [tenantId, areaId, code.trim().replace(/\s+/gu, '_'), name.trim().replace(/\s+/gu, ' '), excludeId],
+      [
+        tenantId,
+        areaId,
+        code.trim().replace(/\s+/gu, '_'),
+        name.trim().replace(/\s+/gu, ' '),
+        excludeId,
+      ],
     );
     return result.rows[0] ?? null;
   }
@@ -510,10 +703,18 @@ export class AdminRepository {
     actorId: string,
   ): Promise<void> {
     const role = await this.requireIdentityRole(client, profile);
-    if (role.role_type === 'ADMIN' && Object.entries(permissions).some(([code,enabled]) => !enabled && ['access.get.admin.permissions','access.patch.admin.permissions.profile'].includes(code))) {
+    if (
+      role.role_type === 'ADMIN' &&
+      Object.entries(permissions).some(
+        ([code, enabled]) =>
+          !enabled &&
+          ['access.get.admin.permissions', 'access.patch.admin.permissions.profile'].includes(code),
+      )
+    ) {
       throw new AppError({
         code: 'ADMIN_PROFILE_PROTECTED',
-        message: 'O canal de configuração de acesso do TI deve permanecer habilitado para evitar o bloqueio da administração.',
+        message:
+          'O canal de configuração de acesso do TI deve permanecer habilitado para evitar o bloqueio da administração.',
         statusCode: 409,
       });
     }
@@ -872,7 +1073,7 @@ export class AdminRepository {
 
   async listAudit(client: PoolClient, query: AuditListQuery): Promise<readonly AdminRow[]> {
     const result = await client.query<AdminRow>(
-       `WITH all_events AS (
+      `WITH all_events AS (
          SELECT event.id,event.occurred_at,event.action,event.entity_type,event.entity_id,
                 event.before_data,event.after_data,event.trace_id,event.role_snapshot,
                 event.user_id AS actor_id,event.source,event.user_agent,event.ip_address::text AS ip_address,
@@ -903,7 +1104,14 @@ export class AdminRepository {
          SELECT * FROM filtered ORDER BY occurred_at DESC,id DESC LIMIT $5 OFFSET $6
        ) page ON true
        ORDER BY page.occurred_at DESC NULLS LAST,page.id DESC NULLS LAST`,
-      [query.search, query.actionGroup, query.entityType, query.responsibleId, query.limit, query.offset],
+      [
+        query.search,
+        query.actionGroup,
+        query.entityType,
+        query.responsibleId,
+        query.limit,
+        query.offset,
+      ],
     );
     return result.rows;
   }
@@ -912,7 +1120,8 @@ export class AdminRepository {
     const result = await client.query<MonitoringSummaryRow>(`
       SELECT
         (SELECT count(*) FROM audit.events
-          WHERE occurred_at >= clock_timestamp() - interval '24 hours')::integer AS audit_events_24h,
+          WHERE tenant_id=current_setting('app.tenant_id')::uuid
+            AND occurred_at >= clock_timestamp() - interval '24 hours')::integer AS audit_events_24h,
         (SELECT count(*) FROM information_schema.tables
           WHERE table_type = 'BASE TABLE'
             AND table_schema IN ('platform','iam','cmms','maintenance','workflow','governance','audit','migration'))::integer
@@ -923,8 +1132,24 @@ export class AdminRepository {
     return row;
   }
 
+  async latestAuditEvent(client: PoolClient): Promise<AdminRow | null> {
+    const result = await client.query<AdminRow>(`
+      SELECT event.id,event.user_id AS responsavel_id,event.role_snapshot AS perfil,
+             event.action AS acao,event.entity_type AS entidade,event.entity_id AS registro,
+             event.before_data AS antes,event.after_data AS depois,event.occurred_at AS data_hora
+      FROM audit.events event
+      WHERE event.tenant_id=current_setting('app.tenant_id')::uuid
+      ORDER BY event.occurred_at DESC,event.id DESC
+      LIMIT 1
+    `);
+    return result.rows[0] ?? null;
+  }
+
   async monitoringIssues(client: PoolClient): Promise<readonly MonitoringIssueRow[]> {
     const result = await client.query<MonitoringIssueRow>(`
+      WITH tenant_scope AS (
+        SELECT current_setting('app.tenant_id')::uuid AS tenant_id
+      )
       SELECT * FROM (
         SELECT
           'CHECKLIST_PUBLICADO_SEM_ITENS'::text AS code,
@@ -932,10 +1157,13 @@ export class AdminRepository {
           version.id::text AS entity_id,
           'Checklist publicado sem etapa ativa.'::text AS message
         FROM maintenance.checklist_template_versions version
-        WHERE version.status = 'PUBLISHED'
+        WHERE version.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND version.status = 'PUBLISHED'
           AND NOT EXISTS (
             SELECT 1 FROM maintenance.checklist_items item
-            WHERE item.checklist_template_version_id = version.id AND item.status = 'ACTIVE'
+            WHERE item.tenant_id = version.tenant_id
+              AND item.checklist_template_version_id = version.id
+              AND item.status = 'ACTIVE'
           )
 
         UNION ALL
@@ -945,13 +1173,17 @@ export class AdminRepository {
           'Plano publicado sem checklist publicado e executável.'
         FROM maintenance.maintenance_plan_versions plan
         LEFT JOIN maintenance.checklist_template_versions checklist
-          ON checklist.id = plan.checklist_template_version_id
-        WHERE plan.status = 'PUBLISHED'
+          ON checklist.tenant_id = plan.tenant_id
+          AND checklist.id = plan.checklist_template_version_id
+        WHERE plan.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND plan.status = 'PUBLISHED'
           AND (
             checklist.id IS NULL OR checklist.status <> 'PUBLISHED'
             OR NOT EXISTS (
               SELECT 1 FROM maintenance.checklist_items item
-              WHERE item.checklist_template_version_id = checklist.id AND item.status = 'ACTIVE'
+              WHERE item.tenant_id = plan.tenant_id
+                AND item.checklist_template_version_id = checklist.id
+                AND item.status = 'ACTIVE'
             )
           )
 
@@ -961,14 +1193,21 @@ export class AdminRepository {
           'OS_PLANO_INCONSISTENTE', 'work_orders', work_order.id::text,
           'Ordem operacional aponta para plano não publicado ou checklist sem etapas.'
         FROM maintenance.work_orders work_order
-        JOIN maintenance.maintenance_plan_versions plan ON plan.id = work_order.maintenance_plan_version_id
-        JOIN maintenance.checklist_template_versions checklist ON checklist.id = plan.checklist_template_version_id
-        WHERE work_order.status IN ('APPROVED','RELEASED','IN_PROGRESS','BLOCKED','COMPLETED')
+        JOIN maintenance.maintenance_plan_versions plan
+          ON plan.tenant_id = work_order.tenant_id
+          AND plan.id = work_order.maintenance_plan_version_id
+        JOIN maintenance.checklist_template_versions checklist
+          ON checklist.tenant_id = plan.tenant_id
+          AND checklist.id = plan.checklist_template_version_id
+        WHERE work_order.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND work_order.status IN ('APPROVED','RELEASED','IN_PROGRESS','BLOCKED','COMPLETED')
           AND (
             plan.status <> 'PUBLISHED' OR checklist.status <> 'PUBLISHED'
             OR NOT EXISTS (
               SELECT 1 FROM maintenance.checklist_items item
-              WHERE item.checklist_template_version_id = checklist.id AND item.status = 'ACTIVE'
+              WHERE item.tenant_id = work_order.tenant_id
+                AND item.checklist_template_version_id = checklist.id
+                AND item.status = 'ACTIVE'
             )
           )
 
@@ -978,8 +1217,11 @@ export class AdminRepository {
           'ACAO_ABERTA_OS_TERMINAL', 'work_order_actions', action.id::text,
           'Ação aberta vinculada a uma ordem já encerrada.'
         FROM maintenance.work_order_actions action
-        JOIN maintenance.work_orders work_order ON work_order.id = action.work_order_id
-        WHERE action.status IN ('PENDING','READY','IN_PROGRESS','BLOCKED')
+        JOIN maintenance.work_orders work_order
+          ON work_order.tenant_id = action.tenant_id
+          AND work_order.id = action.work_order_id
+        WHERE action.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND action.status IN ('PENDING','READY','IN_PROGRESS','BLOCKED')
           AND work_order.status IN ('COMPLETED','CANCELLED','QUARANTINED')
 
         UNION ALL
@@ -988,7 +1230,9 @@ export class AdminRepository {
           'EXECUCAO_TERMINAL_SEM_FIM', 'executions', execution.id::text,
           'Execução encerrada sem data final registrada.'
         FROM maintenance.executions execution
-        WHERE execution.status IN ('COMPLETED','CANCELLED') AND execution.completed_at IS NULL
+        WHERE execution.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND execution.status IN ('COMPLETED','CANCELLED')
+          AND execution.completed_at IS NULL
 
         UNION ALL
 
@@ -996,7 +1240,9 @@ export class AdminRepository {
           'PARADA_ENCERRADA_SEM_RETORNO', 'equipment_stops', equipment_stop.id::text,
           'Parada encerrada sem horário de retorno operacional.'
         FROM maintenance.equipment_stops equipment_stop
-        WHERE equipment_stop.status IN ('COMPLETED','CANCELLED') AND equipment_stop.completed_at IS NULL
+        WHERE equipment_stop.tenant_id = (SELECT tenant_id FROM tenant_scope)
+          AND equipment_stop.status IN ('COMPLETED','CANCELLED')
+          AND equipment_stop.completed_at IS NULL
       ) issues
       ORDER BY code, entity, entity_id
       LIMIT 300
@@ -1063,7 +1309,7 @@ export class AdminRepository {
         entityType,
         entityId,
         before ? JSON.stringify(before) : null,
-        after ? JSON.stringify(after) : null,
+        after ? JSON.stringify(metadata.reason ? { ...after, motivo: metadata.reason } : after) : null,
         metadata.traceId,
         metadata.userAgent,
         metadata.ipAddress,

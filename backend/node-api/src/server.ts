@@ -1,5 +1,11 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { buildApp } from './app.js';
 import { loadEnvironment } from './config/environment.js';
+
+const rootEnvironmentFile = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(rootEnvironmentFile)) process.loadEnvFile(rootEnvironmentFile);
 
 const environment = loadEnvironment();
 const app = await buildApp({ environment });

@@ -12,7 +12,11 @@ export interface TransactionContext {
 
 export interface Database {
   readonly pool: Pool;
-  healthcheck(): Promise<{ readonly latencyMs: number }>;
+  healthcheck(): Promise<{
+    readonly latencyMs: number;
+    readonly serverPort: number | null;
+    readonly databaseName: string;
+  }>;
   withTransaction<T>(
     context: TransactionContext,
     operation: (client: PoolClient) => Promise<T>,
@@ -58,8 +62,24 @@ export function createDatabase(environment: Environment, logger: FastifyBaseLogg
 
     async healthcheck() {
       const startedAt = performance.now();
-      await pool.query('SELECT 1 AS ready');
-      return { latencyMs: Math.max(0, Math.round(performance.now() - startedAt)) };
+      const result = await pool.query<{
+        readonly server_port: number | null;
+        readonly database_name: string;
+      }>(
+        'SELECT inet_server_port() AS server_port, current_database() AS database_name',
+      );
+      const serverPort = result.rows[0]?.server_port ?? null;
+      const configuredPort = new URL(environment.database.url).port;
+      if (configuredPort && Number(configuredPort) !== serverPort) {
+        throw new Error(
+          `A API conectou ao PostgreSQL na porta ${serverPort ?? 'desconhecida'}; o .env registra ${configuredPort}.`,
+        );
+      }
+      return {
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        serverPort,
+        databaseName: result.rows[0]?.database_name ?? '',
+      };
     },
 
     async withTransaction<T>(

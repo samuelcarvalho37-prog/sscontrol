@@ -6,23 +6,23 @@ import { loadEnvironment } from '../../config/environment.js';
 import { PasswordService } from '../../modules/auth/password.service.js';
 
 const ids = {
-  admin: '00000000-0000-4000-8000-000000000101',
+  ti: '00000000-0000-4000-8000-000000000101',
   quality: '00000000-0000-4000-8000-000000000102',
   safety: '00000000-0000-4000-8000-000000000103',
   maintenance: '00000000-0000-4000-8000-000000000104',
   mechanicalMaintenance: '00000000-0000-4000-8000-000000000108',
   electricalMaintenance: '00000000-0000-4000-8000-000000000109',
-  operator: '00000000-0000-4000-8000-000000000105',
+  legacyOperator: '00000000-0000-4000-8000-000000000105',
   pcm: '00000000-0000-4000-8000-000000000106',
   production: '00000000-0000-4000-8000-000000000107',
-  adminRole: '00000000-0000-4000-8000-000000000201',
-  managerRole: '00000000-0000-4000-8000-000000000202',
-  operatorRole: '00000000-0000-4000-8000-000000000203',
+  tiRole: '00000000-0000-4000-8000-000000000201',
   qualityRole: '00000000-0000-4000-8000-000000000204',
   safetyRole: '00000000-0000-4000-8000-000000000205',
   maintenanceRole: '00000000-0000-4000-8000-000000000206',
   pcmRole: '00000000-0000-4000-8000-000000000207',
   productionRole: '00000000-0000-4000-8000-000000000208',
+  legacyManagerRole: '00000000-0000-4000-8000-000000000202',
+  legacyOperatorRole: '00000000-0000-4000-8000-000000000203',
   qualityArea: '00000000-0000-4000-8000-000000000301',
   safetyArea: '00000000-0000-4000-8000-000000000302',
   maintenanceArea: '00000000-0000-4000-8000-000000000303',
@@ -83,6 +83,8 @@ const ids = {
   periodicPlanVersion: '00000000-0000-4000-8000-000000001102',
   occurrencePlan: '00000000-0000-4000-8000-000000001103',
   occurrencePlanVersion: '00000000-0000-4000-8000-000000001104',
+  periodicPlanOrigin: '00000000-0000-4000-8000-000000001105',
+  occurrencePlanOrigin: '00000000-0000-4000-8000-000000001106',
   readyWorkOrder: '00000000-0000-4000-8000-000000001201',
   readyDemand: '00000000-0000-4000-8000-000000001202',
   readyQualityRequirement: '00000000-0000-4000-8000-000000001203',
@@ -126,7 +128,7 @@ async function setContext(client: PoolClient, tenantId: string): Promise<void> {
         set_config('app.tenant_id', $1, true),
         set_config('app.user_id', $2, true)
     `,
-    [tenantId, ids.admin],
+    [tenantId, ids.ti],
   );
 }
 
@@ -135,27 +137,24 @@ async function seedIdentities(
   tenantId: string,
   passwords: Readonly<
     Record<
-      'admin' | 'quality' | 'safety' | 'maintenance' | 'operator' | 'pcm' | 'production',
+      'ti' | 'quality' | 'safety' | 'maintenance' | 'pcm' | 'production',
       string
     >
   >,
   passwordService: PasswordService,
 ): Promise<void> {
   const users = [
-    [ids.admin, 'USR-ADMIN-DEMO', 'Administrador de Homologação', 'admin.demo@fabcontrol.local'],
-    [ids.quality, 'USR-QUAL-DEMO', 'Especialista de Qualidade', 'qualidade.demo@fabcontrol.local'],
-    [ids.safety, 'USR-SEG-DEMO', 'Especialista de Segurança', 'seguranca.demo@fabcontrol.local'],
-    [ids.maintenance, 'USR-MAN-DEMO', 'Tec Lubrificador', 'manutencao.demo@fabcontrol.local'],
-    [ids.mechanicalMaintenance, 'USR-MEC-SAMUEL', 'Tec Mecânico', 'samuel.mecanica@fabcontrol.local'],
-    [ids.electricalMaintenance, 'USR-ELE-NATHAN', 'Tec Elétrica', 'nathan.eletrica@fabcontrol.local'],
-    [ids.operator, 'USR-OPE-DEMO', 'Operador de Homologação', 'operador.demo@fabcontrol.local'],
+    [ids.ti, 'USR-TI-DEMO', 'Administrador TI de Homologação', 'ti.demo@vorqix.local'],
+    [ids.quality, 'USR-QUAL-DEMO', 'Especialista de Qualidade', 'qualidade.demo@vorqix.local'],
+    [ids.safety, 'USR-SEG-DEMO', 'Especialista de Segurança', 'seguranca.demo@vorqix.local'],
+    [ids.maintenance, 'USR-MAN-DEMO', 'Técnico de Lubrificação', 'manutencao.demo@vorqix.local'],
+    [ids.mechanicalMaintenance, 'USR-MEC-SAMUEL', 'Técnico Mecânico', 'samuel.mecanica@vorqix.local'],
+    [ids.electricalMaintenance, 'USR-ELE-NATHAN', 'Técnico Eletricista', 'nathan.eletrica@vorqix.local'],
     [ids.pcm, 'USR-PCM-DEMO', 'Planejador PCM de Homologação', 'pcm.demo@vorqix.local'],
     [ids.production, 'USR-PRO-DEMO', 'Produção de Homologação', 'producao.demo@vorqix.local'],
   ] as const;
   const roles = [
-    [ids.adminRole, 'ADMIN', 'TI', 'ADMIN'],
-    [ids.managerRole, 'GESTOR_TECNICO', 'Gestor técnico', 'MANAGER'],
-    [ids.operatorRole, 'OPERADOR', 'Operador', 'OPERATOR'],
+    [ids.tiRole, 'TI', 'TI', 'ADMIN'],
     [ids.qualityRole, 'QUALIDADE', 'Especialista de Qualidade', 'MANAGER'],
     [ids.safetyRole, 'SEGURANCA', 'Especialista de Segurança', 'MANAGER'],
     [ids.maintenanceRole, 'TECNICO', 'Técnico de Manutenção', 'OPERATOR'],
@@ -169,14 +168,80 @@ async function seedIdentities(
         INSERT INTO iam.roles (
           id, tenant_id, code, name, description, role_type, protected
         )
-        VALUES ($1, $2, $3, $4, $4 || ' de homologação.', $5, ($3 IN ('ADMIN', 'SYSTEM')))
+        VALUES ($1, $2, $3, $4, $4 || ' de homologação.', $5, ($3 IN ('TI', 'SYSTEM')))
         ON CONFLICT (id) DO UPDATE
-        SET name = EXCLUDED.name, description = EXCLUDED.description,
-            protected = EXCLUDED.protected, status = 'ACTIVE'
+        SET code = EXCLUDED.code, name = EXCLUDED.name, description = EXCLUDED.description,
+            role_type = EXCLUDED.role_type, protected = EXCLUDED.protected,
+            status = 'ACTIVE', deleted_at = NULL
       `,
       [id, tenantId, code, name, roleType],
     );
   }
+
+  const unmappedLegacyUsers = await client.query<{ employee_number: string; role_code: string }>(
+    `SELECT user_account.employee_number, legacy_role.code AS role_code
+     FROM iam.user_roles assignment
+     JOIN iam.users user_account ON user_account.tenant_id=assignment.tenant_id AND user_account.id=assignment.user_id
+     JOIN iam.roles legacy_role ON legacy_role.tenant_id=assignment.tenant_id AND legacy_role.id=assignment.role_id
+     WHERE assignment.tenant_id=$1 AND legacy_role.code IN ('GESTOR_TECNICO','OPERADOR')
+       AND legacy_role.status='ACTIVE' AND legacy_role.deleted_at IS NULL
+       AND assignment.valid_from<=clock_timestamp()
+       AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())
+       AND NOT EXISTS (
+         SELECT 1 FROM iam.user_roles current_assignment
+         JOIN iam.roles active_role ON active_role.tenant_id=current_assignment.tenant_id
+           AND active_role.id=current_assignment.role_id AND active_role.status='ACTIVE'
+           AND active_role.deleted_at IS NULL AND active_role.code IN ('TI','PCM','QUALIDADE','SEGURANCA','TECNICO','PRODUCAO')
+         WHERE current_assignment.tenant_id=assignment.tenant_id
+           AND current_assignment.user_id=assignment.user_id
+           AND current_assignment.valid_from<=clock_timestamp()
+           AND (current_assignment.valid_until IS NULL OR current_assignment.valid_until>clock_timestamp())
+       )
+     ORDER BY legacy_role.code,user_account.employee_number`,
+    [tenantId],
+  );
+  if (unmappedLegacyUsers.rowCount) {
+    const identities = unmappedLegacyUsers.rows
+      .map((row) => `${row.employee_number}:${row.role_code}`)
+      .join(', ');
+    throw new Error(`Perfis legados sem mapeamento atual impedem o seed: ${identities}.`);
+  }
+
+  await client.query(
+    `INSERT INTO iam.user_roles (tenant_id,user_id,role_id,valid_from,assigned_by)
+     SELECT assignment.tenant_id,assignment.user_id,$2,clock_timestamp(),assignment.assigned_by
+     FROM iam.user_roles assignment
+     JOIN iam.roles legacy_role ON legacy_role.tenant_id=assignment.tenant_id AND legacy_role.id=assignment.role_id
+     JOIN iam.users user_account ON user_account.tenant_id=assignment.tenant_id AND user_account.id=assignment.user_id
+     WHERE assignment.tenant_id=$1 AND legacy_role.code='ADMIN' AND legacy_role.status='ACTIVE'
+       AND legacy_role.deleted_at IS NULL AND user_account.status='ACTIVE' AND user_account.deleted_at IS NULL
+       AND assignment.valid_from<=clock_timestamp()
+       AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())
+     ON CONFLICT (tenant_id,user_id,role_id) DO UPDATE SET valid_until=NULL`,
+    [tenantId, ids.tiRole],
+  );
+  await client.query(
+    `UPDATE iam.user_roles assignment SET valid_until=clock_timestamp()
+     FROM iam.roles legacy_role
+     WHERE assignment.tenant_id=$1 AND legacy_role.tenant_id=assignment.tenant_id
+       AND legacy_role.id=assignment.role_id AND legacy_role.code='ADMIN'
+       AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())`,
+    [tenantId],
+  );
+
+  await client.query(
+    `UPDATE iam.roles
+     SET status='RETIRED', deleted_at=COALESCE(deleted_at,clock_timestamp()), updated_at=clock_timestamp()
+     WHERE tenant_id=$1 AND id<>$2 AND code IN ('ADMIN','GESTOR_TECNICO','OPERADOR')
+       AND status='ACTIVE'`,
+    [tenantId, ids.tiRole],
+  );
+  await client.query(
+    `UPDATE iam.roles
+     SET status='RETIRED', deleted_at=COALESCE(deleted_at,clock_timestamp()), updated_at=clock_timestamp()
+     WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND status='ACTIVE'`,
+    [tenantId, [ids.legacyManagerRole, ids.legacyOperatorRole]],
+  );
 
   for (const [id, employeeNumber, name, email] of users) {
     await client.query(
@@ -185,10 +250,17 @@ async function seedIdentities(
           id, tenant_id, employee_number, name, email, first_access_required, metadata
         )
         VALUES ($1, $2, $3, $4, $5, false, '{"demo":true}'::jsonb)
-        ON CONFLICT (tenant_id, employee_number) DO UPDATE
+        ON CONFLICT (id) DO UPDATE
         SET
+          employee_number = EXCLUDED.employee_number,
           name = EXCLUDED.name,
           email = EXCLUDED.email,
+          specialties = CASE EXCLUDED.employee_number
+            WHEN 'USR-MEC-SAMUEL' THEN '["Mecânica"]'::jsonb
+            WHEN 'USR-ELE-NATHAN' THEN '["Elétrica"]'::jsonb
+            WHEN 'USR-MAN-DEMO' THEN '["Lubrificação"]'::jsonb
+            ELSE iam.users.specialties
+          END,
           status = 'ACTIVE',
           first_access_required = false,
           metadata = EXCLUDED.metadata
@@ -197,14 +269,32 @@ async function seedIdentities(
     );
   }
 
+  await client.query(
+    `UPDATE iam.users
+     SET status='INACTIVE', first_access_required=true,
+         metadata=COALESCE(metadata,'{}'::jsonb) || '{"legacy_profile":"OPERADOR","disabled_by_current_seed":true}'::jsonb
+     WHERE tenant_id=$1 AND id=$2 AND status<>'INACTIVE'`,
+    [tenantId, ids.legacyOperator],
+  );
+  await client.query(
+    `UPDATE iam.user_roles assignment
+     SET valid_until=clock_timestamp()
+     FROM iam.roles role
+     WHERE assignment.tenant_id=$1 AND assignment.user_id=ANY($2::uuid[])
+       AND role.tenant_id=assignment.tenant_id AND role.id=assignment.role_id
+       AND role.code IN ('ADMIN','GESTOR_TECNICO','OPERADOR')
+       AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())`,
+    [tenantId, [ids.ti, ids.quality, ids.safety, ids.maintenance, ids.mechanicalMaintenance,
+      ids.electricalMaintenance, ids.legacyOperator, ids.pcm, ids.production]],
+  );
+
   const roleAssignments = [
-    [ids.admin, 'ADMIN'],
+    [ids.ti, 'TI'],
     [ids.quality, 'QUALIDADE'],
     [ids.safety, 'SEGURANCA'],
     [ids.maintenance, 'TECNICO'],
     [ids.mechanicalMaintenance, 'TECNICO'],
     [ids.electricalMaintenance, 'TECNICO'],
-    [ids.operator, 'OPERADOR'],
     [ids.pcm, 'PCM'],
     [ids.production, 'PRODUCAO'],
   ] as const;
@@ -219,16 +309,6 @@ async function seedIdentities(
       throw new Error(
         `Perfil ${roleCode} ausente: configure a identidade funcional antes do seed.`,
       );
-    if ([ids.quality, ids.safety, ids.maintenance].some((id) => id === userId)) {
-      await client.query(
-        `UPDATE iam.user_roles assignment SET valid_until=clock_timestamp()
-         FROM iam.roles role WHERE assignment.tenant_id=$1 AND assignment.user_id=$2
-         AND role.tenant_id=assignment.tenant_id AND role.id=assignment.role_id
-         AND role.code='GESTOR_TECNICO'
-         AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())`,
-        [tenantId, userId],
-      );
-    }
     await client.query(
       `
         INSERT INTO iam.user_roles (tenant_id, user_id, role_id)
@@ -249,7 +329,7 @@ async function seedIdentities(
         AND capability.code = ANY($3::text[])
       ON CONFLICT (tenant_id, role_id, capability_id) DO UPDATE SET effect = 'ALLOW'
     `,
-    [tenantId, ids.adminRole, [
+    [tenantId, ids.tiRole, [
       'admin.identity.read',
       'admin.identity.manage',
       'admin.governance.read',
@@ -273,42 +353,17 @@ async function seedIdentities(
     ]],
   );
 
-  for (const capabilityCode of [
-    'cmms.structure.read',
-    'cmms.assets.read',
-    'cmms.parameters.read',
-    'cmms.materials.read',
-    'maintenance.checklists.read',
-    'maintenance.plans.read',
-    'maintenance.work-orders.read',
-    'maintenance.executions.read',
-    'maintenance.occurrences.read',
-    'maintenance.stops.read',
-    'maintenance.alerts.read',
-    'workflow.notifications.read',
-    'analytics.technical.read',
-  ]) {
-    await client.query(
-      `
-        INSERT INTO iam.role_capabilities (tenant_id, role_id, capability_id, effect)
-        SELECT $1, $2, capability.id, 'ALLOW'
-        FROM iam.capabilities capability
-        WHERE capability.code = $3
-        ON CONFLICT (tenant_id, role_id, capability_id) DO NOTHING
-      `,
-      [tenantId, ids.managerRole, capabilityCode],
-    );
-    await client.query(
-      `
-        INSERT INTO iam.role_capabilities (tenant_id, role_id, capability_id, effect)
-        SELECT $1, $2, capability.id, 'ALLOW'
-        FROM iam.capabilities capability
-        WHERE capability.code = $3
-        ON CONFLICT (tenant_id, role_id, capability_id) DO NOTHING
-      `,
-      [tenantId, ids.operatorRole, capabilityCode],
-    );
-  }
+  await client.query(
+    `INSERT INTO iam.role_capabilities (tenant_id,role_id,capability_id,effect)
+     SELECT source.tenant_id,$2,source.capability_id,
+       CASE WHEN bool_or(source.effect='DENY') THEN 'DENY' ELSE 'ALLOW' END
+     FROM iam.role_capabilities source
+     JOIN iam.roles legacy_role ON legacy_role.tenant_id=source.tenant_id AND legacy_role.id=source.role_id
+     WHERE source.tenant_id=$1 AND legacy_role.code='ADMIN'
+     GROUP BY source.tenant_id,source.capability_id
+     ON CONFLICT (tenant_id,role_id,capability_id) DO UPDATE SET effect=EXCLUDED.effect`,
+    [tenantId, ids.tiRole],
+  );
 
   await client.query(
     `
@@ -391,41 +446,20 @@ async function seedIdentities(
   }
 
   for (const capabilityCode of [
-    'maintenance.occurrences.read',
-    'maintenance.stops.read',
-    'maintenance.alerts.read',
-    'workflow.notifications.read',
-    'analytics.technical.read',
-  ]) {
-    await client.query(
-      `
-        INSERT INTO iam.role_capabilities (tenant_id, role_id, capability_id, effect)
-        SELECT $1, $2, capability.id, 'ALLOW'
-        FROM iam.capabilities capability
-        WHERE capability.code = $3
-        ON CONFLICT (tenant_id, role_id, capability_id) DO NOTHING
-      `,
-      [tenantId, ids.managerRole, capabilityCode],
-    );
-  }
-
-  for (const capabilityCode of ['maintenance.executions.read', 'maintenance.executions.perform']) {
-    await client.query(
-      `
-        INSERT INTO iam.role_capabilities (tenant_id, role_id, capability_id, effect)
-        SELECT $1, $2, capability.id, 'ALLOW'
-        FROM iam.capabilities capability
-        WHERE capability.code = $3
-        ON CONFLICT (tenant_id, role_id, capability_id) DO NOTHING
-      `,
-      [tenantId, ids.operatorRole, capabilityCode],
-    );
-  }
-
-  for (const capabilityCode of [
+    'maintenance.work-orders.read',
     'maintenance.executions.read',
     'maintenance.executions.perform',
     'workflow.notifications.read',
+    'cmms.structure.read',
+    'cmms.assets.read',
+    'cmms.parameters.read',
+    'cmms.readings.create',
+    'maintenance.checklists.read',
+    'maintenance.plans.read',
+    'maintenance.occurrences.read',
+    'maintenance.occurrences.report',
+    'maintenance.improvements.read',
+    'maintenance.asset-documents.read',
   ]) {
     await client.query(
       `INSERT INTO iam.role_capabilities (tenant_id, role_id, capability_id, effect)
@@ -454,18 +488,17 @@ async function seedIdentities(
           AND capability.code = $3
         ON CONFLICT (tenant_id, role_id, capability_id) DO NOTHING
       `,
-      [tenantId, [ids.operatorRole, ids.productionRole], capabilityCode],
+      [tenantId, [ids.productionRole], capabilityCode],
     );
   }
 
   const userPasswords = [
-    [ids.admin, passwords.admin],
+    [ids.ti, passwords.ti],
     [ids.quality, passwords.quality],
     [ids.safety, passwords.safety],
     [ids.maintenance, passwords.maintenance],
     [ids.mechanicalMaintenance, passwords.maintenance],
     [ids.electricalMaintenance, passwords.maintenance],
-    [ids.operator, passwords.operator],
     [ids.pcm, passwords.pcm],
     [ids.production, passwords.production],
   ] as const;
@@ -505,7 +538,7 @@ async function seedTechnicalProfiles(client: PoolClient, tenantId: string): Prom
           validation_area = EXCLUDED.validation_area,
           status = 'ACTIVE'
       `,
-      [id, tenantId, code, name, signatureRequired, validationArea, ids.admin],
+      [id, tenantId, code, name, signatureRequired, validationArea, ids.ti],
     );
   }
 
@@ -542,9 +575,14 @@ async function seedTechnicalProfiles(client: PoolClient, tenantId: string): Prom
         )
         VALUES ($1, $2, $3, $4, $5, $5 || ' de homologação.', $6, $7)
         ON CONFLICT (id) DO UPDATE
-        SET name = EXCLUDED.name, can_sign = EXCLUDED.can_sign, status = 'ACTIVE'
+        SET technical_area_id = EXCLUDED.technical_area_id,
+            code = EXCLUDED.code,
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            can_sign = EXCLUDED.can_sign,
+            status = 'ACTIVE'
       `,
-      [id, tenantId, areaId, code, name, canSign, ids.admin],
+      [id, tenantId, areaId, code, name, canSign, ids.ti],
     );
   }
 
@@ -571,7 +609,7 @@ async function seedTechnicalProfiles(client: PoolClient, tenantId: string): Prom
           technical_role_id = EXCLUDED.technical_role_id,
           assigned_by = EXCLUDED.assigned_by
       `,
-      [tenantId, userId, areaId, roleId, ids.admin],
+      [tenantId, userId, areaId, roleId, ids.ti],
     );
   }
 }
@@ -919,7 +957,7 @@ async function seedParameters(client: PoolClient, tenantId: string): Promise<voi
         criticalMin,
         criticalMax,
         hash,
-        ids.admin,
+        ids.ti,
       ],
     );
   }
@@ -977,7 +1015,7 @@ async function seedParameters(client: PoolClient, tenantId: string): Promise<voi
         WHERE idempotency_key IS NOT NULL
       DO NOTHING
     `,
-    [tenantId, ids.conveyorGuard, ids.operator],
+    [tenantId, ids.conveyorGuard, ids.production],
   );
 
   await client.query(
@@ -1021,7 +1059,7 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
         name = EXCLUDED.name,
         lifecycle_status = 'ACTIVE'
     `,
-    [ids.pumpChecklist, tenantId, ids.pump, ids.pumpBearing, ids.admin],
+    [ids.pumpChecklist, tenantId, ids.pump, ids.pumpBearing, ids.ti],
   );
 
   const checklistHash = hashPolicy({
@@ -1060,7 +1098,7 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
       ids.pumpChecklist,
       ids.qualityArea,
       checklistHash,
-      ids.admin,
+      ids.ti,
     ],
   );
 
@@ -1260,8 +1298,8 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
   );
 
   const reviews = [
-    [ids.quality, 'GESTOR_TECNICO:QUALITY:QUALITY_INSPECTOR'],
-    [ids.safety, 'GESTOR_TECNICO:SAFETY:SAFETY_TECHNICIAN'],
+    [ids.quality, 'QUALIDADE:QUALITY:QUALITY_INSPECTOR'],
+    [ids.safety, 'SEGURANCA:SAFETY:SAFETY_TECHNICIAN'],
   ] as const;
   for (const [reviewerId, roleSnapshot] of reviews) {
     await client.query(
@@ -1337,16 +1375,47 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
     },
   ] as const;
 
+  const planOrigins = [
+    { id: ids.periodicPlanOrigin, code: 'OS-HML-ORIG-PLN-30D', title: 'OS encerrada que originou o plano preventivo mensal' },
+    { id: ids.occurrencePlanOrigin, code: 'OS-HML-ORIG-PLN-OCO', title: 'OS encerrada que originou o plano de inspeção por ocorrência' },
+  ] as const;
+  for (const origin of planOrigins) {
+    await client.query(
+      `
+        INSERT INTO maintenance.work_orders (
+          id, tenant_id, code, asset_id, component_id, origin, origin_type,
+          work_type, title, description, priority, status, requester_id,
+          maintenance_stop_mode, technical_analysis, opened_at, completed_at
+        )
+        VALUES (
+          $1, $2, $3, $4, $5, 'MANUAL_PCM', 'HOMOLOGATION_SOURCE',
+          'CORRECTIVE', $6, 'OS encerrada de homologação usada como origem do plano.',
+          'MEDIUM', 'COMPLETED', $7, 'EXECUTOR_DECISION', '{}'::jsonb,
+          clock_timestamp() - interval '2 days', clock_timestamp() - interval '1 day'
+        )
+        ON CONFLICT (tenant_id, code) DO UPDATE SET
+          status = 'COMPLETED', completed_at = COALESCE(maintenance.work_orders.completed_at, EXCLUDED.completed_at)
+      `,
+      [origin.id, tenantId, origin.code, ids.pump, ids.pumpBearing, origin.title, ids.ti],
+    );
+  }
+
   for (const plan of plans) {
+    const originWorkOrderId = plan.id === ids.periodicPlan
+      ? ids.periodicPlanOrigin
+      : ids.occurrencePlanOrigin;
     await client.query(
       `
         INSERT INTO maintenance.maintenance_plans (
-          id, tenant_id, code, name, asset_id, component_id, plan_type, created_by
+          id, tenant_id, code, name, asset_id, component_id, plan_type, created_by,
+          origin_work_order_id, is_synthetic
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)
         ON CONFLICT (tenant_id, code) DO UPDATE SET
           name = EXCLUDED.name,
-          lifecycle_status = 'ACTIVE'
+          lifecycle_status = 'ACTIVE',
+          origin_work_order_id = EXCLUDED.origin_work_order_id,
+          is_synthetic = false
       `,
       [
         plan.id,
@@ -1356,7 +1425,8 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
         ids.pump,
         ids.pumpBearing,
         plan.planType,
-        ids.admin,
+        ids.ti,
+        originWorkOrderId,
       ],
     );
     const planHash = hashPolicy(plan.analysis);
@@ -1390,7 +1460,7 @@ async function seedChecklistsAndPlans(client: PoolClient, tenantId: string): Pro
         JSON.stringify(plan.analysis),
         ids.maintenanceArea,
         planHash,
-        ids.admin,
+        ids.ti,
       ],
     );
     await client.query(
@@ -1488,11 +1558,11 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
       `
         INSERT INTO maintenance.work_orders (
           id, tenant_id, code, asset_id, component_id, maintenance_plan_version_id,
-          origin_type, work_type, title, description, priority, status, requester_id,
+          origin, origin_type, work_type, title, description, priority, status, requester_id,
           maintenance_stop_mode, technical_analysis, scheduled_for
         )
         VALUES (
-          $1, $2, $3, $4, $5, $6, 'HOMOLOGATION', $7, $8, $9, $10, 'DRAFT', $11,
+          $1, $2, $3, $4, $5, $6, 'PROGRAMACAO', 'HOMOLOGATION', $7, $8, $9, $10, 'DRAFT', $11,
           $12, $13::jsonb, clock_timestamp() + interval '1 day'
         )
         ON CONFLICT (tenant_id, code) DO NOTHING
@@ -1508,7 +1578,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
         workOrder.title,
         workOrder.description,
         workOrder.priority,
-        ids.admin,
+        ids.ti,
         workOrder.stopMode,
         JSON.stringify({
           objetivo: workOrder.description,
@@ -1540,7 +1610,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
         VALUES (
           $1, $2, 'WORK_ORDER_VALIDATION', 'WORK_ORDER', $3, 'ADMIN',
           $4, $5, $6, 'AWAITING_SIGNATURE', $7, $8, $9, $10,
-          'ADMIN:ADMIN', true, 2, true, 'QUALIDADE_E_SEGURANCA', 1, $11
+          'TI:TI', true, 2, true, 'QUALIDADE_E_SEGURANCA', 1, $11
         )
         ON CONFLICT (id) DO NOTHING
       `,
@@ -1554,7 +1624,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
         ids.qualityArea,
         ids.qualityTechnicalRole,
         ids.quality,
-        ids.admin,
+        ids.ti,
         workOrder.hash,
       ],
     );
@@ -1601,7 +1671,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
       userId: ids.quality,
       areaId: ids.qualityArea,
       roleId: ids.qualityTechnicalRole,
-      roleSnapshot: 'GESTOR_TECNICO:QUALITY:QUALITY_INSPECTOR',
+      roleSnapshot: 'QUALIDADE:QUALITY:QUALITY_INSPECTOR',
       declaration: 'Conteúdo e requisitos da Qualidade aprovados para homologação.',
       demandId: ids.readyDemand,
       workOrderId: ids.readyWorkOrder,
@@ -1613,7 +1683,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
       userId: ids.safety,
       areaId: ids.safetyArea,
       roleId: ids.safetyTechnicalRole,
-      roleSnapshot: 'GESTOR_TECNICO:SAFETY:SAFETY_TECHNICIAN',
+      roleSnapshot: 'SEGURANCA:SAFETY:SAFETY_TECHNICIAN',
       declaration: 'Riscos, bloqueio e requisitos de Segurança aprovados para homologação.',
       demandId: ids.readyDemand,
       workOrderId: ids.readyWorkOrder,
@@ -1729,10 +1799,10 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
     `
       INSERT INTO maintenance.work_orders (
         id, tenant_id, code, asset_id, component_id, maintenance_plan_version_id,
-        origin_type, work_type, title, description, priority, status, requester_id,
+        origin, origin_type, work_type, title, description, priority, status, requester_id,
         maintenance_stop_mode, technical_analysis, scheduled_for, content_hash_sha256
       ) VALUES (
-        $1, $2, 'OS-HML-RELEASE-002', $3, $4, $5,
+        $1, $2, 'OS-HML-RELEASE-002', $3, $4, $5, 'PROGRAMACAO',
         'HOMOLOGATION', 'PREVENTIVE',
         'Preventiva normal aguardando liberação PCM',
         'Cenário limpo: liberação PCM, atribuição técnica e conclusão direta.',
@@ -1748,7 +1818,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
       ids.pump,
       ids.pumpBearing,
       ids.periodicPlanVersion,
-      ids.admin,
+      ids.ti,
       releaseTwoHash,
     ],
   );
@@ -1756,10 +1826,10 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
     `
       INSERT INTO maintenance.work_orders (
         id, tenant_id, code, asset_id, component_id, maintenance_plan_version_id,
-        origin_type, work_type, title, description, priority, status, requester_id,
+        origin, origin_type, work_type, title, description, priority, status, requester_id,
         maintenance_stop_mode, technical_analysis, scheduled_for, content_hash_sha256
       ) VALUES (
-        $1, $2, 'OS-HML-REVIEW-002', $3, $4, $5,
+        $1, $2, 'OS-HML-REVIEW-002', $3, $4, $5, 'PROGRAMACAO',
         'HOMOLOGATION', 'PREVENTIVE',
         'Preventiva com liberação pós-intervenção',
         'Cenário limpo: após a conclusão técnica exige validação formal de Qualidade e Segurança.',
@@ -1775,7 +1845,7 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
       ids.pump,
       ids.pumpBearing,
       ids.periodicPlanVersion,
-      ids.admin,
+      ids.ti,
       reviewTwoHash,
     ],
   );
@@ -1790,12 +1860,12 @@ async function seedOperationalScenarios(client: PoolClient, tenantId: string): P
         $1, $2, 'POST_INTERVENTION_RELEASE', 'WORK_ORDER', $3, 'HOMOLOGATION',
         'Liberação pós-intervenção — OS-HML-REVIEW-002',
         'Aguardará a conclusão técnica antes de aceitar as assinaturas exigidas.',
-        'HIGH', 'OPEN', $4, 'ADMIN:ADMIN', true, 2, true,
+        'HIGH', 'OPEN', $4, 'TI:TI', true, 2, true,
         'QUALIDADE_E_SEGURANCA', $5
       )
       ON CONFLICT (id) DO NOTHING
     `,
-    [ids.reviewTwoDemand, tenantId, ids.reviewTwoWorkOrder, ids.admin, reviewTwoHash],
+    [ids.reviewTwoDemand, tenantId, ids.reviewTwoWorkOrder, ids.ti, reviewTwoHash],
   );
   await client.query(
     `
@@ -1829,11 +1899,10 @@ async function main(): Promise<void> {
   }
 
   const passwords = {
-    admin: requiredPassword('DEMO_ADMIN_PASSWORD'),
+    ti: requiredPassword('DEMO_TI_PASSWORD'),
     quality: requiredPassword('DEMO_QUALITY_PASSWORD'),
     safety: requiredPassword('DEMO_SAFETY_PASSWORD'),
     maintenance: requiredPassword('DEMO_MAINTENANCE_PASSWORD'),
-    operator: requiredPassword('DEMO_OPERATOR_PASSWORD'),
     pcm: requiredPassword('DEMO_PCM_PASSWORD'),
     production: requiredPassword('DEMO_PRODUCAO_PASSWORD'),
   };
@@ -1850,12 +1919,14 @@ async function main(): Promise<void> {
           id, legal_name, display_name, slug, environment, status
         )
         VALUES (
-          $1::uuid, 'Fab Control Homologação Ltda.', 'Fab Control Homologação',
-          'fab-control-homologacao-' || left(replace($1::text, '-', ''), 12),
+          $1::uuid, 'VORQIX Homologação Ltda.', 'VORQIX Homologação',
+          'vorqix-homologacao',
           $2, 'ACTIVE'
         )
         ON CONFLICT (id) DO UPDATE SET
+          legal_name = EXCLUDED.legal_name,
           display_name = EXCLUDED.display_name,
+          slug = EXCLUDED.slug,
           environment = EXCLUDED.environment,
           status = 'ACTIVE'
       `,
@@ -1869,7 +1940,7 @@ async function main(): Promise<void> {
           tenant_id, trade_name, legal_name, updated_by, metadata
         )
         VALUES (
-          $1, 'Fab Control Homologação', 'Fab Control Homologação Ltda.',
+          $1, 'VORQIX Homologação', 'VORQIX Homologação Ltda.',
           $2, '{"demo":true}'::jsonb
         )
         ON CONFLICT (tenant_id) DO UPDATE SET
@@ -1878,7 +1949,7 @@ async function main(): Promise<void> {
           updated_by = EXCLUDED.updated_by,
           metadata = EXCLUDED.metadata
       `,
-      [environment.defaultTenantId, ids.admin],
+      [environment.defaultTenantId, ids.ti],
     );
     await seedCatalog(client, environment.defaultTenantId);
     // Demo identities are explicitly bound to the demo plant, never TENANT.
@@ -1886,11 +1957,14 @@ async function main(): Promise<void> {
       SELECT $1,u.id,$2,'PLANT',$3 FROM iam.users u
       WHERE u.tenant_id=$1 AND u.id=ANY($4::uuid[]) AND NOT EXISTS
       (SELECT 1 FROM iam.user_scope_assignments scope WHERE scope.tenant_id=$1 AND scope.user_id=u.id AND scope.plant_id=$2 AND scope.scope_type='PLANT' AND scope.status='ACTIVE')`,
-      [environment.defaultTenantId,ids.plant,ids.admin,[ids.quality,ids.safety,ids.maintenance,ids.mechanicalMaintenance,ids.electricalMaintenance,ids.operator,ids.pcm,ids.production]]);
+      [environment.defaultTenantId,ids.plant,ids.ti,[ids.quality,ids.safety,ids.maintenance,ids.mechanicalMaintenance,ids.electricalMaintenance,ids.pcm,ids.production]]);
     await client.query(`INSERT INTO iam.role_capabilities(tenant_id,role_id,capability_id,effect)
       SELECT r.tenant_id,r.id,c.id,'ALLOW' FROM iam.roles r CROSS JOIN iam.capabilities c
       WHERE r.tenant_id=$1 AND r.status='ACTIVE' AND r.deleted_at IS NULL AND
-      ((r.code IN ('PCM','PRODUCAO','OPERADOR','TECNICO','QUALIDADE','SEGURANCA','GESTOR_TECNICO') AND c.code IN ('maintenance.shared.request','maintenance.shared.read'))
+      ((r.code IN ('QUALIDADE','PRODUCAO') AND c.code='maintenance.shared.request')
+       OR (r.code IN ('PCM','PRODUCAO','TECNICO','QUALIDADE','SEGURANCA') AND c.code='maintenance.shared.read')
+       OR (r.code IN ('QUALIDADE','SEGURANCA','PRODUCAO') AND c.code IN ('access.get.shared.assets','access.get.shared.resolve_code','access.get.shared.requests','access.get.shared.requests.id','access.get.shared.orders','access.get.shared.orders.id'))
+       OR (r.code IN ('QUALIDADE','PRODUCAO') AND c.code IN ('access.post.shared.requests','access.put.shared.requests.id'))
       OR (r.code='PCM' AND c.code='maintenance.occurrences.triage')
       OR (r.code='QUALIDADE' AND c.code='maintenance.shared.observe.quality') OR (r.code='SEGURANCA' AND c.code='maintenance.shared.observe.safety'))
       ON CONFLICT(tenant_id,role_id,capability_id) DO UPDATE SET effect='ALLOW'`,[environment.defaultTenantId]);
@@ -1900,7 +1974,7 @@ async function main(): Promise<void> {
     await seedOperationalScenarios(client, environment.defaultTenantId);
     await client.query('COMMIT');
     process.stdout.write(
-      'Massa de homologação aplicada: 9 perfis, 12 ativos, 3 linhas de Envase, 3 linhas de Embalagem, motores simulados, 1 checklist, 2 planos e os cenários limpos OS-HML-RELEASE-002 e OS-HML-REVIEW-002 aguardando liberação PCM.\n',
+      'Massa de homologação aplicada: 8 contas em 6 perfis atuais, 12 ativos, 3 linhas de Envase, 3 linhas de Embalagem, motores simulados, 1 checklist, 2 planos e os cenários limpos OS-HML-RELEASE-002 e OS-HML-REVIEW-002 aguardando liberação PCM.\n',
     );
   } catch (error) {
     await client.query('ROLLBACK');

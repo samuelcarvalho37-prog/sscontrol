@@ -185,6 +185,52 @@ test(
     assert.equal(rollback.json().data.ativa.configuracao['parada.tolerancia_retorno_min'], 15);
     assert.equal(rollback.json().data.rollback_from_version_id, firstVersionId);
 
+    const immediatePolicy = await app.inject({
+      method: 'PATCH',
+      url: '/v1/admin/configuration/workflow-policy',
+      headers: bearer(token),
+      payload: {
+        politica_validacao: 'QUALIDADE_E_SEGURANCA',
+        exige_segregacao: true,
+        assinaturas_exigidas: 2,
+      },
+    });
+    assert.equal(immediatePolicy.statusCode, 200, immediatePolicy.body);
+    assert.equal(immediatePolicy.json().data.updated, true);
+    assert.equal(immediatePolicy.json().data.immediate, true);
+
+    const afterPolicyDraftConfiguration = {
+      ...firstConfiguration,
+      'parada.tolerancia_retorno_min': 18,
+    };
+    const olderDraft = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/configuration/drafts',
+      headers: bearer(token),
+      payload: {
+        configuracao: afterPolicyDraftConfiguration,
+        base_versao_id: immediatePolicy.json().data.versionId,
+      },
+    });
+    assert.equal(olderDraft.statusCode, 200, olderDraft.body);
+    const olderDraftPublished = await app.inject({
+      method: 'POST',
+      url: '/v1/admin/configuration/publish',
+      headers: bearer(token),
+      payload: { rascunho_id: olderDraft.json().data.rascunho.id },
+    });
+    assert.equal(olderDraftPublished.statusCode, 200, olderDraftPublished.body);
+    assert.equal(
+      olderDraftPublished.json().data.ativa.configuracao['parada.tolerancia_retorno_min'],
+      18,
+    );
+    assert.equal(
+      olderDraftPublished.json().data.ativa.configuracao['workflow.tecnico.politica_validacao_padrao'],
+      'QUALIDADE_E_SEGURANCA',
+    );
+    assert.equal(olderDraftPublished.json().data.ativa.configuracao['workflow.tecnico.exige_segregacao_padrao'], true);
+    assert.equal(olderDraftPublished.json().data.ativa.configuracao['workflow.tecnico.assinaturas_padrao'], 2);
+
     const catalog = await app.inject({
       method: 'GET',
       url: '/v1/platform/motor/catalog',

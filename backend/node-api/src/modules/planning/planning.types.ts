@@ -133,12 +133,13 @@ export interface ChecklistListQuery {
 }
 
 export interface MaintenancePlanInput {
+  readonly originWorkOrderId: string;
   readonly code: string;
   readonly name: string;
   readonly assetId: string;
   readonly componentId: string | null;
   readonly planType: PlanInputType;
-  readonly checklistTemplateVersionId: string;
+  readonly checklistTemplateVersionId: string | null;
   readonly criticality: Criticality;
   readonly triggerType: TriggerType;
   readonly triggerValue: number | null;
@@ -157,7 +158,7 @@ export interface MaintenancePlanPatch {
   readonly code?: string;
   readonly name?: string;
   readonly lifecycleStatus?: LifecycleStatus;
-  readonly checklistTemplateVersionId?: string;
+  readonly checklistTemplateVersionId?: string | null;
   readonly criticality?: Criticality;
   readonly triggerType?: TriggerType;
   readonly triggerValue?: number | null;

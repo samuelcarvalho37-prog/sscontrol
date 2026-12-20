@@ -17,6 +17,9 @@ interface Params {
   readonly objectId?: string;
 }
 
+interface AssetDocumentParams { readonly documentId: string; }
+interface AssetDocumentQuery { readonly ativo_id?: string; }
+
 interface ListQuery {
   readonly busca?: string;
   readonly status?: DocumentStatus;
@@ -114,6 +117,19 @@ function contentDisposition(fileName: string): string {
 
 export class GovernanceController {
   constructor(private readonly service: GovernanceService) {}
+
+  listAssetDocuments = async (request: FastifyRequest<{ Querystring: AssetDocumentQuery }>) =>
+    successEnvelope(request, 'maintenance.asset-documents.list',
+      await this.service.listAssetDocuments(user(request), request.query.ativo_id ?? null));
+
+  openAssetDocumentFile = async (request: FastifyRequest<{ Params: AssetDocumentParams; Querystring: AssetDocumentQuery }>, reply: FastifyReply) => {
+    const file = await this.service.openAssetDocumentFile(user(request), request.params.documentId, request.query.ativo_id ?? '');
+    reply.header('Cache-Control', 'private, no-store, max-age=0')
+      .header('Content-Disposition', contentDisposition(file.originalName))
+      .header('Content-Length', String(file.byteSize)).header('Content-Type', file.mediaType)
+      .header('ETag', `"sha256-${file.checksumSha256}"`).header('X-Content-Type-Options', 'nosniff');
+    return reply.send(file.stream);
+  };
 
   listDocuments = async (request: FastifyRequest<{ Querystring: ListQuery }>) =>
     successEnvelope(

@@ -9,7 +9,10 @@ import { Pool, type PoolClient } from 'pg';
 
 import { type Environment } from '../src/config/environment.js';
 import { AppError } from '../src/core/errors/app-error.js';
-import { migrateDatabase } from '../src/infrastructure/database/migrator.js';
+import {
+  isApprovedLegacyMigrationChecksum,
+  migrateDatabase,
+} from '../src/infrastructure/database/migrator.js';
 import { createTestEnvironment } from './helpers/environment.js';
 
 const legacy0033Checksum = '288f7a0d1b56d45836891017c942b2755399e4f7e3a92a9d2a6790de7bd61753';
@@ -18,6 +21,33 @@ const tenantA = '10000000-0000-4000-8000-000000000034';
 const tenantB = '20000000-0000-4000-8000-000000000034';
 const reportA = '30000000-0000-4000-8000-000000000034';
 const reportB = '40000000-0000-4000-8000-000000000034';
+
+test('reconhece apenas o checksum histórico registrado da migração 0071', () => {
+  assert.equal(
+    isApprovedLegacyMigrationChecksum(
+      '0071_os_independente_de_plano.sql',
+      '97dba7f059a9279667d3e30103829db089ad665320bb8ae633876fb1c8de4936',
+      '56feb8f7b928cf8d4185c42c52cfd09f9095481218bca11bf9cca5f653f67756',
+    ),
+    true,
+  );
+  assert.equal(
+    isApprovedLegacyMigrationChecksum(
+      '0071_os_independente_de_plano.sql',
+      '0000000000000000000000000000000000000000000000000000000000000000',
+      '56feb8f7b928cf8d4185c42c52cfd09f9095481218bca11bf9cca5f653f67756',
+    ),
+    false,
+  );
+  assert.equal(
+    isApprovedLegacyMigrationChecksum(
+      '0071_os_independente_de_plano.sql',
+      '97dba7f059a9279667d3e30103829db089ad665320bb8ae633876fb1c8de4936',
+      '0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+    false,
+  );
+});
 
 const historicalCrlfChecksums = [
   [
@@ -77,6 +107,10 @@ const historicalCrlfChecksums = [
     'df5ea64b7f611e9dc532879fbf3bd2a21339c137fa2991b06c7d0ccfdcc5c7a3',
   ],
 ] as const;
+const canonicalLineEndingMigrations = new Set([
+  ...historicalCrlfChecksums.map(([version]) => version),
+  '0033_technical_validation_reports.sql',
+]);
 
 interface LedgerEntry {
   readonly version: string;
@@ -133,8 +167,11 @@ async function officialChecksum(version: string): Promise<string> {
     dirname(fileURLToPath(import.meta.url)),
     '../../../database/postgres/migrations',
   );
-  const sql = await readFile(resolve(directory, version), 'utf8');
-  return createHash('sha256').update(sql, 'utf8').digest('hex');
+  const sql = (await readFile(resolve(directory, version), 'utf8')).replace(/\r\n?/gu, '\n');
+  const checksumInput = canonicalLineEndingMigrations.has(version)
+    ? sql
+    : await readFile(resolve(directory, version), 'utf8');
+  return createHash('sha256').update(checksumInput, 'utf8').digest('hex');
 }
 
 function expression(value: string): string {

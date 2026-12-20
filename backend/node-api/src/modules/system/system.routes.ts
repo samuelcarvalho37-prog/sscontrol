@@ -21,6 +21,15 @@ const emptyRequestSchema = {
 export const systemRoutes: FastifyPluginAsyncTypebox = (app) => {
   const controller = new SystemController(new SystemService(app.environment, app.database));
 
+  app.get('/health', {
+    schema: {
+      ...emptyRequestSchema,
+      tags: ['System'],
+      summary: 'Identifica o serviço, ambiente, tenant e versão ativos.',
+    },
+    handler: controller.health,
+  });
+
   app.get('/health/live', {
     schema: {
       ...emptyRequestSchema,

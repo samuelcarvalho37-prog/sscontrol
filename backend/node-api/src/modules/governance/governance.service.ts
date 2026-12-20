@@ -158,6 +158,34 @@ export class GovernanceService {
     private readonly objectStorage: ObjectStorage,
   ) {}
 
+  async listAssetDocuments(user: AuthenticatedUser, assetId: string | null) {
+    return this.database.withTransaction(
+      { tenantId: user.tenantId, userId: user.id, readOnly: true },
+      async (client) => ({ documentos: await this.repository.listAssetDocuments(client, user.id, assetId) }),
+    );
+  }
+
+  async openAssetDocumentFile(user: AuthenticatedUser, documentId: string, assetId: string) {
+    const object = await this.database.withTransaction(
+      { tenantId: user.tenantId, userId: user.id, readOnly: true },
+      async (client) => {
+        const found = await this.repository.findAssetDocumentFile(client, user.id, documentId, assetId);
+        if (!found) throw error('ASSET_DOCUMENT_NOT_FOUND_IN_SCOPE', 'Documento vigente não encontrado para este equipamento no escopo autorizado.', 404);
+        return found;
+      },
+    );
+    try {
+      return {
+        stream: this.objectStorage.open({ provider: text(object, 'provider'), bucket: text(object, 'bucket'), objectKey: text(object, 'object_key') }),
+        originalName: text(object, 'original_name'), mediaType: text(object, 'media_type'),
+        byteSize: integer(object, 'byte_size'), checksumSha256: text(object, 'checksum_sha256'),
+      };
+    } catch (cause) {
+      throw error('DOCUMENT_FILE_UNAVAILABLE', 'O arquivo não está disponível no armazenamento privado.', 503,
+        cause instanceof Error ? { reason: cause.message } : undefined);
+    }
+  }
+
   async listDocuments(user: AuthenticatedUser, filters: DocumentFilters, audit: GovernanceAuditMetadata) {
     await archiveSignedRecords(this.database,this.objectStorage,user,audit);
     const rows = await this.database.withTransaction(

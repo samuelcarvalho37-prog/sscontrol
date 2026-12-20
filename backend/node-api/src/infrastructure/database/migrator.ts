@@ -38,6 +38,10 @@ interface ApprovedLegacyMigrationChecksums {
 const approvedLegacyChecksums: Readonly<
   Record<string, ApprovedLegacyMigrationChecksums | undefined>
 > = {
+  '0071_os_independente_de_plano.sql': {
+    canonicalChecksum: '56feb8f7b928cf8d4185c42c52cfd09f9095481218bca11bf9cca5f653f67756',
+    historicalChecksums: ['97dba7f059a9279667d3e30103829db089ad665320bb8ae633876fb1c8de4936'],
+  },
   '0019_pcm_action_assignment.sql': {
     canonicalChecksum: '4002c361acb2c3395c63b214fd1cbd5418cf80be6d900ebea4ac59bc13933968',
     historicalChecksums: ['acd2f0794f2c3bc7618543646ba81ff53d85fa74b00d00c3d73171ffcf2b5249'],
@@ -99,6 +103,7 @@ const approvedLegacyChecksums: Readonly<
     historicalChecksums: [
       'fbbcce6dfa199285797bba00a1539808020de152360bc4599ab2d53e1a7b3cd8',
       '288f7a0d1b56d45836891017c942b2755399e4f7e3a92a9d2a6790de7bd61753',
+      '4a97607d4dbf8896b957eca5da69e1d88c9cc606e493b9dc77859569142057b8',
     ],
   },
 };
@@ -156,7 +161,10 @@ async function loadMigrationFiles(directory: string): Promise<readonly Migration
   return Promise.all(
     entries.map(async (entry) => {
       const path = resolve(directory, entry.name);
-      const sql = await readFile(path, 'utf8');
+      const rawSql = await readFile(path, 'utf8');
+      const sql = approvedLegacyChecksums[entry.name]
+        ? rawSql.replace(/\r\n?/gu, '\n')
+        : rawSql;
       return {
         version: entry.name,
         path,

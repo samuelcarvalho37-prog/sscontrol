@@ -63,6 +63,10 @@ export function registerErrorHandler(app: FastifyInstance): void {
         {
           code: normalizedError.code,
           traceId: request.id,
+          ...(normalizedError.code.startsWith('WORK_ORDER_RELEASE_CONTRACT') ||
+          normalizedError.code === 'WORK_ORDER_RELEASE_ACTION_EXISTS'
+            ? { details: normalizedError.details }
+            : {}),
         },
         'Requisição rejeitada pela API.',
       );

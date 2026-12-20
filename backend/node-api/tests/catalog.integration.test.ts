@@ -79,6 +79,13 @@ async function seedAuthorizedSession(pool: Pool): Promise<{
     );
     await client.query(
       `
+        INSERT INTO iam.user_scope_assignments (tenant_id, user_id, scope_type, assigned_by)
+        VALUES ($1, $2, 'TENANT', $2)
+      `,
+      [tenantId, userId],
+    );
+    await client.query(
+      `
         INSERT INTO iam.role_capabilities (
           tenant_id, role_id, capability_id, effect
         )
@@ -99,6 +106,7 @@ async function seedAuthorizedSession(pool: Pool): Promise<{
           'cmms.materials.read',
           'cmms.materials.manage',
           'cmms.readings.create',
+          'maintenance.alerts.read',
         ],
       ],
     );
@@ -507,6 +515,8 @@ test(
       },
     });
     assert.equal(forbidden.statusCode, 403, forbidden.body);
-    assert.equal(forbidden.json().error.code, 'AUTH_CAPABILITY_REQUIRED');
+    assert.equal(forbidden.json().error.code, 'CAPABILITY_REQUIRED');
+    assert.match(forbidden.json().error.message, /capacidade/u);
+    assert.ok(forbidden.json().error.details.capability);
   },
 );

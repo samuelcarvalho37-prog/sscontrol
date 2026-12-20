@@ -112,10 +112,10 @@ test(
       );
       assert.equal(area.status, 'VALIDADO');
       await assert.rejects(
-        service.confirm({ ...user, id: randomUUID() }, area.id, area.validacao_hash!, audit, true),
+        service.confirm({ ...user, id: randomUUID() }, area.id, area.validacao_hash, audit, true),
         { code: 'IMPORT_BATCH_FORBIDDEN' },
       );
-      const confirmed = await service.confirm(user, area.id, area.validacao_hash!, audit, true);
+      const confirmed = await service.confirm(user, area.id, area.validacao_hash, audit, true);
       assert.equal(confirmed.status, 'CONCLUIDO');
       const role = await service.validatePcm(
         user,
@@ -130,7 +130,7 @@ test(
       );
       assert.equal(role.status, 'VALIDADO');
       assert.equal(
-        (await service.confirm(user, role.id, role.validacao_hash!, audit, true)).status,
+        (await service.confirm(user, role.id, role.validacao_hash, audit, true)).status,
         'CONCLUIDO',
       );
       const roles = await client.query(

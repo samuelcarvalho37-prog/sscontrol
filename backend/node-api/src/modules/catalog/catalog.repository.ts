@@ -45,6 +45,17 @@ interface ParameterContextRow extends QueryResultRow {
   critical_max: string | null;
 }
 
+export interface ResolvedCatalogCodeRow extends CatalogRow {
+  tipo_registro: 'ASSET' | 'COMPONENT';
+  ativo_id: string;
+  componente_id: string | null;
+  tag: string;
+  qr_payload: string | null;
+  nome: string;
+  status_operacional: string;
+  status_ciclo_vida: string;
+}
+
 interface ReadingRow extends CatalogRow {
   classificacao:
     | 'NORMAL'
@@ -294,7 +305,7 @@ export class CatalogRepository {
     return Number(result.rows[0]?.count ?? 0);
   }
 
-  async listAssets(client: PoolClient, query: AssetListQuery): Promise<readonly AssetCursorRow[]> {
+  async listAssets(client: PoolClient, query: AssetListQuery, scopeUserId: string): Promise<readonly AssetCursorRow[]> {
     const searchPattern = query.search ? `%${query.search}%` : null;
     const result = await client.query<AssetCursorRow>(
       `
@@ -346,6 +357,7 @@ export class CatalogRepository {
             $7::timestamptz IS NULL
             OR (asset.created_at, asset.id) < ($7, $8::uuid)
           )
+          AND maintenance.shared_asset_visible(asset.id,$10::uuid)
         ORDER BY asset.created_at DESC, asset.id DESC
         LIMIT $9
       `,
@@ -359,12 +371,13 @@ export class CatalogRepository {
         query.cursorCreatedAt,
         query.cursorId,
         query.limit + 1,
+        scopeUserId,
       ],
     );
     return result.rows;
   }
 
-  async findAsset(client: PoolClient, id: string, lock = false): Promise<CatalogRow | null> {
+  async findAsset(client: PoolClient, id: string, lock = false, scopeUserId?: string): Promise<CatalogRow | null> {
     const result = await client.query<CatalogRow>(
       `
         SELECT
@@ -389,9 +402,10 @@ export class CatalogRepository {
           asset.updated_at
         FROM cmms.assets asset
         WHERE asset.id = $1 AND asset.deleted_at IS NULL
+          AND ($2::uuid IS NULL OR maintenance.shared_asset_visible(asset.id,$2::uuid))
         ${lock ? 'FOR UPDATE' : ''}
       `,
-      [id],
+      [id, scopeUserId ?? null],
     );
     return result.rows[0] ?? null;
   }
@@ -709,7 +723,8 @@ export class CatalogRepository {
           current_stock <= minimum_stock AS abaixo_minimo,
           status, created_at, updated_at
         FROM cmms.materials
-        WHERE deleted_at IS NULL
+        WHERE tenant_id=current_setting('app.tenant_id')::uuid
+          AND deleted_at IS NULL
           AND (
             $1::text = ''
             OR sku ILIKE '%' || $1 || '%'
@@ -751,7 +766,8 @@ export class CatalogRepository {
           current_stock <= minimum_stock AS abaixo_minimo,
           status, created_at, updated_at
         FROM cmms.materials
-        WHERE id = $1 AND deleted_at IS NULL
+        WHERE tenant_id=current_setting('app.tenant_id')::uuid
+          AND id = $1 AND deleted_at IS NULL
         ${lock ? 'FOR UPDATE' : ''}
       `,
       [id],
@@ -803,9 +819,20 @@ export class CatalogRepository {
           current_stock = $7,
           minimum_stock = $8,
           status = $9
-        WHERE id = $1 AND deleted_at IS NULL
+        WHERE tenant_id=current_setting('app.tenant_id')::uuid
+          AND id = $1 AND deleted_at IS NULL
       `,
-      [id, input.sku, input.name, input.friendlyName, input.unit, input.unitCost, input.currentStock, input.minimumStock, input.status],
+      [
+        id,
+        input.sku,
+        input.name,
+        input.friendlyName,
+        input.unit,
+        input.unitCost,
+        input.currentStock,
+        input.minimumStock,
+        input.status,
+      ],
     );
     const updated = await this.findMaterial(client, id);
     if (!updated) throw new Error('O material alterado não foi encontrado.');
@@ -1143,8 +1170,8 @@ export class CatalogRepository {
     return result.rows;
   }
 
-  async resolveCode(client: PoolClient, code: string): Promise<CatalogRow | null> {
-    const result = await client.query<CatalogRow>(
+  async resolveCode(client: PoolClient, code: string): Promise<ResolvedCatalogCodeRow | null> {
+    const result = await client.query<ResolvedCatalogCodeRow>(
       `
         SELECT *
         FROM (
@@ -1217,7 +1244,9 @@ export class CatalogRepository {
           latest.text_value AS ultimo_valor_texto,
           latest.boolean_value AS ultimo_valor_booleano,
           latest.classification AS ultima_classificacao,
-          latest.recorded_at AS ultima_leitura_em
+          latest.recorded_at AS ultima_leitura_em,
+          prior.numeric_value AS leitura_anterior_numerica,
+          prior.recorded_at AS leitura_anterior_em
         FROM cmms.parameter_definitions definition
         LEFT JOIN cmms.components component ON component.id = definition.component_id
         LEFT JOIN cmms.parameter_policies policy
@@ -1235,6 +1264,13 @@ export class CatalogRepository {
           ORDER BY reading.recorded_at DESC, reading.id DESC
           LIMIT 1
         ) latest ON true
+        LEFT JOIN LATERAL (
+          SELECT reading.numeric_value,reading.recorded_at
+          FROM cmms.parameter_readings reading
+          WHERE reading.parameter_definition_id=definition.id
+          ORDER BY reading.recorded_at DESC,reading.id DESC
+          OFFSET 1 LIMIT 1
+        ) prior ON true
         WHERE definition.asset_id = $1
           AND definition.deleted_at IS NULL
         ORDER BY definition.name, definition.id
@@ -1290,7 +1326,7 @@ export class CatalogRepository {
     return result.rows[0] ?? null;
   }
 
-  async getAssetHistory(client: PoolClient, assetId: string): Promise<readonly CatalogRow[]> {
+  async getAssetHistory(client: PoolClient, assetId: string, scopeUserId: string): Promise<readonly CatalogRow[]> {
     const result = await client.query<CatalogRow>(
       `
         SELECT
@@ -1304,12 +1340,13 @@ export class CatalogRepository {
           history.payload AS dados,
           history.occurred_at AS ocorrido_em
         FROM maintenance.history_events history
+        JOIN cmms.assets asset ON asset.tenant_id=history.tenant_id AND asset.id=history.asset_id
         LEFT JOIN iam.users user_account ON user_account.id = history.user_id
-        WHERE history.asset_id = $1
+        WHERE history.asset_id = $1 AND maintenance.shared_asset_visible(asset.id,$2::uuid)
         ORDER BY history.occurred_at DESC, history.id DESC
         LIMIT 100
       `,
-      [assetId],
+      [assetId, scopeUserId],
     );
     return result.rows;
   }
@@ -1426,15 +1463,17 @@ export class CatalogRepository {
       `,
       [assetId, componentId],
     );
-    return result.rows[0] ?? {
-      id: 'qr-maintenance-summary',
-      os_abertas: 0,
-      os_em_execucao: 0,
-      os_atrasadas: 0,
-      proxima_preventiva_em: null,
-      ultimo_servico_em: null,
-      corretivas_90_dias: 0,
-    };
+    return (
+      result.rows[0] ?? {
+        id: 'qr-maintenance-summary',
+        os_abertas: 0,
+        os_em_execucao: 0,
+        os_atrasadas: 0,
+        proxima_preventiva_em: null,
+        ultimo_servico_em: null,
+        corretivas_90_dias: 0,
+      }
+    );
   }
 
   async getQrOpenStop(client: PoolClient, assetId: string): Promise<CatalogRow | null> {
@@ -1519,6 +1558,7 @@ export class CatalogRepository {
     componentId: string | null,
     before: Date | null,
     limit: number,
+    scopeUserId: string,
   ): Promise<readonly CatalogRow[]> {
     const result = await client.query<CatalogRow>(
       `
@@ -1532,13 +1572,15 @@ export class CatalogRepository {
           history.role_snapshot AS perfil,
           history.occurred_at AS criado_em
         FROM maintenance.history_events history
+        JOIN cmms.assets asset ON asset.tenant_id=history.tenant_id AND asset.id=history.asset_id
         WHERE history.asset_id = $1
+          AND maintenance.shared_asset_visible(asset.id,$5::uuid)
           AND ($2::uuid IS NULL OR history.component_id = $2)
           AND ($3::timestamptz IS NULL OR history.occurred_at < $3)
         ORDER BY history.occurred_at DESC, history.id DESC
         LIMIT $4
       `,
-      [assetId, componentId, before, limit + 1],
+      [assetId, componentId, before, limit + 1, scopeUserId],
     );
     return result.rows;
   }
@@ -1606,7 +1648,7 @@ export class CatalogRepository {
         entityType,
         entityId,
         beforeData ? JSON.stringify(beforeData) : null,
-        JSON.stringify(afterData),
+        JSON.stringify(metadata.reason ? { ...afterData, motivo: metadata.reason } : afterData),
         metadata.traceId,
         metadata.userAgent,
         metadata.ipAddress,

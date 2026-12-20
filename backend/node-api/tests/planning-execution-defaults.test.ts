@@ -5,7 +5,7 @@ import { PlanningRepository } from '../src/modules/planning/planning.repository.
 import type { ChecklistInput } from '../src/modules/planning/planning.types.js';
 
 function recordingClient() {
-  const calls: Array<{ sql: string; values: unknown[] }> = [];
+  const calls: { sql: string; values: unknown[] }[] = [];
   const client = {
     query: async (sql: string, values: unknown[] = []) => {
       calls.push({ sql, values });

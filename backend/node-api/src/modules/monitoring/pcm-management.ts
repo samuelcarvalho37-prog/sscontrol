@@ -1,10 +1,58 @@
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryResultRow } from 'pg';
 import type { AnalyticsQuery } from './monitoring.types.js';
+
+type ReportNumber = number | string;
+
+export interface PcmManagementGoal {
+  readonly periodo: 'MES' | 'ANO';
+  readonly previstas: number;
+  readonly vencimento_ate_hoje: number;
+  readonly no_prazo: number;
+  readonly com_atraso: number;
+  readonly vencidas_abertas: number;
+  readonly futuras: number;
+  readonly cumprimento_percentual: number | null;
+}
+
+export interface PcmManagementReport {
+  readonly mes_atual: string;
+  readonly metas: readonly PcmManagementGoal[];
+  readonly custos_linhas: readonly Readonly<Record<string, unknown>>[];
+  readonly custos_equipamentos: readonly Readonly<Record<string, unknown>>[];
+  readonly orcamentos_externos: readonly { readonly mes: string; readonly valor: ReportNumber }[];
+  readonly lancamentos: readonly {
+    readonly provider: string | null;
+    readonly category: string;
+    readonly amount: ReportNumber | null;
+  }[];
+  readonly externos_mensais: readonly {
+    readonly mes: string;
+    readonly mao_obra: ReportNumber;
+    readonly pecas: ReportNumber;
+    readonly outros: ReportNumber;
+    readonly nao_classificado: ReportNumber;
+    readonly pendencias: number;
+  }[];
+  readonly corretivas_recorrentes: readonly Readonly<Record<string, unknown>>[];
+  readonly corretivas_linhas: readonly Readonly<Record<string, unknown>>[];
+  readonly esperas: readonly Readonly<Record<string, unknown>>[];
+  readonly pendencias: readonly Readonly<Record<string, unknown>>[];
+  readonly assinaturas_pendentes: readonly Readonly<Record<string, unknown>>[];
+  readonly paradas: readonly Readonly<Record<string, unknown>>[];
+  readonly planejamento: Readonly<Record<string, unknown>> | null;
+}
+
+interface PcmManagementRow extends QueryResultRow {
+  readonly gestao: PcmManagementReport;
+}
 
 /** Event-based costs: service date, material issue and individual work interval end.
  * Missing prices remain visible; no salary or invoice split is inferred. */
-export async function loadPcmManagement(client: PoolClient, query: AnalyticsQuery) {
-  const result = await client.query(
+export async function loadPcmManagement(
+  client: PoolClient,
+  query: AnalyticsQuery,
+): Promise<PcmManagementReport> {
+  const result = await client.query<PcmManagementRow>(
     `WITH bounds AS (
  SELECT $1::timestamptz start_at,LEAST($2::timestamptz,now()) end_at,
  date_trunc('year',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo' year_start,
@@ -14,7 +62,9 @@ export async function loadPcmManagement(client: PoolClient, query: AnalyticsQuer
  FROM maintenance.work_orders w JOIN cmms.assets a ON a.id=w.asset_id AND a.tenant_id=w.tenant_id
  JOIN cmms.lines l ON l.id=a.line_id AND l.tenant_id=a.tenant_id
  JOIN cmms.sectors s ON s.id=l.sector_id AND s.tenant_id=l.tenant_id
- WHERE ($3::uuid IS NULL OR a.id=$3)
+ WHERE a.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+   AND ($3::uuid IS NULL OR a.id=$3)
+   AND maintenance.shared_asset_visible(a.id,nullif(current_setting('app.user_id',true),'')::uuid)
  ), events AS (
  SELECT e.work_order_id,u.created_at event_at,u.total_cost amount,'MATERIAL' category,NULL::text provider
  FROM maintenance.material_usage u JOIN maintenance.executions e ON e.id=u.execution_id AND e.tenant_id=u.tenant_id
@@ -85,7 +135,9 @@ export async function loadPcmManagement(client: PoolClient, query: AnalyticsQuer
  sum(EXTRACT(EPOCH FROM(LEAST(COALESCE(stop.completed_at,b.end_at),b.end_at)-GREATEST(stop.started_at,b.start_at)))) segundos
  FROM maintenance.equipment_stops stop JOIN cmms.assets a ON a.id=stop.asset_id AND a.tenant_id=stop.tenant_id
  JOIN cmms.lines l ON l.id=a.line_id AND l.tenant_id=a.tenant_id CROSS JOIN bounds b
- WHERE stop.status<>'CANCELLED' AND stop.started_at<b.end_at AND COALESCE(stop.completed_at,b.end_at)>b.start_at AND($3::uuid IS NULL OR a.id=$3)
+ WHERE a.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+ AND stop.status<>'CANCELLED' AND stop.started_at<b.end_at AND COALESCE(stop.completed_at,b.end_at)>b.start_at AND($3::uuid IS NULL OR a.id=$3)
+ AND maintenance.shared_asset_visible(a.id,nullif(current_setting('app.user_id',true),'')::uuid)
  GROUP BY l.id,l.name,a.tag,a.name)p),'[]'::jsonb),
  'planejamento', (SELECT jsonb_build_object('horas_planejadas',COALESCE(sum(e.duration_seconds) FILTER(WHERE o.work_type='PREVENTIVE'),0)/3600.0,
  'horas_totais',COALESCE(sum(e.duration_seconds),0)/3600.0,'sem_prazo',count(*) FILTER(WHERE o.scheduled_for IS NULL))
@@ -93,5 +145,7 @@ export async function loadPcmManagement(client: PoolClient, query: AnalyticsQuer
  ) gestao`,
     [query.startAt, query.endAt, query.assetId],
   );
-  return result.rows[0]?.gestao;
+  const management = result.rows[0]?.gestao;
+  if (!management) throw new Error('A consulta de gestão PCM não retornou dados.');
+  return management;
 }

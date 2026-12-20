@@ -209,7 +209,7 @@ export function createCatalogRoutes(controller: CatalogController): FastifyPlugi
       schema: {
         ...securedResponse,
         querystring: listComponentsQuerySchema,
-        summary: 'Pesquisa componentes no catÃ¡logo tÃ©cnico do tenant.',
+        summary: 'Pesquisa componentes no catálogo técnico do tenant.',
       },
       handler: controller.listAllComponents,
     });

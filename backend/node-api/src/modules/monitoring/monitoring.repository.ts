@@ -14,60 +14,6 @@ import type {
   TransitionStopInput,
 } from './monitoring.types.js';
 
-const notificationActionabilityFilter = `
-  AND NOT (
-    inbox.entity_type IN (
-      'OPERATIONAL_OCCURRENCE',
-      'OCORRENCIAS_OPERACIONAIS',
-      'PARADAS_EQUIPAMENTO'
-    )
-    AND EXISTS (
-      SELECT 1
-      FROM iam.user_roles user_role
-      JOIN iam.roles profile_role
-        ON profile_role.tenant_id=user_role.tenant_id AND profile_role.id=user_role.role_id
-      WHERE user_role.tenant_id=inbox.tenant_id AND user_role.user_id=$1
-        AND profile_role.code IN ('QUALIDADE','SEGURANCA')
-        AND profile_role.status='ACTIVE' AND profile_role.deleted_at IS NULL
-    )
-  )
-  AND (
-    inbox.notification_type <> 'POST_INTERVENTION_VALIDATION_REQUESTED'
-    OR EXISTS (
-      SELECT 1
-      FROM workflow.technical_demands demand
-      JOIN workflow.demand_validator_requirements requirement
-        ON requirement.tenant_id=demand.tenant_id
-       AND requirement.technical_demand_id=demand.id
-       AND requirement.status IN ('PENDING','PARTIALLY_FULFILLED')
-      JOIN iam.user_technical_assignments assignment
-        ON assignment.tenant_id=demand.tenant_id AND assignment.user_id=$1
-       AND (assignment.technical_area_id=requirement.technical_area_id
-         OR (requirement.technical_area_id IS NULL AND demand.signature_policy='QUALIDADE_OU_SEGURANCA'))
-       AND assignment.status='ACTIVE' AND assignment.valid_from<=clock_timestamp()
-       AND (assignment.valid_until IS NULL OR assignment.valid_until>clock_timestamp())
-      JOIN iam.technical_areas area
-        ON area.tenant_id=assignment.tenant_id AND area.id=assignment.technical_area_id
-      LEFT JOIN iam.technical_roles technical_role
-        ON technical_role.tenant_id=assignment.tenant_id AND technical_role.id=assignment.technical_role_id
-      WHERE demand.tenant_id=inbox.tenant_id AND demand.id=inbox.entity_id
-        AND inbox.entity_type='DEMANDAS_TECNICAS'
-        AND demand.demand_type='POST_INTERVENTION_RELEASE'
-        AND demand.status IN ('OPEN','AWAITING_SIGNATURE')
-        AND area.status='ACTIVE'
-        AND COALESCE(assignment.can_sign_override,technical_role.can_sign,area.default_signature_required,false)
-        AND (
-          (demand.signature_policy='QUALIDADE' AND area.code='QUALITY' AND requirement.requirement_code='QUALITY')
-          OR (demand.signature_policy='SEGURANCA' AND area.code='SAFETY' AND requirement.requirement_code='SAFETY')
-          OR (demand.signature_policy='QUALIDADE_E_SEGURANCA'
-            AND ((area.code='QUALITY' AND requirement.requirement_code='QUALITY')
-              OR (area.code='SAFETY' AND requirement.requirement_code='SAFETY')))
-          OR (demand.signature_policy='QUALIDADE_OU_SEGURANCA'
-            AND area.code IN ('QUALITY','SAFETY') AND requirement.requirement_code='QUALITY_OR_SAFETY')
-        )
-    )
-  )`;
-
 export type MonitoringRow = Record<string, unknown>;
 
 interface OpenStopRow extends MonitoringRow {
@@ -208,7 +154,20 @@ export class MonitoringRepository {
          AND ($3::text IS NULL OR occurrence.treatment_status = $3)
          AND ($4::text IS NULL OR occurrence.severity = $4)
          AND ($5::uuid IS NULL OR occurrence.asset_id = $5)
-         AND (occurrence.request_kind IS NULL OR maintenance.shared_asset_visible(occurrence.asset_id,nullif(current_setting('app.user_id',true),'')::uuid))
+         AND (occurrence.request_kind IS NULL
+           OR maintenance.shared_asset_visible(occurrence.asset_id,nullif(current_setting('app.user_id',true),'')::uuid)
+           OR EXISTS (
+             SELECT 1 FROM iam.user_roles user_role
+             JOIN iam.roles role ON role.tenant_id=user_role.tenant_id AND role.id=user_role.role_id
+             WHERE user_role.tenant_id=occurrence.tenant_id
+               AND user_role.user_id=nullif(current_setting('app.user_id',true),'')::uuid
+               AND role.status='ACTIVE' AND role.deleted_at IS NULL
+               AND user_role.valid_from<=clock_timestamp()
+               AND (user_role.valid_until IS NULL OR user_role.valid_until>clock_timestamp())
+               AND (role.code='PCM'
+                 OR (role.code='QUALIDADE' AND occurrence.requested_quality)
+                 OR (role.code='SEGURANCA' AND occurrence.requested_safety))
+           ))
        ORDER BY CASE occurrence.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END,
                 occurrence.created_at DESC, occurrence.id DESC
        LIMIT $6`,
@@ -319,7 +278,20 @@ export class MonitoringRepository {
        LEFT JOIN maintenance.equipment_stops stop ON stop.id=occurrence.equipment_stop_id
        LEFT JOIN workflow.technical_analyses analysis ON analysis.id=occurrence.technical_analysis_id
        LEFT JOIN maintenance.work_orders work_order ON work_order.id=occurrence.work_order_id
-       WHERE occurrence.id=$1 AND (occurrence.request_kind IS NULL OR maintenance.shared_asset_visible(occurrence.asset_id,nullif(current_setting('app.user_id',true),'')::uuid))`,
+       WHERE occurrence.id=$1 AND (occurrence.request_kind IS NULL
+         OR maintenance.shared_asset_visible(occurrence.asset_id,nullif(current_setting('app.user_id',true),'')::uuid)
+         OR EXISTS (
+           SELECT 1 FROM iam.user_roles user_role
+           JOIN iam.roles role ON role.tenant_id=user_role.tenant_id AND role.id=user_role.role_id
+           WHERE user_role.tenant_id=occurrence.tenant_id
+             AND user_role.user_id=nullif(current_setting('app.user_id',true),'')::uuid
+             AND role.status='ACTIVE' AND role.deleted_at IS NULL
+             AND user_role.valid_from<=clock_timestamp()
+             AND (user_role.valid_until IS NULL OR user_role.valid_until>clock_timestamp())
+             AND (role.code='PCM'
+               OR (role.code='QUALIDADE' AND occurrence.requested_quality)
+               OR (role.code='SEGURANCA' AND occurrence.requested_safety))
+         ))`,
       [occurrenceId],
     );
     return first(result.rows);
@@ -660,7 +632,8 @@ export class MonitoringRepository {
          AND (role.role_type=ANY($3::text[]) OR role.code=ANY($5::text[]))
          AND user_account.status='ACTIVE' AND user_account.deleted_at IS NULL
          AND ($4::uuid IS NULL OR user_account.id<>$4)
-         AND ($6::uuid IS NULL OR maintenance.shared_asset_visible($6,user_account.id))
+         AND ($6::uuid IS NULL OR maintenance.shared_asset_visible($6,user_account.id)
+           OR role.code=ANY($5::text[]))
        ON CONFLICT (tenant_id,notification_id,user_id) DO UPDATE
        SET delivery_status='DELIVERED',delivered_at=COALESCE(workflow.notification_recipients.delivered_at,clock_timestamp()),
            last_notified_at=clock_timestamp(),delivery_attempts=workflow.notification_recipients.delivery_attempts+1`,
@@ -712,7 +685,6 @@ export class MonitoringRepository {
          AND (NOT $3::boolean OR inbox.unread)
          AND ($4::text IS NULL OR inbox.priority=$4)
          AND ($5::text IS NULL OR inbox.notification_type=$5 OR inbox.entity_type=$5)
-         ${notificationActionabilityFilter}
        ORDER BY inbox.unread DESC,
                 CASE inbox.priority WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 WHEN 'LOW' THEN 4 ELSE 5 END,
                 inbox.created_at DESC,inbox.id DESC LIMIT $6`,
@@ -768,7 +740,7 @@ export class MonitoringRepository {
               count(*) FILTER (WHERE inbox.unread AND inbox.priority='CRITICAL')::integer AS criticas,
               count(*) FILTER (WHERE inbox.created_at>=date_trunc('day',clock_timestamp()))::integer AS hoje
        FROM workflow.v_notification_inbox inbox
-       WHERE inbox.user_id=$1 ${notificationActionabilityFilter}`,
+       WHERE inbox.user_id=$1`,
       [userId],
     );
     return result.rows[0] ?? { nao_lidas: 0, criticas: 0, hoje: 0 };
@@ -780,9 +752,11 @@ export class MonitoringRepository {
          SELECT $1::timestamptz AS start_at,$2::timestamptz AS end_at,
                 EXTRACT(EPOCH FROM ($2::timestamptz-$1::timestamptz))::numeric AS window_seconds
        ), asset_scope AS (
-         SELECT asset.id FROM cmms.assets asset
-         WHERE asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
+         SELECT asset.id,asset.operational_status FROM cmms.assets asset
+         WHERE asset.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+           AND asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
            AND ($3::uuid IS NULL OR asset.id=$3)
+           AND maintenance.shared_asset_visible(asset.id,nullif(current_setting('app.user_id',true),'')::uuid)
        ), stops AS (
          SELECT stop.*,
                 GREATEST(stop.started_at,bounds.start_at) AS effective_start,
@@ -797,6 +771,14 @@ export class MonitoringRepository {
                 avg(GREATEST(0,EXTRACT(EPOCH FROM (effective_end-effective_start))))
                   FILTER (WHERE status='COMPLETED') AS mttr_seconds
          FROM stops
+       ), current_down AS (
+         SELECT count(*)::integer AS asset_count
+         FROM asset_scope asset
+         WHERE asset.operational_status='STOPPED' OR EXISTS (
+           SELECT 1 FROM maintenance.equipment_stops stop
+           WHERE stop.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+             AND stop.asset_id=asset.id AND stop.status NOT IN ('COMPLETED','CANCELLED')
+         )
        ), occurrence_metrics AS (
          SELECT count(*)::integer AS occurrence_count,
                 count(*) FILTER (WHERE severity IN ('HIGH','CRITICAL'))::integer AS critical_occurrence_count,
@@ -815,16 +797,19 @@ export class MonitoringRepository {
                 COALESCE(avg(EXTRACT(EPOCH FROM (demand.first_attended_at-demand.created_at)))
                    FILTER (WHERE demand.first_attended_at IS NOT NULL),0)::numeric AS first_response_seconds
          FROM workflow.technical_demands demand CROSS JOIN bounds
-         WHERE demand.created_at>=bounds.start_at AND demand.created_at<bounds.end_at
-           AND ($3::uuid IS NULL
-             OR EXISTS (
+         WHERE demand.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+           AND demand.created_at>=bounds.start_at AND demand.created_at<bounds.end_at
+           AND (EXISTS (
                SELECT 1 FROM maintenance.work_orders work_order
                WHERE demand.entity_type='WORK_ORDER' AND work_order.id=demand.entity_id
-                 AND work_order.asset_id=$3
+                 AND maintenance.shared_asset_visible(work_order.asset_id,nullif(current_setting('app.user_id',true),'')::uuid)
+                 AND ($3::uuid IS NULL OR work_order.asset_id=$3)
              )
              OR EXISTS (
                SELECT 1 FROM workflow.technical_analyses analysis
-               WHERE analysis.technical_demand_id=demand.id AND analysis.asset_id=$3
+               WHERE analysis.technical_demand_id=demand.id
+                 AND maintenance.shared_asset_visible(analysis.asset_id,nullif(current_setting('app.user_id',true),'')::uuid)
+                 AND ($3::uuid IS NULL OR analysis.asset_id=$3)
              ))
        )
        SELECT scope_count.total_assets,
@@ -834,7 +819,10 @@ export class MonitoringRepository {
               CASE WHEN stop_metrics.failure_count=0 THEN NULL
                    ELSE round(((bounds.window_seconds*scope_count.total_assets)-stop_metrics.downtime_seconds)/stop_metrics.failure_count,2) END AS mtbf_segundos,
               CASE WHEN bounds.window_seconds<=0 OR scope_count.total_assets=0 THEN NULL
-                   ELSE round(GREATEST(0,100-(stop_metrics.downtime_seconds/(bounds.window_seconds*scope_count.total_assets)*100)),2) END AS disponibilidade_percentual,
+                   ELSE round(LEAST(
+                     GREATEST(0,100-(stop_metrics.downtime_seconds/(bounds.window_seconds*scope_count.total_assets)*100)),
+                     100.0*(scope_count.total_assets-current_down.asset_count)/scope_count.total_assets
+                   ),2) END AS disponibilidade_percentual,
               occurrence_metrics.occurrence_count AS ocorrencias,
               occurrence_metrics.critical_occurrence_count AS ocorrencias_criticas,
               occurrence_metrics.open_occurrence_count AS ocorrencias_abertas,
@@ -844,7 +832,7 @@ export class MonitoringRepository {
               CASE WHEN sla_metrics.demand_with_sla_count=0 THEN NULL
                    ELSE round(sla_metrics.demand_within_sla_count::numeric/sla_metrics.demand_with_sla_count*100,2) END AS sla_resolucao_percentual,
               round(sla_metrics.first_response_seconds,2) AS primeira_resposta_media_segundos
-       FROM bounds,stop_metrics,occurrence_metrics,execution_metrics,sla_metrics,
+       FROM bounds,stop_metrics,current_down,occurrence_metrics,execution_metrics,sla_metrics,
             (SELECT count(*)::integer AS total_assets FROM asset_scope) scope_count`,
       [query.startAt, query.endAt, query.assetId],
     );
@@ -878,8 +866,10 @@ export class MonitoringRepository {
        FROM cmms.assets asset
        LEFT JOIN stop_metrics ON stop_metrics.asset_id=asset.id
        LEFT JOIN occurrence_metrics ON occurrence_metrics.asset_id=asset.id
-       WHERE asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
+       WHERE asset.tenant_id=nullif(current_setting('app.tenant_id',true),'')::uuid
+         AND asset.lifecycle_status='ACTIVE' AND asset.deleted_at IS NULL
          AND ($3::uuid IS NULL OR asset.id=$3)
+         AND maintenance.shared_asset_visible(asset.id,nullif(current_setting('app.user_id',true),'')::uuid)
        ORDER BY indisponibilidade_segundos DESC,quantidade_paradas DESC,asset.tag
        LIMIT $4`,
       [query.startAt, query.endAt, query.assetId, query.rankingLimit],

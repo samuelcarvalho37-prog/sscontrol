@@ -17,6 +17,7 @@ const ids = {
   adminRole: randomUUID(), platformAdmin: randomUUID(), platformAdminRole: randomUUID(), validatorRole: randomUUID(), qualityArea: randomUUID(), safetyArea: randomUUID(), maintenanceArea: randomUUID(),
   qualityTechnicalRole: randomUUID(), safetyTechnicalRole: randomUUID(), maintenanceTechnicalRole: randomUUID(),
   plant: randomUUID(), sector: randomUUID(), line: randomUUID(), asset: randomUUID(), component: randomUUID(), parameter: randomUUID(),
+  sourceWorkOrder: randomUUID(),
 } as const;
 
 interface TestIdentities {
@@ -113,6 +114,17 @@ async function seedPlanningScenario(pool: Pool): Promise<TestIdentities> {
           ($1, $7, $8)
       `,
       [tenantId, ids.admin, ids.quality, ids.safety, ids.adminRole, ids.validatorRole, ids.platformAdmin, ids.platformAdminRole],
+    );
+    await client.query(
+      `
+        INSERT INTO iam.user_scope_assignments (tenant_id, user_id, scope_type, assigned_by)
+        VALUES
+          ($1, $2, 'TENANT', $2),
+          ($1, $3, 'TENANT', $2),
+          ($1, $4, 'TENANT', $2),
+          ($1, $5, 'TENANT', $2)
+      `,
+      [tenantId, ids.admin, ids.quality, ids.safety, ids.platformAdmin],
     );
     await client.query(
       `
@@ -629,6 +641,24 @@ test(
     const publishedVersionId: string = publishResponse.json().data.versao_atual.id;
     const publishedItemId: string = publishResponse.json().data.itens[0].id;
 
+    await inTenantTransaction(pool, async (client) => {
+      await client.query(
+        `
+          INSERT INTO maintenance.work_orders (
+            id, tenant_id, code, asset_id, component_id, origin, origin_type,
+            work_type, title, description, priority, status, requester_id,
+            completed_at, content_hash_sha256
+          )
+          VALUES (
+            $1, $2, 'OS-PLN-SOURCE', $3, $4, 'MANUAL_PCM', 'MANUAL',
+            'CORRECTIVE', 'OS encerrada para promoção', 'Fonte do plano de teste.',
+            'LOW', 'COMPLETED', $5, clock_timestamp(), $6
+          )
+        `,
+        [ids.sourceWorkOrder, tenantId, ids.asset, ids.component, ids.admin, 'd'.repeat(64)],
+      );
+    });
+
     await assert.rejects(
       inTenantTransaction(pool, async (client) => {
         await client.query(
@@ -640,6 +670,7 @@ test(
     );
 
     const planPayload = {
+      origem_os_id: ids.sourceWorkOrder,
       codigo: 'PLN-PLN-001',
       nome: 'Plano periódico integral',
       ativo_id: ids.asset,
