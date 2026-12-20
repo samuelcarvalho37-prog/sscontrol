@@ -14,8 +14,11 @@ import {
   getPlatformSession,
   changePlatformPassword,
   createPlatformTenant,
+  createPlatformSalesOpportunity,
   listPlatformSupportRequests,
   listPlatformTenants,
+  listPlatformSalesOpportunities,
+  listPlatformOperators,
   listPlatformPlans,
   listPlatformFeatures,
   listPlatformAuditEvents,
@@ -29,6 +32,7 @@ import {
   logoutPlatform,
   readPlatformTelemetry,
   updatePlatformSupportRequest,
+  updatePlatformSalesOpportunityStage,
   type PlatformModuleMetric,
   type PlatformSession,
   type PlatformSupportRequest,
@@ -36,6 +40,9 @@ import {
   type PlatformPlan,
   type PlatformFeature,
   type PlatformAuditEvent,
+  type PlatformSalesOpportunity,
+  type PlatformSalesStage,
+  type PlatformOperatorSummary,
 } from "../services/api/platform";
 import {
   PLATFORM_DEMO_REQUESTS,
@@ -216,6 +223,10 @@ function planStatusLabel(status: PlatformPlan["status"]): string {
   return status === "ACTIVE" ? "Ativo" : status === "DRAFT" ? "Rascunho" : "Retirado";
 }
 
+function salesStageLabel(stage: PlatformSalesStage): string {
+  return stage === "NEW" ? "Nova solicitação" : stage === "ANALYSIS" ? "Em análise" : stage === "PROPOSAL" ? "Proposta enviada" : stage === "CLOSED_TO_ACTIVATE" ? "Fechou — ativar" : stage === "ACTIVATED" ? "Empresa ativada" : "Perdida";
+}
+
 
 export function PlatformConsole() {
   const [viewportWidth, setViewportWidth] = useState(1280);
@@ -239,6 +250,8 @@ export function PlatformConsole() {
   >([]);
   const [backupStorage, setBackupStorage] = useState<Array<{ tenant_id: string; backups_count: number; bytes_total: string; latest_backup_at: string | null }>>([]);
   const [requests, setRequests] = useState<PlatformSupportRequest[]>([]);
+  const [salesOpportunities, setSalesOpportunities] = useState<PlatformSalesOpportunity[]>([]);
+  const [platformOperators, setPlatformOperators] = useState<PlatformOperatorSummary[]>([]);
   const [auditEvents, setAuditEvents] = useState<PlatformAuditEvent[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState("");
@@ -255,6 +268,7 @@ export function PlatformConsole() {
   const [editingTenant, setEditingTenant] = useState<PlatformTenantSummary | null>(null);
   const [contractFeatureCodes, setContractFeatureCodes] = useState<string[]>([]);
   const [companyEditorOpen, setCompanyEditorOpen] = useState(false);
+  const [salesOpportunityEditorOpen, setSalesOpportunityEditorOpen] = useState(false);
   const [companyName, setCompanyName] = useState("");
   const [companySlug, setCompanySlug] = useState("");
   const [editingPlan, setEditingPlan] = useState<PlatformPlan | null>(null);
@@ -401,16 +415,20 @@ export function PlatformConsole() {
       setTelemetry(PLATFORM_DEMO_TELEMETRY);
       setBackupStorage([]);
       setRequests(PLATFORM_DEMO_REQUESTS);
+      setSalesOpportunities([]);
+      setPlatformOperators([]);
       setLoading(false);
       return;
     }
     try {
-      const [tenantResult, telemetryResult, supportResult, planResult, featureResult] = await Promise.all([
+      const [tenantResult, telemetryResult, supportResult, planResult, featureResult, salesResult, operatorsResult] = await Promise.all([
         listPlatformTenants(currentSession.token),
         readPlatformTelemetry(currentSession.token),
         listPlatformSupportRequests(currentSession.token),
         listPlatformPlans(currentSession.token),
         listPlatformFeatures(currentSession.token),
+        listPlatformSalesOpportunities(currentSession.token),
+        listPlatformOperators(currentSession.token),
       ]);
       setTenants(tenantResult.items);
       setTelemetry(telemetryResult.tenants);
@@ -419,6 +437,8 @@ export function PlatformConsole() {
       supportRequestIdsRef.current = new Set(supportResult.items.map((item) => item.request_id));
       setPlans(planResult.items);
       setFeatures(featureResult.items);
+      setSalesOpportunities(salesResult.items);
+      setPlatformOperators(operatorsResult.items);
     } catch (cause) {
       const message =
         cause instanceof Error
@@ -621,7 +641,75 @@ export function PlatformConsole() {
   const openRequests = requests.filter(
     (item) => !["RESOLVED", "CLOSED"].includes(item.status),
   ).length;
+  const salesStageCounts: Record<PlatformSalesStage, number> = {
+    NEW: salesOpportunities.filter((item) => item.stage === "NEW").length,
+    ANALYSIS: salesOpportunities.filter((item) => item.stage === "ANALYSIS").length,
+    PROPOSAL: salesOpportunities.filter((item) => item.stage === "PROPOSAL").length,
+    CLOSED_TO_ACTIVATE: salesOpportunities.filter((item) => item.stage === "CLOSED_TO_ACTIVATE").length,
+    ACTIVATED: salesOpportunities.filter((item) => item.stage === "ACTIVATED").length,
+    LOST: salesOpportunities.filter((item) => item.stage === "LOST").length,
+  };
+  const activeSalesRevenue = salesOpportunities
+    .filter((item) => ["ANALYSIS", "PROPOSAL", "CLOSED_TO_ACTIVATE"].includes(item.stage))
+    .reduce((sum, item) => sum + Number(item.monthly_revenue || 0), 0);
+  const salesCreatedThisMonth = salesOpportunities.filter((item) => {
+    const created = new Date(item.created_at);
+    const now = new Date();
+    return created.getFullYear() === now.getFullYear() && created.getMonth() === now.getMonth();
+  }).length;
+  const salesActivatedThisMonth = salesOpportunities.filter((item) => {
+    const activated = item.activated_at ? new Date(item.activated_at) : null;
+    const now = new Date();
+    return item.stage === "ACTIVATED" && activated !== null && activated.getFullYear() === now.getFullYear() && activated.getMonth() === now.getMonth();
+  }).length;
+  const salesConversionPercent = salesCreatedThisMonth
+    ? Math.round((salesActivatedThisMonth / salesCreatedThisMonth) * 100)
+    : 0;
   const criticalModules = moduleHealth.filter((module) => module.state === "CRITICAL").length;
+
+  async function createSalesOpportunity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || session.development) return;
+    const form = new FormData(event.currentTarget);
+    setSaving(true);
+    setError("");
+    try {
+      await createPlatformSalesOpportunity(session.token, {
+        company_name: String(form.get("company_name") ?? "").trim(),
+        contact_name: String(form.get("contact_name") ?? "").trim(),
+        contact_email: String(form.get("contact_email") ?? "").trim(),
+        city: String(form.get("city") ?? "").trim(),
+        state_code: String(form.get("state_code") ?? "").trim().toUpperCase(),
+        plan_name: String(form.get("plan_name") ?? "").trim(),
+        monthly_revenue: Number(form.get("monthly_revenue") ?? 0),
+        user_count: Number(form.get("user_count") ?? 0),
+        equipment_count: Number(form.get("equipment_count") ?? 0),
+        summary: String(form.get("summary") ?? "").trim(),
+      });
+      setSalesOpportunities((await listPlatformSalesOpportunities(session.token)).items);
+      setSalesOpportunityEditorOpen(false);
+      setNotice("Solicitação registrada na fila comercial.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível registrar a solicitação.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function moveSalesOpportunity(opportunityId: string, stage: PlatformSalesStage) {
+    if (!session || session.development) return;
+    setSaving(true);
+    setError("");
+    try {
+      await updatePlatformSalesOpportunityStage(session.token, opportunityId, stage);
+      setSalesOpportunities((await listPlatformSalesOpportunities(session.token)).items);
+      setNotice("Etapa comercial atualizada.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar a etapa.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1010,31 +1098,32 @@ export function PlatformConsole() {
             <button type="button" className="platform-primary" style={platformV7.primary} onClick={() => setSection("requests")}><Inbox size={16} strokeWidth={2} />Solicitações</button>
           </header>
           <section className="platform-sales-funnel" style={platformV7.whiteCard}>
-            <header style={platformV7.crmHeader}><div><h2 style={platformV7.crmTitle}>Clientela: da solicitação à empresa ativada</h2><p style={platformV7.crmDescription}>O que importa primeiro é venda: acompanhar a solicitação, a análise, a proposta e a ativação da empresa.</p><p className="platform-overview-pipeline-summary">Conversão do mês: — · Receita em negociação: —</p></div><button type="button" className="platform-primary" style={platformV7.primary} onClick={() => setSection("requests")}><Inbox size={15} strokeWidth={2} />Abrir solicitações</button></header>
+            <header style={platformV7.crmHeader}><div><h2 style={platformV7.crmTitle}>Clientela: da solicitação à empresa ativada</h2><p style={platformV7.crmDescription}>O que importa primeiro é venda: acompanhar a solicitação, a análise, a proposta e a ativação da empresa.</p><p className="platform-overview-pipeline-summary">Conversão do mês: {salesActivatedThisMonth} de {salesCreatedThisMonth} ({salesConversionPercent}%) · {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(activeSalesRevenue)} em negociação.</p></div><button type="button" className="platform-primary" style={platformV7.primary} onClick={() => setSection("requests")}><Inbox size={15} strokeWidth={2} />Abrir solicitações</button></header>
             <div className="platform-overview-stages" style={{ ...platformV7.crmStages, gridTemplateColumns: viewportWidth <= 560 ? "1fr" : viewportWidth <= 820 ? "repeat(2,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))" }}>
               {[
-                { label: "Solicitações novas", detail: "Acompanhar entradas e responder pelo chat.", icon: Inbox },
-                { label: "Em análise", detail: "Combinar análise, reunião e documento-base.", icon: Search },
-                { label: "Proposta enviada", detail: "Plano pré-inicial e valor em negociação.", icon: FileText },
-                { label: "Fechou — ativar", detail: "Ativar plano, empresa e módulos.", icon: ShieldCheck },
-              ].map(({ label, detail, icon: Icon }, index) => <article key={label} className="platform-overview-stage" style={platformV7.crmStage(index === 3)}>
-                <Icon size={17} strokeWidth={2} style={platformV7.crmStageIcon} /><strong style={platformV7.crmStageValue}>—</strong><b style={platformV7.crmStageLabel}>{label}</b><small className="platform-overview-stage__detail">{detail}</small>{index < 3 ? <span className="platform-overview-stage__next" aria-hidden="true"><ChevronRight size={14} strokeWidth={2.5} /></span> : null}
+                { label: "Solicitações novas", stage: "NEW" as const, detail: "Acompanhar entradas e responder pelo chat.", icon: Inbox },
+                { label: "Em análise", stage: "ANALYSIS" as const, detail: "Combinar análise, reunião e documento-base.", icon: Search },
+                { label: "Proposta enviada", stage: "PROPOSAL" as const, detail: "Plano pré-inicial e valor em negociação.", icon: FileText },
+                { label: "Fechou — ativar", stage: "CLOSED_TO_ACTIVATE" as const, detail: "Ativar plano, empresa e módulos.", icon: ShieldCheck },
+              ].map(({ label, stage, detail, icon: Icon }, index) => <article key={label} className="platform-overview-stage" style={platformV7.crmStage(index === 3)}>
+                <Icon size={17} strokeWidth={2} style={platformV7.crmStageIcon} /><strong style={platformV7.crmStageValue}>{salesStageCounts[stage]}</strong><b style={platformV7.crmStageLabel}>{label}</b><small className="platform-overview-stage__detail">{detail}</small>{index < 3 ? <span className="platform-overview-stage__next" aria-hidden="true"><ChevronRight size={14} strokeWidth={2.5} /></span> : null}
               </article>)}
             </div>
           </section>
           <section>
-            <header className="platform-overview-team-heading"><div><h2 style={platformV7.cardTitle}>Equipe hoje</h2><p style={platformV7.cardDescription}>Operador autenticado na sessão atual da Plataforma.</p></div><button type="button" className="platform-secondary-button" onClick={() => setSection("team")}><Users size={15} strokeWidth={2} />Gerenciar equipe</button></header>
+            <header className="platform-overview-team-heading"><div><h2 style={platformV7.cardTitle}>Equipe hoje</h2><p style={platformV7.cardDescription}>{platformOperators.length} pessoas ativas na Plataforma.</p></div><button type="button" className="platform-secondary-button" onClick={() => setSection("team")}><Users size={15} strokeWidth={2} />Gerenciar equipe</button></header>
             <div className="platform-overview-team-grid">
-              <article className="platform-overview-person-card">
-                <span className="platform-overview-person-card__avatar">{session.operator.name.trim().slice(0, 2).toLocaleUpperCase("pt-BR") || "AD"}</span>
-                <div className="platform-overview-person-card__identity"><strong>{session.operator.name}</strong><span>Administração geral · Plataforma</span></div>
-                <span className="platform-overview-person-card__status">Sessão ativa</span>
-              </article>
+              {platformOperators.map((operator) => <article className="platform-overview-person-card" key={operator.operator_id}>
+                <span className="platform-overview-person-card__avatar">{operator.display_name.trim().split(/\s+/u).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("pt-BR") || "VP"}</span>
+                <div className="platform-overview-person-card__identity"><strong>{operator.display_name}</strong><span>{operator.login_name}</span></div>
+                <span className="platform-overview-person-card__status">{operator.operator_id === session.operator.id ? "Sessão ativa" : operator.last_login_at ? `Acesso ${formatDate(operator.last_login_at)}` : "Ativo"}</span>
+              </article>)}
+              {platformOperators.length === 0 ? <p style={platformV7.empty}>Nenhuma pessoa ativa cadastrada.</p> : null}
             </div>
           </section>
           <div className="platform-sales-kpis" style={{ ...platformV7.kpiGrid, gridTemplateColumns: viewportWidth <= 820 ? "repeat(2,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))" }}>
-            <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Novas solicitações</span><strong style={platformV7.kpiValue}>—</strong></article>
-            <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Receita em negociação</span><strong style={platformV7.kpiValue}>—</strong></article>
+            <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Novas solicitações</span><strong style={platformV7.kpiValue}>{salesStageCounts.NEW}</strong><small style={platformV7.kpiDetail}>Na fila comercial</small></article>
+            <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Receita em negociação</span><strong style={platformV7.kpiValue}>{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(activeSalesRevenue)}</strong><small style={platformV7.kpiDetail}>Análise, proposta e ativação</small></article>
             <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Receita recorrente</span><strong className="platform-overview-revenue" style={platformV7.kpiValue}><span>{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(customerTenants.filter((tenant) => tenant.subscription_status === "ACTIVE").reduce((sum, tenant) => sum + Number(tenant.monthly_price ?? 0), 0))}</span><small>/mês</small></strong><small style={platformV7.kpiDetail}>Assinaturas ativas</small></article>
             <article style={platformV7.kpiCard}><span style={platformV7.kpiLabel}>Chamados abertos</span><strong style={platformV7.kpiValue}>{openRequests}</strong><small style={platformV7.kpiDetail}>Aguardando tratativa</small></article>
           </div>
@@ -1051,10 +1140,10 @@ export function PlatformConsole() {
           </div>
         </section> : null}
         {section === "requests" ? <section className="platform-section platform-page-workspace">
-          <header><div><span className="platform-eyebrow">VENDA E EMPRESAS</span><h2>Solicitações — novos clientes</h2><p className="platform-section-intro">A empresa pede a análise no site e a Plataforma é avisada na hora; responde pelo chat (e-mail só se ela pedir), combina dia e hora, pede o documento-base e, com as respostas, monta o plano pré-inicial — padrão ou personalizado. Quem não conseguiu pelo site, a gente registra aqui e cria a conta básica.</p></div><div className="platform-header-actions"><button type="button" disabled title="A API de documento-base ainda não está disponível."><FileText size={16} strokeWidth={2} />Documento-base v3</button><button type="button" disabled title="A API de solicitações comerciais ainda não está disponível."><Inbox size={16} strokeWidth={2} />Registrar solicitação</button></div></header>
-          <div className="platform-workspace-panel"><header><div><h3>Clientela: da solicitação à empresa ativada</h3><p>O que importa primeiro é venda: quanto mais solicitação de análise entra e circula, mais empresa ativa.</p></div><span className="platform-state">Dados comerciais não conectados</span></header><div className="platform-funnel-stages platform-request-funnel">{["Solicitações novas", "Em análise", "Proposta enviada", "Fechou — ativar"].map((stage) => <div key={stage}><strong>{stage}</strong><span>Sem dado da API</span></div>)}</div></div>
-          <div className="platform-workspace-kpis"><article><span>Esperando no chat</span><strong>—</strong><small>O estado de conversa ainda não é fornecido.</small></article><article><span>Documento-base voltou</span><strong>—</strong><small>O armazenamento e a análise ainda não estão conectados.</small></article><article><span>Receita em negociação</span><strong>—</strong><small>Sem solicitações comerciais na API.</small></article><article><span>Conversão do mês</span><strong>—</strong><small>Sem histórico de etapas para calcular.</small></article></div>
-          <div className="platform-workspace-toolbar"><label><Search size={16} strokeWidth={2} /><input type="search" placeholder="Buscar solicitação, empresa ou cidade" disabled /></label><div className="platform-filter-pills">{["Todas", "Nova solicitação", "Em análise", "Proposta enviada", "Fechou — ativar", "Empresa ativada", "Perdida"].map((filter) => <button type="button" key={filter} disabled>{filter} <span>—</span></button>)}</div></div>
+          <header><div><span className="platform-eyebrow">VENDA E EMPRESAS</span><h2>Solicitações — novos clientes</h2><p className="platform-section-intro">Registre a empresa interessada e mova a oportunidade pela análise, proposta e ativação.</p></div><div className="platform-header-actions"><button type="button" onClick={() => setSalesOpportunityEditorOpen(true)} disabled={session.development || saving}><Inbox size={16} strokeWidth={2} />Registrar solicitação</button></div></header>
+          <div className="platform-workspace-panel"><header><div><h3>Clientela: da solicitação à empresa ativada</h3><p>Etapas calculadas pelas oportunidades comerciais registradas.</p></div><span className="platform-state">{salesOpportunities.length} solicitações</span></header><div className="platform-funnel-stages platform-request-funnel">{([['NEW','Solicitações novas'],['ANALYSIS','Em análise'],['PROPOSAL','Proposta enviada'],['CLOSED_TO_ACTIVATE','Fechou — ativar']] as const).map(([stage,label]) => <div key={stage}><strong>{salesStageCounts[stage]}</strong><span>{label}</span></div>)}</div></div>
+          <div className="platform-workspace-kpis"><article><span>Solicitações novas</span><strong>{salesStageCounts.NEW}</strong><small>Na fila de entrada</small></article><article><span>Documento-base retornado</span><strong>0</strong><small>Este cadastro ainda não acompanha arquivos do documento-base.</small></article><article><span>Receita em negociação</span><strong>{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(activeSalesRevenue)}</strong><small>Análise, proposta e ativação</small></article><article><span>Conversão do mês</span><strong>{salesConversionPercent}%</strong><small>{salesActivatedThisMonth} ativações de {salesCreatedThisMonth} solicitações novas</small></article></div>
+          <div className="platform-sales-opportunity-list">{salesOpportunities.map((item) => <article className="platform-sales-opportunity" key={item.opportunity_id}><div className="platform-sales-opportunity__main"><span className="platform-sales-opportunity__avatar">{item.company_name.trim().slice(0,2).toLocaleUpperCase("pt-BR")}</span><div><h3>{item.company_name}</h3><p>{item.contact_name}{item.contact_email ? ` · ${item.contact_email}` : ""}{item.city ? ` · ${item.city}${item.state_code ? `, ${item.state_code}` : ""}` : ""}</p>{item.summary ? <p>{item.summary}</p> : null}<small>{item.plan_name || "Plano a definir"} · {item.user_count} usuários · {item.equipment_count} equipamentos · {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(Number(item.monthly_revenue))}/mês</small></div></div><div className="platform-sales-opportunity__actions"><span className="platform-sales-stage-pill">{salesStageLabel(item.stage)}</span><select aria-label={`Etapa de ${item.company_name}`} value={item.stage} disabled={saving} onChange={(event) => void moveSalesOpportunity(item.opportunity_id, event.target.value as PlatformSalesStage)}>{(["NEW","ANALYSIS","PROPOSAL","CLOSED_TO_ACTIVATE","ACTIVATED","LOST"] as PlatformSalesStage[]).map((stage) => <option key={stage} value={stage}>{salesStageLabel(stage)}</option>)}</select></div></article>)}{salesOpportunities.length === 0 ? <div className="platform-workspace-empty"><Inbox size={20} strokeWidth={2} /><strong>Nenhuma solicitação comercial registrada</strong><span>Registre uma oportunidade para acompanhar as etapas e a receita prevista.</span></div> : null}</div>
         </section> : null}
         {section === "marketing" ? <section className="platform-section platform-page-workspace">
           <header><div><span className="platform-eyebrow">VENDA E RELACIONAMENTO</span><h2>Marketing e remarketing</h2><p className="platform-section-intro">Empresa que entrou em contato e voltou atrás, fez o plano e desistiu antes, sumiu sem responder, está em teste vencendo, suspensa ou cancelada — tudo monitorado aqui, com rechamada agendada, canal que ela aceita e histórico de cada toque. É assim que a venda que escapou volta.</p></div><button type="button" disabled title="A API de marketing ainda não está disponível."><Megaphone size={16} strokeWidth={2} />Registrar oportunidade</button></header>
@@ -1261,6 +1350,7 @@ export function PlatformConsole() {
       {statusTenant ? <div className="platform-modal-backdrop"><section className="platform-editor" role="dialog" aria-modal="true" aria-labelledby="company-status-title"><header><h2 id="company-status-title">{statusTenant.tenant_status === 'ACTIVE' ? 'Desativar empresa' : 'Reativar empresa'}</h2></header><p><strong>{statusTenant.display_name}</strong></p>{error ? <p className="platform-error" role="alert">{error}</p> : null}<p>{statusTenant.tenant_status === 'ACTIVE' ? 'Os usuários perderão o acesso ao ambiente. Os dados e o contrato serão preservados.' : 'O acesso ao ambiente será liberado conforme as permissões e o contrato existentes.'}</p><footer><button type="button" disabled={saving} onClick={() => setStatusTenant(null)}>Cancelar</button><button type="button" className="platform-primary" disabled={saving} onClick={() => void changeTenantStatus()}>{saving ? 'Salvando…' : 'Confirmar'}</button></footer></section></div> : null}
       {editingTenant ? <div className="platform-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) openTenantPlan(null); }}><form key={editingTenant.tenant_id} className="platform-editor" onSubmit={(event) => void saveTenant(event)}><header><div><span className="platform-eyebrow">CONTRATO DA EMPRESA</span><h2>Ativar ou alterar plano</h2></div><button type="button" onClick={() => openTenantPlan(null)}>Fechar</button></header><label>Empresa<select value={editingTenant.tenant_id} onChange={(event) => { const selected = customerTenants.find((tenant) => tenant.tenant_id === event.target.value); if (selected) openTenantPlan(selected); }} required>{customerTenants.map((tenant) => <option key={tenant.tenant_id} value={tenant.tenant_id}>{tenant.display_name}</option>)}</select></label><label>Plano<select name="plan_id" defaultValue={plans.find(plan => plan.code === editingTenant.plan_code)?.plan_id ?? plans.find(plan => plan.status === "ACTIVE")?.plan_id ?? ""} onChange={(event) => { const selected = plans.find((plan) => plan.plan_id === event.target.value); setContractFeatureCodes(selected?.features.map((feature) => feature.code) ?? []); }} required>{plans.filter(plan => plan.status === "ACTIVE").map(plan => <option key={plan.plan_id} value={plan.plan_id}>{plan.name}</option>)}</select></label><label>Status da assinatura<select name="status" defaultValue={editingTenant.subscription_status ?? "ACTIVE"}>{["TRIAL","ACTIVE","PAST_DUE","SUSPENDED","CANCELLED","EXPIRED"].map(status => <option key={status}>{status}</option>)}</select></label><div className="platform-form-grid"><label>Valor mensal (R$)<input name="monthly_price" type="number" min="0" step="0.01" defaultValue={Number(editingTenant.monthly_price ?? 0)} required /></label><label>Desconto (%)<input name="discount_percent" type="number" min="0" max="100" step="0.01" defaultValue={Number(editingTenant.discount_percent ?? 0)} required /></label><label>Implantação (dias)<input name="implementation_days" type="number" min="0" max="3650" step="1" defaultValue={editingTenant.implementation_days ?? 0} required /></label></div><fieldset><legend>Módulos habilitados</legend><div className="platform-module-grid">{features.map(feature => <label key={feature.code}><input type="checkbox" name="feature_codes" value={feature.code} checked={contractFeatureCodes.includes(feature.code)} onChange={(event) => setContractFeatureCodes((current) => event.target.checked ? [...new Set([...current, feature.code])] : current.filter((code) => code !== feature.code))} />{feature.name}</label>)}</div><small>A seleção inicial acompanha o plano. Você pode ajustar os módulos contratados antes de salvar.</small></fieldset><footer><button type="button" onClick={() => openTenantPlan(null)}>Cancelar</button><button className="platform-primary" type="submit" disabled={saving || !plans.some(plan => plan.status === "ACTIVE")}>{saving ? "Salvando…" : "Salvar contrato"}</button></footer></form></div> : null}
       {companyEditorOpen ? <div className="platform-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCompanyEditorOpen(false); }}><form className="platform-editor" onSubmit={(event) => void createTenant(event)}><header><div><span className="platform-eyebrow">CADASTRO</span><h2>Nova empresa</h2></div><button type="button" onClick={() => setCompanyEditorOpen(false)}>Fechar</button></header><label>Nome da empresa<input name="display_name" minLength={2} maxLength={120} value={companyName} onChange={(event) => { const next = event.target.value; setCompanyName(next); setCompanySlug(generatedTenantSlug(next)); }} required autoFocus /></label><label>Razão social<input name="legal_name" minLength={2} maxLength={160} required /></label><label>CNPJ (opcional)<input name="tax_identifier" maxLength={32} /></label><label>Identificador do ambiente<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" minLength={3} maxLength={80} value={companySlug} onChange={(event) => setCompanySlug(event.target.value.toLowerCase())} required /><small>Endereço técnico gerado pelo nome e usado para abrir o ambiente.</small></label><p className="platform-footnote">Depois do cadastro, use as ações da empresa para ativar o plano e gerar o acesso TI.</p><footer><button type="button" onClick={() => setCompanyEditorOpen(false)}>Cancelar</button><button className="platform-primary" type="submit" disabled={saving}>{saving ? "Cadastrando…" : "Cadastrar empresa"}</button></footer></form></div> : null}
+      {salesOpportunityEditorOpen ? <div className="platform-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setSalesOpportunityEditorOpen(false); }}><form className="platform-editor platform-sales-opportunity-editor" onSubmit={(event) => void createSalesOpportunity(event)}><header><div><span className="platform-eyebrow">VENDA E EMPRESAS</span><h2>Registrar solicitação</h2></div><button type="button" disabled={saving} onClick={() => setSalesOpportunityEditorOpen(false)}>Fechar</button></header><div className="platform-form-grid"><label>Empresa<input name="company_name" minLength={2} maxLength={160} required autoFocus /></label><label>Contato<input name="contact_name" minLength={2} maxLength={120} required /></label><label>E-mail<input name="contact_email" type="email" maxLength={254} /></label><label>Cidade<input name="city" maxLength={120} /></label><label>Estado<input name="state_code" pattern="[A-Za-z]{2}" maxLength={2} /></label><label>Plano de interesse<input name="plan_name" maxLength={100} /></label><label>Receita prevista (R$/mês)<input name="monthly_revenue" type="number" min="0" max="100000000" step="0.01" defaultValue="0" required /></label><label>Usuários<input name="user_count" type="number" min="0" max="1000000" defaultValue="0" required /></label><label>Equipamentos<input name="equipment_count" type="number" min="0" max="10000000" defaultValue="0" required /></label></div><label>Resumo<textarea name="summary" maxLength={4000} rows={3} /></label><footer><button type="button" disabled={saving} onClick={() => setSalesOpportunityEditorOpen(false)}>Cancelar</button><button className="platform-primary" type="submit" disabled={saving}>{saving ? "Salvando…" : "Registrar solicitação"}</button></footer></form></div> : null}
       {planEditorOpen ? <div className="platform-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setPlanEditorOpen(false); }}><form className="platform-editor" onSubmit={(event) => void savePlan(event)}>
         <header><div><span className="platform-eyebrow">CATÁLOGO COMERCIAL</span><h2>{editingPlan ? "Editar plano" : "Criar plano"}</h2></div><button type="button" disabled={saving} onClick={() => setPlanEditorOpen(false)}>Fechar</button></header>
         {!editingPlan ? <label>Modelo inicial<select value={planPreset} onChange={(event) => applyPlanPreset(event.target.value as PlanPreset)} disabled={saving}>{Object.entries(PLAN_PRESET_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small>Preenche um rascunho. Revise módulos, funções e valor antes de ativar o plano.</small></label> : null}

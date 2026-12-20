@@ -552,3 +552,31 @@ html body #root .platform-v7__topbar .platform-v7__specification:hover {
   .platform-overview-person-card__status { grid-column: 2; justify-self: start; }
   .platform-v7__content .platform-overview-stage__next { display: none; }
 }
+
+.platform-sales-opportunity-list { display: grid; gap: 10px; margin-top: 14px; }
+.platform-sales-opportunity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 220px);
+  align-items: center;
+  gap: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--v7-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--v7-shadow);
+}
+.platform-sales-opportunity__main { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
+.platform-sales-opportunity__avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #e8f0ff; color: #0757c8; font-size: 12px; font-weight: 800; }
+.platform-sales-opportunity__main h3 { margin: 0 0 4px; color: var(--v7-text); font-size: 15px; }
+.platform-sales-opportunity__main p { margin: 3px 0; color: var(--v7-muted); font-size: 12px; line-height: 1.5; }
+.platform-sales-opportunity__main small { display: block; margin-top: 7px; color: var(--v7-muted); font-size: 11px; }
+.platform-sales-opportunity__actions { display: grid; justify-items: stretch; gap: 8px; }
+.platform-sales-stage-pill { justify-self: end; padding: 5px 9px; border-radius: 999px; background: #e8f0ff; color: #0757c8; font-size: 11px; font-weight: 750; }
+.platform-sales-opportunity__actions select { width: 100%; min-width: 0; }
+.platform-sales-opportunity-editor { max-height: min(90vh, 760px); overflow: auto; }
+
+@media (max-width: 640px) {
+  .platform-sales-opportunity { grid-template-columns: minmax(0, 1fr); }
+  .platform-sales-opportunity__actions { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .platform-sales-stage-pill { justify-self: start; }
+}

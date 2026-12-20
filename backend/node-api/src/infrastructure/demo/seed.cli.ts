@@ -474,9 +474,15 @@ async function seedIdentities(
   for (const capabilityCode of [
     'cmms.structure.read',
     'cmms.assets.read',
+    'maintenance.work-orders.read',
+    'maintenance.executions.read',
+    'maintenance.executions.perform',
+    'maintenance.checklists.read',
+    'maintenance.plans.read',
     'maintenance.occurrences.read',
     'maintenance.occurrences.report',
     'maintenance.stops.read',
+    'maintenance.shared.read',
     'workflow.notifications.read',
   ]) {
     await client.query(

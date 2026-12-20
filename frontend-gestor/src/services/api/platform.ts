@@ -81,6 +81,42 @@ export interface PlatformSession {
   password_change_required?: boolean;
 }
 
+export type PlatformSalesStage =
+  | "NEW"
+  | "ANALYSIS"
+  | "PROPOSAL"
+  | "CLOSED_TO_ACTIVATE"
+  | "ACTIVATED"
+  | "LOST";
+
+export interface PlatformSalesOpportunity {
+  opportunity_id: string;
+  company_name: string;
+  contact_name: string;
+  contact_email: string | null;
+  city: string;
+  state_code: string;
+  plan_name: string;
+  monthly_revenue: number | string;
+  user_count: number;
+  equipment_count: number;
+  summary: string;
+  stage: PlatformSalesStage;
+  owner_operator_id: string | null;
+  owner_name: string | null;
+  activated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlatformOperatorSummary {
+  operator_id: string;
+  login_name: string;
+  display_name: string;
+  status: "ACTIVE";
+  last_login_at: string | null;
+}
+
 const API_TIMEOUT_MS = 20_000;
 
 function apiRoot(): string {
@@ -182,6 +218,39 @@ export function listPlatformTenants(
   token: string,
 ): Promise<{ items: PlatformTenantSummary[] }> {
   return request("/v1/platform/tenants", { token });
+}
+
+export function listPlatformSalesOpportunities(token: string): Promise<{ items: PlatformSalesOpportunity[] }> {
+  return request("/v1/platform/sales-opportunities", { token });
+}
+
+export function listPlatformOperators(token: string): Promise<{ items: PlatformOperatorSummary[] }> {
+  return request("/v1/platform/operators", { token });
+}
+
+export function createPlatformSalesOpportunity(token: string, input: {
+  company_name: string;
+  contact_name: string;
+  contact_email?: string;
+  city?: string;
+  state_code?: string;
+  plan_name?: string;
+  monthly_revenue: number;
+  user_count: number;
+  equipment_count: number;
+  summary?: string;
+}): Promise<{ opportunity_id: string }> {
+  return request("/v1/platform/sales-opportunities", { method: "POST", token, body: input });
+}
+
+export function updatePlatformSalesOpportunityStage(
+  token: string,
+  opportunityId: string,
+  stage: PlatformSalesStage,
+): Promise<{ updated: boolean }> {
+  return request(`/v1/platform/sales-opportunities/${encodeURIComponent(opportunityId)}/stage`, {
+    method: "PATCH", token, body: { stage },
+  });
 }
 
 export function createPlatformTenant(token: string, input: {

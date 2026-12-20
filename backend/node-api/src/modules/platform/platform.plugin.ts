@@ -71,6 +71,15 @@ interface PlatformIdentity {
   readonly passwordChangeRequired: boolean;
 }
 
+const salesOpportunityStages = [
+  'NEW',
+  'ANALYSIS',
+  'PROPOSAL',
+  'CLOSED_TO_ACTIVATE',
+  'ACTIVATED',
+  'LOST',
+] as const;
+
 function tokenHash(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
@@ -337,6 +346,93 @@ const platformRoutes: FastifyPluginAsyncTypebox = (app) => {
       const result = await app.database.query('SELECT * FROM platform.list_console_tenants()');
       reply.header('Cache-Control', 'no-store');
       return successEnvelope(request, 'platform.tenants.list', { items: result.rows });
+    },
+  });
+
+  app.get('/v1/platform/sales-opportunities', {
+    preHandler: async (request) => {
+      await authenticatePlatform(request);
+    },
+    handler: async (request, reply) => {
+      const result = await app.database.query(
+        'SELECT * FROM platform.list_console_sales_opportunities()',
+      );
+      reply.header('Cache-Control', 'no-store');
+      return successEnvelope(request, 'platform.sales-opportunities.list', { items: result.rows });
+    },
+  });
+
+  app.get('/v1/platform/operators', {
+    preHandler: async (request) => {
+      await authenticatePlatform(request);
+    },
+    handler: async (request, reply) => {
+      const result = await app.database.query(
+        'SELECT * FROM platform.list_console_operators()',
+      );
+      reply.header('Cache-Control', 'no-store');
+      return successEnvelope(request, 'platform.operators.list', { items: result.rows });
+    },
+  });
+
+  app.post('/v1/platform/sales-opportunities', {
+    preHandler: async (request) => {
+      await authenticatePlatform(request);
+    },
+    schema: {
+      body: Type.Object({
+        company_name: Type.String({ minLength: 2, maxLength: 160 }),
+        contact_name: Type.String({ minLength: 2, maxLength: 120 }),
+        contact_email: Type.Optional(Type.String({ maxLength: 254 })),
+        city: Type.Optional(Type.String({ maxLength: 120 })),
+        state_code: Type.Optional(Type.String({ pattern: '^[A-Za-z]{2}$' })),
+        plan_name: Type.Optional(Type.String({ maxLength: 100 })),
+        monthly_revenue: Type.Number({ minimum: 0, maximum: 100000000 }),
+        user_count: Type.Integer({ minimum: 0, maximum: 1000000 }),
+        equipment_count: Type.Integer({ minimum: 0, maximum: 10000000 }),
+        summary: Type.Optional(Type.String({ maxLength: 4000 })),
+      }, { additionalProperties: false }),
+    },
+    handler: async (request) => {
+      const identity = await authenticatePlatform(request);
+      const result = await app.database.query<{ id: string }>(
+        'SELECT platform.create_console_sales_opportunity($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) AS id',
+        [
+          identity.operatorId,
+          request.body.company_name,
+          request.body.contact_name,
+          request.body.contact_email ?? null,
+          request.body.city ?? '',
+          request.body.state_code ?? '',
+          request.body.plan_name ?? '',
+          request.body.monthly_revenue,
+          request.body.user_count,
+          request.body.equipment_count,
+          request.body.summary ?? '',
+          request.id,
+        ],
+      );
+      return successEnvelope(request, 'platform.sales-opportunities.create', {
+        opportunity_id: result.rows[0]?.id,
+      });
+    },
+  });
+
+  app.patch('/v1/platform/sales-opportunities/:opportunityId/stage', {
+    preHandler: async (request) => {
+      await authenticatePlatform(request);
+    },
+    schema: {
+      params: Type.Object({ opportunityId: Type.String({ format: 'uuid' }) }),
+      body: Type.Object({ stage: Type.Union(salesOpportunityStages.map((stage) => Type.Literal(stage))) }, { additionalProperties: false }),
+    },
+    handler: async (request) => {
+      const identity = await authenticatePlatform(request);
+      await app.database.query(
+        'SELECT platform.update_console_sales_opportunity_stage($1,$2,$3,$4) AS updated',
+        [identity.operatorId, request.params.opportunityId, request.body.stage, request.id],
+      );
+      return successEnvelope(request, 'platform.sales-opportunities.stage.update', { updated: true });
     },
   });
 
